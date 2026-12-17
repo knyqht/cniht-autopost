@@ -6,10 +6,13 @@ import math
 import numpy as np
 
 from .art import noise
-from .ps2 import LOW_W, MOODS, World, c, make_textures, ps2_post, render, rotx, roty, rotz
+from .ps2 import LOW_W, MOODS, World, c, make_textures, ps2_post, render, rotx, roty, rotz, weather
+from .ps2_guy import build_guy, pose
 
-ANIMALS = ["fox", "bunny", "deer", "ducks", "cat"]
-SUBJECTS = ANIMALS + ["cabin", "lake", "meadow"]
+OUTDOOR_MOODS = ["golden", "spring", "sunset", "foggy", "night", "snow", "autumn", "rain"]
+ACTIVITIES = ["walk", "bench", "bench_drink", "pet_cat", "pet_fox", "feed_ducks", "birdwatch", "drink",
+              "sit_grass", "computer", "window_drink"]
+INDOOR = {"computer", "window_drink"}
 
 
 class Land:
@@ -100,6 +103,8 @@ def tree(w, rng, x, y, z, kind, m, snow):
     else:
         part(w, "cyl", (0, 0, 0), (0.09, 0.9, 0.09), trunk, (x, y, z), 0, s, smooth=False, tex=2)
         g = c(m["grass"]) * rng.uniform(0.75, 1.0) * 0.85
+        if kind == "autumn":
+            g = c(str(rng.choice(["#d8742a", "#c8502a", "#e0a032", "#a8401e", "#8a8a30"]))) * rng.uniform(0.85, 1.05)
         for dx, dy, dz, r in ((0, 1.25, 0, 0.6), (0.3, 1.05, 0.15, 0.42), (-0.28, 1.1, -0.1, 0.45)):
             part(w, "sphere_lo", (dx, dy, dz), (r, r * 0.85, r), g * rng.uniform(0.9, 1.1), (x, y, z), rng.uniform(0, 6), s, smooth=False)
 
@@ -204,118 +209,262 @@ def cabin(w, land, x, z, lit, rng):
     part(w, "box", (1.4, 2.8, 0.5), (0.25, 1.4, 0.25), "#6a5a52", (x, y, z), yaw, 1, smooth=False)
 
 
-# ------------------------------------------------------------------ scene
-def build(seed, height_px, mood=None, subject=None):
-    rng = np.random.default_rng(seed)
-    mood = mood or str(rng.choice(list(MOODS)))
-    subject = subject or str(rng.choice(SUBJECTS))
-    m = MOODS[mood]
-    snow = bool(m.get("snow"))
-    if subject == "ducks":
-        lake = (12, 18, 9)
-    elif subject == "lake" or rng.random() < 0.35:
-        lake = (34, 12, 7)
-    else:
-        lake = None
-    land = Land(rng, mood, lake)
+
+
+def bench(w, base, yaw):
+    wood, iron = c("#7a5232"), c("#2a2a2e")
+    R = roty(yaw)
+    for dz in (-0.12, 0.0, 0.12):
+        w.prim("box", base + R @ np.array([0, 0.42, dz]), (0.8, 0.04, 0.055), wood, R, smooth=False, tex=2)
+    for dy in (0.62, 0.78):
+        w.prim("box", base + R @ np.array([0, dy, 0.2]), (0.8, 0.06, 0.025), wood, R, smooth=False, tex=2)
+    for sx in (-0.7, 0.7):
+        w.prim("box", base + R @ np.array([sx, 0, 0]), (0.03, 0.42, 0.18), iron, R, smooth=False)
+        w.prim("box", base + R @ np.array([sx, 0.42, 0.2]), (0.03, 0.45, 0.025), iron, R, smooth=False)
+
+
+def birds(t, center, n, seed):
+    """A small flock flapping across the sky (dynamic geometry)."""
     w = World()
+    rng = np.random.default_rng(seed)
+    for k in range(n):
+        off = np.array([rng.uniform(-4, 4), rng.uniform(-1.5, 1.5), rng.uniform(-3, 3)])
+        p = center + off + np.array([1.6 * t - 8, 0.3 * math.sin(t * 0.7 + k), 0])
+        flap = 0.25 * math.sin(t * 9 + k * 1.7)
+        s = 0.22
+        V = [p, p + np.array([-s, s * flap * 2 + 0.05, 0.08]), p + np.array([s, s * flap * 2 + 0.05, 0.08]),
+             p + np.array([0, 0, 0.12])]
+        w.add(V, [(0, 1, 3), (0, 3, 2)], c("#1e1e24"), smooth=False, emit=True)
+    return w
+
+
+def room(w, rng, night, activity):
+    """A small bedroom: desk with a CRT computer on the back wall, window on the right wall."""
+    wall = c("#9a96a8") if night else c("#c9c0b0")
+    floor = c("#6e4c34")
+    X0, X1, Z0, Z1, Hc = -2.4, 2.4, -2.2, 2.6, 2.7
+
+    def quad(a, b, cc, d, col, tex=-1, emit=False, uvs=None):
+        w.add(np.array([a, b, cc, d], float), [(0, 1, 2), (0, 2, 3)], col, smooth=False, tex=tex, uv=uvs, emit=emit)
+
+    quad((X0, 0, Z0), (X1, 0, Z0), (X1, 0, Z1), (X0, 0, Z1), floor, tex=2,
+         uvs=np.array([(0, 0), (8, 0), (8, 8), (0, 8)]) * 1.0)
+    quad((X0, Hc, Z0), (X0, Hc, Z1), (X1, Hc, Z1), (X1, Hc, Z0), wall * 0.85)
+    for a, b, cc, d in (((X0, 0, Z1), (X1, 0, Z1), (X1, Hc, Z1), (X0, Hc, Z1)),
+                        ((X0, 0, Z0), (X0, 0, Z1), (X0, Hc, Z1), (X0, Hc, Z0)),
+                        ((X1, 0, Z0), (X1, Hc, Z0), (X1, Hc, Z1), (X1, 0, Z1)),
+                        ((X0, 0, Z0), (X0, Hc, Z0), (X1, Hc, Z0), (X1, 0, Z0))):
+        quad(a, b, cc, d, wall, tex=6, uvs=np.array([(0, 0), (6, 0), (6, 4), (0, 4)]) * 1.0)
+    # window on the right wall
+    zen, hor = (c("#0b1436"), c("#24356a")) if night else (c("#7fb2ea"), c("#e2eef6"))
+    wx = X1 - 0.01
+    w.add(np.array([(wx, 0.95, 0.1), (wx, 0.95, 1.4), (wx, 2.15, 1.4), (wx, 2.15, 0.1)]), [(0, 1, 2), (0, 2, 3)],
+          np.array([hor, hor, zen, zen]), smooth=False, emit=True)
+    if night:
+        w.prim("sphere_lo", (wx - 0.01, 1.85, 0.45), (0.01, 0.07, 0.07), c("#f2ecd4"), emit=True)
+    frame = c("#e8e4dc") * (0.5 if night else 1)
+    for z in (0.1, 0.75, 1.4):
+        w.prim("box", (wx - 0.02, 0.95, z), (0.02, 0.6, 0.03), frame, smooth=False)
+    for y in (0.95, 1.55, 2.15):
+        w.prim("box", (wx - 0.02, y - 0.02, 0.75), (0.02, 0.04, 0.68), frame, smooth=False)
+    # desk, CRT, keyboard, lamp, chair
+    desk = c("#5a4030")
+    w.prim("box", (-0.7, 0.72, 2.25), (0.9, 0.04, 0.32), desk, smooth=False, tex=2)
+    for sx in (-1.55, 0.15):
+        w.prim("box", (sx, 0, 2.25), (0.04, 0.72, 0.3), desk, smooth=False)
+    beige = c("#cfc6b0")
+    w.prim("box", (-0.7, 0.76, 2.32), (0.26, 0.42, 0.22), beige, smooth=False)
+    w.prim("box", (-0.7, 0.82, 2.06), (0.2, 0.3, 0.06), beige, smooth=False)
+    scr = c("#8fd0ff") if night else c("#a8d8f0")
+    w.add(np.array([(-0.88, 0.86, 1.995), (-0.52, 0.86, 1.995), (-0.52, 1.1, 1.995), (-0.88, 1.1, 1.995)]),
+          [(0, 1, 2), (0, 2, 3)], scr, smooth=False, emit=True)
+    w.prim("box", (-0.7, 0.76, 1.82), (0.22, 0.015, 0.07), c("#bdb4a0"), smooth=False)
+    w.prim("box", (-0.3, 0.76, 1.86), (0.03, 0.015, 0.045), c("#bdb4a0"), smooth=False)
+    w.prim("cyl", (0.0, 0.76, 2.35), (0.06, 0.3, 0.06), c("#2a2a2a"), smooth=False)
+    w.prim("cone", (0.0, 1.0, 2.35), (0.14, 0.14, 0.14), c("#ffcf7a") if night else c("#d8c8a0"), emit=night, smooth=False)
+    w.prim("box", (-0.7, 0.42, 1.25), (0.24, 0.05, 0.24), c("#2a2a30"), smooth=False)
+    w.prim("box", (-0.7, 0.45, 1.02), (0.24, 0.55, 0.04), c("#2a2a30"), smooth=False)
+    w.prim("cyl", (-0.7, 0, 1.25), (0.04, 0.42, 0.04), c("#3a3a3a"), smooth=False)
+    # bed, shelf with books, posters, plant
+    w.prim("box", (-1.7, 0, -0.3), (0.65, 0.4, 1.0), c("#3a3a44"), smooth=False)
+    w.prim("box", (-1.7, 0.4, -0.3), (0.62, 0.08, 0.95), c(str(rng.choice(["#3f5f8a", "#7a3a3a", "#3a6a5a"]))), smooth=False, tex=4)
+    w.prim("box", (-1.7, 0.48, -1.05), (0.4, 0.1, 0.18), c("#e8e4dc"), smooth=False)
+    w.prim("box", (-2.25, 1.5, 0.9), (0.15, 0.03, 0.6), desk, smooth=False)
+    for k in range(9):
+        w.prim("box", (-2.25, 1.53, 0.4 + k * 0.11), (0.1, rng.uniform(0.12, 0.2), 0.045),
+               c(str(rng.choice(["#a83a32", "#3a5a8a", "#d8b040", "#3a7a4a", "#e8e0cc", "#6a3a7a"]))), smooth=False)
+    for px, pz, pw in ((-2.39, -0.5, 0.35), (-1.6, 2.59, 0.3)):
+        col = c(str(rng.choice(["#d84a3a", "#3a8ad8", "#e8c040", "#7a4ad8", "#3ac08a"])))
+        if pz > 2:
+            quad((px - pw, 1.4, pz), (px + pw, 1.4, pz), (px + pw, 2.2, pz), (px - pw, 2.2, pz), col)
+        else:
+            quad((px, 1.4, pz - pw), (px, 2.2, pz - pw), (px, 2.2, pz + pw), (px, 1.4, pz + pw), col)
+    w.prim("cyl", (1.9, 0, 2.2), (0.15, 0.3, 0.15), c("#a8603a"), smooth=False)
+    w.prim("sphere_lo", (1.9, 0.5, 2.2), (0.28, 0.3, 0.28), c("#3a7a3a"), smooth=False)
+    w.lights = [((-0.7, 1.0, 1.9), (0.35, 0.55, 0.8) if night else (0.12, 0.16, 0.2), 3.0)]
+    if night:
+        w.lights.append(((0.0, 1.0, 2.2), (0.75, 0.55, 0.3), 2.6))
+
+
+class Scene3D:
+    """Static world + the character (and birds) rebuilt per frame, with a slowly moving camera."""
+
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
+        self.W, self.H = LOW_W, int(LOW_W * self.height_px / 1080)
+
+    def guy_state(self, t):
+        base = np.asarray(self.base, float)
+        if self.activity == "walk":
+            base = base + self.vel * t
+            base[1] = self.land.height(base[0], base[2])
+        return base
+
+    def render(self, t=0.0):
+        base = self.guy_state(t)
+        dyn, _ = build_guy(base, self.yaw, pose(self.pose_name, t))
+        if self.bird_center is not None:
+            b = birds(t, self.bird_center, self.n_birds, self.seed)
+            for k in ("P", "N", "C", "UV", "T", "E"):
+                getattr(dyn, k).extend(getattr(b, k))
+        f = np.array([-math.sin(self.yaw), 0, -math.cos(self.yaw)])
+        if self.indoor:
+            eye, target = np.asarray(self.cam_eye, float), np.asarray(self.cam_target, float)
+            eye = eye + np.array([0.02, 0.01, 0.02]) * t
+        else:
+            ang = self.cam_angle + 0.012 * t
+            dirv = roty(ang) @ f
+            tall = self.height_px > 1500  # reels are 9:16: step back a little more
+            dist = self.cam_dist * (1.75 if tall else 1.25)
+            eye = base + dirv * dist + np.array([0, self.cam_h + 0.25, 0])
+            eye[1] = max(eye[1], self.land.height(eye[0], eye[2]) + 0.6)
+            # aim above him so he sits in the lower half, under the quote, with sky behind
+            target = base + np.array([0, self.look_h + (0.55 if tall else 0.75), 0]) + self.look_off
+        img = render(self.world, (eye, target, self.fov), self.W, self.H, self.mood, self.textures, self.rng, t, dyn=dyn)
+        return weather(img, self.weather, t, self.seed)
+
+
+CAM = {  # distance, angle from his front, eye height, look height, fov
+    "walk": (3.4, 0.35, 1.45, 1.15, 46), "bench": (2.9, 0.45, 1.25, 0.95, 46),
+    "bench_drink": (2.5, 0.4, 1.4, 1.15, 44), "pet_cat": (2.5, 0.95, 1.15, 0.5, 46),
+    "pet_fox": (2.6, 0.95, 1.15, 0.5, 46), "feed_ducks": (2.6, math.pi - 0.7, 1.35, 0.3, 52),
+    "birdwatch": (2.7, 0.55, 1.35, 1.55, 50), "drink": (2.2, 0.45, 1.62, 1.5, 42),
+    "sit_grass": (2.8, math.pi - 0.35, 1.2, 0.7, 52),
+}
+
+
+def build(seed, height_px, mood=None, activity=None):
+    rng = np.random.default_rng(seed)
+    activity = activity or str(rng.choice(ACTIVITIES))
+    mood = mood or str(rng.choice(OUTDOOR_MOODS))
+    indoor = activity in INDOOR
+    if indoor:
+        mood = "room_night" if mood in ("night", "sunset", "rain", "foggy") else "room_day"
+    m = MOODS[mood]
+    w = World()
+    textures = make_textures(rng)
+    common = dict(seed=seed, height_px=height_px, activity=activity, indoor=indoor, textures=textures, rng=rng,
+                  bird_center=None, n_birds=0, look_off=np.zeros(3), weather=None)
+    if indoor:
+        night = mood == "room_night"
+        room(w, rng, night, activity)
+        if activity == "computer":
+            base, yaw, pname = (-0.7, 0, 1.3), math.pi, "computer"
+            eye, target = (1.1, 1.75, -0.2), (-0.75, 1.45, 1.75)
+        else:
+            base, yaw, pname = (1.75, 0, 0.75), -math.pi / 2, "window_drink"
+            eye, target = (-0.2, 1.75, -1.4), (1.7, 1.75, 0.75)
+        return Scene3D(world=w, mood=mood, base=base, yaw=yaw, pose_name=pname, cam_eye=eye, cam_target=target,
+                       fov=55, land=None, **common)
+
+    snow = bool(m.get("snow"))
+    lake = (16, 10, 9) if activity == "feed_ducks" else ((34, 12, 7) if rng.random() < 0.35 else None)
+    land = Land(rng, mood, lake)
     land.add_to(w, rng, m, snow)
-    kind = m["trees"]
     sh = tuple(c(m["grass"]) * c(m["amb"]) * 0.9)
 
-    def shade(*args, **kw):
-        shadow(*args, col=sh, **kw)
-
-    # subject placement & camera
-    h0 = land.height(0, 0)
-    focus = None
-    if subject in ANIMALS:
-        D = rng.uniform(3.0, 3.8)
-        ax = rng.uniform(-0.5, 0.5)
-        if subject == "ducks":
-            D = 4.2
-            ay = land.water - 0.02
+    # where he stands and which way he faces
+    gx, gz = rng.uniform(-0.6, 0.6), 4.5
+    yaw = rng.uniform(-0.5, 0.5)
+    if activity == "feed_ducks":
+        gz = 2.0
+        while gz < 20 and not land.wet(gx, gz + 1.2, 0.0):
+            gz += 0.25
+        yaw = math.pi + rng.uniform(-0.3, 0.3)  # faces the water (+z)
+    elif activity == "sit_grass":
+        yaw = math.pi + rng.uniform(-0.3, 0.3)  # looking out at the view, back to the camera
+    base = np.array([gx, land.height(gx, gz), gz])
+    f = np.array([-math.sin(yaw), 0, -math.cos(yaw)])
+    vel = np.zeros(3)
+    pname = activity
+    if activity == "walk":
+        vel = f * 0.55
+        base = base - vel * 6
+        base[1] = land.height(base[0], base[2])
+    elif activity in ("bench", "bench_drink"):
+        bench(w, base, yaw)
+    elif activity in ("pet_cat", "pet_fox"):
+        pname = "pet"
+        a = base + f * 0.55
+        a[1] = land.height(a[0], a[2])
+        if activity == "pet_cat":
+            cat(w, a, yaw + math.pi, 0.75, col=str(rng.choice(["#8c8c94", "#d98a3a", "#3a3434", "#e8e4dc"])))
         else:
-            ay = land.height(ax, D)
-        eye = np.array([rng.uniform(-0.6, 0.6), max(h0, ay) + rng.uniform(0.7, 1.0), 0])
-        focus = np.array([ax, ay, D])
-        target = np.array([ax, ay + 0.9, D + 6])
-        yaw = rng.uniform(-0.5, 0.5)
-        if subject == "fox":
-            fox(w, focus, yaw, 1.35)
-            shade(w, land, ax, D, 0.4, 0.45, yaw)
-        elif subject == "cat":
-            cat(w, focus, yaw, 1.35, col=str(rng.choice(["#8c8c94", "#d98a3a", "#3a3434"])))
-            shade(w, land, ax, D, 0.38, 0.42, yaw)
-        elif subject == "bunny":
-            col = str(rng.choice(["#f0eee8", "#a8825e", "#9a9690"]))
-            bunny(w, focus, yaw, 1.5, col)
-            shade(w, land, ax, D, 0.36, 0.42, yaw)
-            if rng.random() < 0.6:
-                bx = ax + rng.choice([-1, 1]) * rng.uniform(0.9, 1.4)
-                bunny(w, (bx, land.height(bx, D + 0.8), D + 0.8), rng.uniform(-1, 1), 1.0, col)
-        elif subject == "deer":
-            D = rng.uniform(5.5, 6.5)
-            focus = np.array([ax, land.height(ax, D), D])
-            deer(w, focus, math.pi * rng.choice([0, 1]) + rng.uniform(-0.4, 0.4), 1.25)
-            shade(w, land, ax, D, 0.8, 0.4)
-            target = np.array([ax, focus[1] + 1.4, D + 6])
-            eye[1] = max(h0, focus[1]) + 1.1
-        elif subject == "ducks":
-            duck(w, focus, rng.uniform(-0.4, 0.4) + math.pi * rng.choice([0, 1]), 1.4)
-            for k in range(int(rng.integers(2, 5))):
-                p = focus + np.array([rng.uniform(-1.6, 1.6), 0, rng.uniform(0.6, 2.2)])
-                duck(w, p, rng.uniform(0, 6.3), 0.55, body="#f2d458", head="#f2d458")
-            eye[1] = max(land.water + 0.75, h0 + 0.5)
-            target = np.array([ax, land.water + 0.5, D + 12])
-    elif subject == "cabin":
-        cx, cz = rng.uniform(-5, 5), rng.uniform(15, 20)
-        cabin(w, land, cx, cz, mood in ("night", "sunset", "foggy", "snow"), rng)
-        eye = np.array([0, h0 + 1.7, 0])
-        target = np.array([cx * 0.6, land.height(cx, cz) + 1.5, cz])
-        focus = np.array([cx, 0, cz])
-    else:
-        eye = np.array([0, h0 + 1.8, 0])
-        target = np.array([0, eye[1] - 0.8, 30])
+            fox(w, a, yaw + math.pi, 0.72)
+        shadow(w, land, a[0], a[2], 0.3, 0.35, yaw, sh)
+    elif activity == "feed_ducks":
+        pname = "feed"
+        for k in range(int(rng.integers(3, 6))):
+            p = base + f * rng.uniform(1.4, 3.2) + roty(yaw) @ np.array([rng.uniform(-1.2, 1.2), 0, 0])
+            p[1] = land.water - 0.02
+            big = k == 0
+            duck(w, p, rng.uniform(0, 6.3), 1.1 if big else 0.5,
+                 body="#f4f2ec" if big else "#f2d458", head="#f4f2ec" if big else "#f2d458")
+    shadow(w, land, base[0], base[2], 0.35, 0.3, yaw, sh)
 
-    # trees and rocks
+    focus = base
     for _ in range(150):
         x, z = rng.uniform(-42, 42), rng.uniform(6, 95)
-        if abs(x) < 4 and z < 16:
-            continue
-        if focus is not None and np.hypot(x - focus[0], z - focus[2]) < 3:
+        if abs(x) < 4.5 and z < 16:
             continue
         if land.wet(x, z, 0.5):
             continue
-        k = kind if kind != "mixed" else ("pine" if rng.random() < 0.5 else "round")
+        k = m["trees"] if m["trees"] != "mixed" else ("pine" if rng.random() < 0.5 else "round")
         tree(w, rng, x, land.height(x, z) - 0.1, z, k, m, snow)
-    for _ in range(14):
+    for _ in range(12):
         x, z = rng.uniform(-14, 14), rng.uniform(2.5, 30)
-        if focus is not None and np.hypot(x - focus[0], z - focus[2]) < 1.5:
+        if np.hypot(x - focus[0], z - focus[2]) < 2.5:
             continue
         r = rng.uniform(0.15, 0.6)
         part(w, "sphere_lo", (0, 0, 0), (r * 1.3, r * 0.8, r), "#8a867c" if not snow else "#c8ccd6",
              (x, land.height(x, z), z), rng.uniform(0, 6), 1, rot=rotx(rng.uniform(-0.3, 0.3)), smooth=False, tex=1)
-
-    # grass tufts, flowers, fireflies
+    # a background animal for context
+    if activity not in ("pet_cat", "pet_fox", "feed_ducks") and rng.random() < 0.5:
+        x, z = rng.uniform(-5, 5), rng.uniform(9, 14)
+        if not land.wet(x, z, 0.3):
+            kind = str(rng.choice(["bunny", "deer", "fox"]))
+            p = np.array([x, land.height(x, z), z])
+            {"bunny": lambda: bunny(w, p, rng.uniform(0, 6), 1.2, str(rng.choice(["#a8825e", "#f0eee8"]))),
+             "deer": lambda: deer(w, p, rng.uniform(0, 6), 1.1),
+             "fox": lambda: fox(w, p, rng.uniform(0, 6), 1.0)}[kind]()
     if not snow:
         g2 = c(m["grass2"])
-        for _ in range(650):
-            z = rng.uniform(0.8, 16)
-            x = rng.uniform(-1, 1) * (1.5 + z * 0.7)
-            if land.wet(x, z, 0.1):
+        for _ in range(600):
+            z = rng.uniform(0.5, 16)
+            x = rng.uniform(-1, 1) * (2.0 + z * 0.7)
+            if land.wet(x, z, 0.1) or np.hypot(x - focus[0], z - focus[2]) < 0.5:
                 continue
             y = land.height(x, z)
             for _b in range(3):
-                hgt = rng.uniform(0.1, 0.28)
+                hgt = rng.uniform(0.08, 0.24)
                 lean = rng.uniform(-0.08, 0.08, 2)
                 bx = x + rng.uniform(-0.06, 0.06)
-                V = [(bx - 0.025, y, z), (bx + 0.025, y, z), (bx + lean[0], y + hgt, z + lean[1])]
-                w.add(V, [(0, 1, 2)], g2 * rng.uniform(0.7, 1.15), smooth=False)
+                w.add([(bx - 0.022, y, z), (bx + 0.022, y, z), (bx + lean[0], y + hgt, z + lean[1])], [(0, 1, 2)],
+                      g2 * rng.uniform(0.7, 1.15), smooth=False)
         if m.get("flowers") or mood == "golden":
-            for _ in range(220):
+            for _ in range(200):
                 z = rng.uniform(1, 18)
-                x = rng.uniform(-1, 1) * (1.5 + z * 0.8)
+                x = rng.uniform(-1, 1) * (2 + z * 0.8)
                 if land.wet(x, z, 0.1):
                     continue
                 col = c(str(rng.choice(["#ffffff", "#ffd84a", "#ff9ec4", "#c8a6ff", "#ff6a5a"])))
@@ -327,35 +476,22 @@ def build(seed, height_px, mood=None, subject=None):
             part(w, "sphere_lo", (0, 0, 0), (0.035, 0.035, 0.035), "#e8ff8a",
                  (x, land.height(x, z) + rng.uniform(0.3, 2.0), z), 0, 1, emit=True)
 
-    textures = make_textures(rng)
-    fov = 52 if subject in ANIMALS else 58
-    return Scene3D(w, eye, target, fov, mood, subject, textures, rng, height_px)
+    dist, ang, ch, lh, fov = CAM[activity]
+    ang *= rng.choice([-1, 1])
+    common["weather"] = "rain" if m.get("rain") else "snow" if snow else "leaves" if m.get("leaves") else None
+    if activity == "birdwatch" or (mood in ("golden", "spring", "autumn", "sunset") and rng.random() < 0.5):
+        common["bird_center"] = base + f * 16 + np.array([0, 7 if activity == "birdwatch" else 10, 0])
+        common["n_birds"] = int(rng.integers(4, 8))
+    if activity == "birdwatch":
+        common["look_off"] = np.array([0, 0.35, 0]) + f * 0.0
+    if activity == "feed_ducks":
+        common["look_off"] = f * 1.8
+    if activity == "sit_grass":
+        common["look_off"] = f * 3.0 + np.array([0, 0.6, 0])
+    return Scene3D(world=w, mood=mood, base=base, yaw=yaw, pose_name=pname, vel=vel, land=land,
+                   cam_dist=dist, cam_angle=ang, cam_h=ch, look_h=lh, fov=fov, **common)
 
 
-class Scene3D:
-    """A built world plus a slow camera drift, rendered at any time t (seconds)."""
-
-    def __init__(self, world, eye, target, fov, mood, subject, textures, rng, height_px):
-        self.world, self.eye, self.target, self.fov = world, np.asarray(eye, float), np.asarray(target, float), fov
-        self.mood, self.subject, self.textures, self.rng = mood, subject, textures, rng
-        self.W, self.H = LOW_W, int(LOW_W * height_px / 1080)
-        fwd = self.target - self.eye
-        fwd[1] = 0
-        fwd /= np.linalg.norm(fwd) + 1e-9
-        side = np.array([fwd[2], 0, -fwd[0]])
-        drift = 0.045 if subject in ANIMALS else 0.12
-        self.vel = fwd * drift + side * drift * rng.choice([-0.6, 0.6])
-
-    def render(self, t=0.0):
-        eye = self.eye + self.vel * t
-        return render(self.world, (eye, self.target + self.vel * t * 0.3, self.fov), self.W, self.H,
-                      self.mood, self.textures, self.rng, t)
-
-
-def build_scene(seed, height_px, mood=None, subject=None):
-    return build(seed, height_px, mood, subject)
-
-
-def render_frame(seed, height_px, mood=None, subject=None):
-    sc = build(seed, height_px, mood, subject)
-    return ps2_post(sc.render(0), 3, seed), sc.mood, sc.subject
+def render_frame(seed, height_px, mood=None, activity=None):
+    sc = build(seed, height_px, mood, activity)
+    return ps2_post(sc.render(0), 3, seed), sc.mood, sc.activity

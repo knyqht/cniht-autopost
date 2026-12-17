@@ -127,18 +127,18 @@ def cmd_run(dry=False, force=None):
         for i, (hhmm, kind) in enumerate(zip(CONFIG["slots"], CONFIG["pattern"])):
             h, m = map(int, hhmm.split(":"))
             at = now.replace(hour=h, minute=m, second=0, microsecond=0)
-            if str(i) in done or at > now:
+            if hhmm in done or at > now:  # slots are keyed by their time, so the list can change safely
                 continue
             if now - at > timedelta(hours=CONFIG.get("max_late_hours", 2)):
-                done[str(i)] = "skipped:late"
+                done[hhmm] = "skipped:late"
                 continue
-            slot = str(i)
+            slot = hhmm
             break
         if slot is None:
             save_state(st)
             print(f"{now:%H:%M} {CONFIG['timezone']}: nothing due")
             return
-        kind = CONFIG["pattern"][int(slot)]
+        kind = dict(zip(CONFIG["slots"], CONFIG["pattern"]))[slot]
     q = next_quote(st)
     seed = int(now.timestamp())
     print(f"slot {slot}: {kind} with {q['id']}")

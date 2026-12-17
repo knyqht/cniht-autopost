@@ -1,8 +1,10 @@
 # Instagram philosophy auto-poster
 
-Six pieces a day (post, reel, post, reel, post, reel). Each piece pairs a quote from a public-domain
-translation of a classic philosophy book with an original, procedurally generated pixel-art scene.
-Reels animate the scene (clouds, stars, water, birds, typewriter text) over ambient music.
+Nine pieces a day (4 posts, 5 reels; times in `config.toml`). Each piece pairs a quote from a public-domain
+translation of a classic philosophy book with an original low-poly 3D scene in a PS2-era style. The same
+character appears in every piece: walking, sitting on a bench, drinking tea, petting a cat or fox, feeding
+ducks, bird watching, or at his computer or window indoors, across seasons and weather.
+Reels animate him and the scene (typewriter text, rain, snow, leaves, birds) with music and sound effects.
 
 ## Setup
 
@@ -28,7 +30,11 @@ After that, the hourly schedule posts at each slot automatically.
 
 Reels mix two sources:
 - tracks you drop into `audio/library/` (royalty-free only: e.g. Pixabay Music, or tracks you generate)
-- a generated lo-fi ambient pad, used when the library is empty or by chance (`music_library_chance`)
+- generated music (lofi, piano, ambient, dramatic strings), picked by mood, used by chance (`music_library_chance`)
+
+Every reel also gets generated sound effects that match the scene: wind, birds, crickets, rain and thunder,
+water and ducks, a cat's meow and purr, footsteps, computer hum and typing, a mug, plus a low boom at the start
+and a swell as the quote finishes.
 
 ## Local preview
 

@@ -105,6 +105,14 @@ MOODS = {
                  fog=(20, 100), grass="#e6eaf2", grass2="#ffffff", cloud="#ffffff", trees="pine", snow=True),
     "spring": dict(zen="#2f6fd6", hor="#bfe0f4", sun=(-0.8, 0.6), sun_col=(1.05, 1.0, 0.9), amb="#7a8aa0",
                    fog=(35, 140), grass="#5f9c33", grass2="#86c04a", cloud="#ffffff", trees="round", flowers=True),
+    "autumn": dict(zen="#5a8ad0", hor="#f2cc9c", sun=(0.7, 0.25), sun_col=(1.05, 0.86, 0.62), amb="#7a7286",
+                   fog=(28, 120), grass="#8a8436", grass2="#a89a44", cloud="#fff0dc", trees="autumn", leaves=True),
+    "rain": dict(zen="#3e4854", hor="#76828c", sun=(0.4, 0.8), sun_col=(0.42, 0.45, 0.5), amb="#7c8590",
+                 fog=(8, 55), grass="#46663a", grass2="#557544", cloud="#5d6670", trees="mixed", rain=True),
+    "room_day": dict(zen="#7aa8e0", hor="#cfe2f2", sun=(-1.2, 0.5), sun_col=(0.75, 0.7, 0.6), amb="#9a948c",
+                     fog=(60, 200), grass="#5f9c33", grass2="#86c04a", cloud="#ffffff", trees="round", indoor=True),
+    "room_night": dict(zen="#06091a", hor="#18234a", sun=(-1.2, 0.5), sun_col=(0.12, 0.14, 0.22), amb="#2e3048",
+                       fog=(60, 200), grass="#2e4a3a", grass2="#3a5a44", cloud="#3a4a72", trees="pine", indoor=True, moon=True),
 }
 
 
@@ -151,7 +159,7 @@ class World:
         V = V + np.asarray(pos, float)
         uv = None
         if tex >= 0:
-            uv = np.stack([V[:, 0] + V[:, 2], V[:, 1]], 1) * 2
+            uv = np.stack([V[:, 0] + V[:, 2], V[:, 1]], 1) * (6 if tex == 5 else 2)
         self.add(V, F, col, smooth, tex, uv, emit)
 
     def arrays(self):
@@ -164,11 +172,17 @@ def make_textures(rng):
     for cx, cy, lo, hi in ((3, 3, 0.8, 1.12), (4, 4, 0.75, 1.15), (16, 2, 0.8, 1.1), (8, 1.5, 0.88, 1.1), (2, 2, 0.9, 1.06)):
         n = noise(rng, 32, 32, cx, cy, octaves=2)
         tex.append(lo + (hi - lo) * n)
-    return tex  # 0 grass, 1 rock, 2 wood/bark, 3 water, 4 fur
+    stripes = np.ones((32, 32))
+    for r0 in range(0, 32, 8):
+        stripes[r0:r0 + 2] = 0.3
+    stripes *= 0.9 + 0.1 * noise(rng, 32, 32, 2, 2, octaves=1)
+    tex.append(stripes)
+    tex.append(0.93 + 0.07 * noise(rng, 32, 32, 6, 6, octaves=2))
+    return tex  # 0 grass, 1 rock, 2 wood/bark, 3 water, 4 fur, 5 jacket stripes, 6 plaster
 
 
 # ------------------------------------------------------------------ renderer
-def render(world, cam, W, H, mood, textures, rng, t=0.0):
+def render(world, cam, W, H, mood, textures, rng, t=0.0, dyn=None):
     if not hasattr(world, "_sky"):
         world._sky = dict(cl=noise(rng, 256, 256, 40, 26, octaves=4), seed=int(rng.integers(1 << 30)))
         world._arr = world.arrays()
@@ -186,8 +200,8 @@ def render(world, cam, W, H, mood, textures, rng, t=0.0):
     d = nrm(fwd[None, None] + ((xs - W / 2) / fy)[..., None] * right - ((ys - H / 2) / fy)[..., None] * up)
     el = np.clip(d[..., 1], -1, 1)
     zen, hor = c(m["zen"]), c(m["hor"])
-    t = np.clip(el / 0.55, 0, 1) ** 0.6
-    img = hor * (1 - t[..., None]) + zen * t[..., None]
+    tg = np.clip(el / 0.55, 0, 1) ** 0.6
+    img = hor * (1 - tg[..., None]) + zen * tg[..., None]
     az, se = m["sun"]
     sdir = nrm(np.array([math.sin(az) * math.cos(se), math.sin(se), math.cos(az) * math.cos(se)]))
     cosang = d @ sdir
@@ -217,20 +231,55 @@ def render(world, cam, W, H, mood, textures, rng, t=0.0):
 
     # --- geometry
     P, N, C, UV, T, E = world._arr
+    if dyn is not None and dyn.P:
+        P, N, C, UV, T, E = (np.concatenate([a, b]) for a, b in zip((P, N, C, UV, T, E), dyn.arrays()))
+    # two-sided lighting: flip normals that face away from the camera
+    N = N * np.sign(np.sum(N * (eye - P), -1, keepdims=True) + 1e-9)
     sun_col = np.array(m["sun_col"])
     amb = c(m["amb"])
     diff = np.clip(N @ sdir, 0, 1)[..., None]
     hemi = (0.8 + 0.3 * N[..., 1:2])
     lit = C * (amb * hemi + diff * sun_col)
+    for lp, lc, lr in getattr(world, "lights", []):
+        L = np.asarray(lp) - P
+        dist = np.linalg.norm(L, axis=-1, keepdims=True)
+        lam = np.clip(np.sum(N * L, -1, keepdims=True) / (dist + 1e-9), 0, 1) * 0.6 + 0.4
+        lit = lit + C * np.asarray(lc) * lam * np.clip(1 - dist / lr, 0, 1) ** 2
     lit = np.where(E[:, None, None], C, lit)
     rel = P - eye
-    vx, vy, vz = rel @ right, rel @ up, rel @ fwd
+    VV = np.stack([rel @ right, rel @ up, rel @ fwd], -1)  # view space (T,3,3)
     near = 0.05
-    ok = (vz > near).all(1)
-    vzs = np.maximum(vz, near)
-    sx = W / 2 + vx / vzs * fy
-    sy = H / 2 - vy / vzs * fy
-    ok &= (sx.max(1) >= 0) & (sx.min(1) < W) & (sy.max(1) >= 0) & (sy.min(1) < H)
+    inside = VV[..., 2] > near
+    full = inside.all(1)
+    part = inside.any(1) & ~full
+    ev, ec, eu, et = [], [], [], []
+    for i in np.nonzero(part)[0]:  # clip triangles crossing the near plane
+        poly = []
+        for a_ in range(3):
+            b_ = (a_ + 1) % 3
+            za, zb_ = VV[i, a_, 2], VV[i, b_, 2]
+            if za > near:
+                poly.append((VV[i, a_], lit[i, a_], UV[i, a_]))
+            if (za > near) != (zb_ > near):
+                f = (near + 1e-4 - za) / (zb_ - za)
+                poly.append((VV[i, a_] + (VV[i, b_] - VV[i, a_]) * f, lit[i, a_] + (lit[i, b_] - lit[i, a_]) * f,
+                             UV[i, a_] + (UV[i, b_] - UV[i, a_]) * f))
+        for k in range(1, len(poly) - 1):
+            tri = (poly[0], poly[k], poly[k + 1])
+            ev.append([q[0] for q in tri])
+            ec.append([q[1] for q in tri])
+            eu.append([q[2] for q in tri])
+            et.append(T[i])
+    VV, lit, UV, T = VV[full], lit[full], UV[full], T[full]
+    if ev:
+        VV = np.concatenate([VV, np.array(ev)])
+        lit = np.concatenate([lit, np.array(ec)])
+        UV = np.concatenate([UV, np.array(eu)])
+        T = np.concatenate([T, np.array(et)])
+    vx, vy, vz = VV[..., 0], VV[..., 1], VV[..., 2]
+    sx = W / 2 + vx / vz * fy
+    sy = H / 2 - vy / vz * fy
+    ok = (sx.max(1) >= 0) & (sx.min(1) < W) & (sy.max(1) >= 0) & (sy.min(1) < H)
     zbuf = np.full((H, W), np.inf)
     for i in np.nonzero(ok)[0]:
         x0, x1 = max(int(sx[i].min()), 0), min(int(sx[i].max()) + 1, W - 1)
@@ -286,3 +335,34 @@ def ps2_post(img, scale=3, seed=0):
     a += rng.normal(0, 3.0, a.shape[:2])[..., None]
     a[1::3] *= 0.97  # faint scanlines
     return np.clip(a, 0, 255).astype(np.uint8)
+
+
+def weather(img, kind, t, seed):
+    """2D particles drawn on the low-res frame: rain streaks, snowflakes or falling leaves."""
+    if not kind:
+        return img
+    H, W, _ = img.shape
+    rng = np.random.default_rng(seed)
+    out = img.copy()
+    if kind == "rain":
+        n = 260
+        x0, y0, sp = rng.uniform(0, W, n), rng.uniform(0, H, n), rng.uniform(260, 380, n)
+        for x, y, v in zip(x0, y0, sp):
+            yy = (y + v * t) % (H + 20) - 10
+            xx = (x - 0.18 * v * t) % W
+            for k in range(7):
+                py, px = int(yy + k), int(xx - k * 0.18)
+                if 0 <= py < H and 0 <= px < W:
+                    out[py, px] = out[py, px] * 0.55 + np.array([0.78, 0.82, 0.88]) * 0.45
+    elif kind in ("snow", "leaves"):
+        n = 120 if kind == "snow" else 45
+        x0, y0 = rng.uniform(0, W, n), rng.uniform(0, H, n)
+        sp, ph, sz = rng.uniform(14, 34, n), rng.uniform(0, 6.3, n), rng.integers(1, 3, n)
+        cols = ([np.array([1, 1, 1])] if kind == "snow" else
+                [c("#d8642a"), c("#e8a030"), c("#b8401e"), c("#c8902a")])
+        for i in range(n):
+            yy = (y0[i] + sp[i] * t * (1 if kind == "snow" else 1.4)) % H
+            xx = (x0[i] + 6 * math.sin(t * 1.3 + ph[i]) + (8 * t if kind == "leaves" else 0)) % W
+            col = cols[i % len(cols)]
+            out[int(yy):int(yy) + sz[i], int(xx):int(xx) + sz[i] + (kind == "leaves")] = col
+    return out

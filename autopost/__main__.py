@@ -110,7 +110,7 @@ def publish(kind, q, path: Path) -> str:
     if kind == "post":
         url = host_on_github(path, path.name)
         return ig.post_image(url, cap)
-    return ig.post_reel(path, cap, render.cover_offset_ms(q["text"]),
+    return ig.post_reel(path, cap, render.cover_offset_ms(q["text"], bool(q.get("hook"))),
                         fallback_url=lambda: host_on_github(path, path.name))
 
 

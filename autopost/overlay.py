@@ -66,6 +66,56 @@ def text_layer(text: str, W: int, H: int, reel: bool, visible: int | None = None
     return small.resize((W, H), Image.NEAREST)
 
 
+HOOK_FONTS = [
+    os.environ.get("HOOK_FONT", ""),
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    "C:/Windows/Fonts/arialbd.ttf",
+]
+
+
+@lru_cache(None)
+def hook_font(size: int):
+    for p in HOOK_FONTS:
+        if p and Path(p).exists():
+            return ImageFont.truetype(p, size)
+    return font(size)
+
+
+def hook_layer(text: str, W: int, H: int, words: int, alpha: float = 1.0, pop: float = 1.0) -> Image.Image:
+    """The opening hook: big bold white words with a dark outline, centred in the upper half.
+    `words` = how many words are shown so far (they land one by one), `pop` scales the newest word in."""
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    if words <= 0 or alpha <= 0:
+        return im
+    size = int(W * 0.085)
+    f = hook_font(size)
+    lines = textwrap.wrap(text, 16)
+    d = ImageDraw.Draw(im)
+    lh = int(size * 1.25)
+    y = int(H * 0.3) - len(lines) * lh // 2
+    shown = 0
+    a = int(255 * alpha)
+    for line in lines:
+        ws = line.split()
+        lw = f.getlength(line)
+        x = (W - lw) / 2
+        for wd in ws:
+            if shown >= words:
+                break
+            shown += 1
+            ff = f
+            yy = y
+            if shown == words and pop < 1:
+                ff = hook_font(max(8, int(size * (1.25 - 0.25 * pop))))
+                yy = y - (ff.size - size) // 2
+            d.text((x, yy), wd, font=ff, fill=(255, 255, 255, a), stroke_width=max(3, size // 12),
+                   stroke_fill=(10, 8, 12, int(a * 0.9)))
+            x += f.getlength(wd + " ")
+        y += lh
+    return im
+
+
 def watermark_layer(handle: str, W: int, H: int, reel: bool) -> Image.Image:
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     if not handle:

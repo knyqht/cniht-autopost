@@ -7,7 +7,7 @@ import numpy as np
 
 from .art import noise
 from .ps2 import LOW_W, MOODS, World, c, make_textures, ps2_post, render, rotx, roty, rotz, weather
-from .ps2_guy import WALK_SPEED, build_guy, pose
+from .ps2_guy import ease, WALK_SPEED, build_guy, pose
 
 OUTDOOR_MOODS = ["golden", "spring", "sunset", "foggy", "night", "snow", "autumn", "rain"]
 ACTIVITIES = ["walk", "bench", "bench_drink", "pet_cat", "pet_fox", "feed_ducks", "birdwatch", "drink",
@@ -334,14 +334,17 @@ class Scene3D:
             for k in ("P", "N", "C", "UV", "T", "E"):
                 getattr(dyn, k).extend(getattr(b, k))
         f = np.array([-math.sin(self.yaw), 0, -math.cos(self.yaw)])
+        # opening hook: start in close on him and ease back into the wide shot (reels only)
+        k = 1 - ease(min(1.0, t / self.intro)) if getattr(self, "intro", 0) else 0.0
         if self.indoor:
             eye, target = np.asarray(self.cam_eye, float), np.asarray(self.cam_target, float)
             eye = eye + np.array([0.02, 0.01, 0.02]) * t
+            eye = eye + (target - eye) * 0.25 * k
         else:
-            ang = self.cam_angle + 0.012 * t
+            ang = self.cam_angle + 0.012 * t + 0.35 * k
             dirv = roty(ang) @ f
             tall = self.height_px > 1500  # reels are 9:16: step back a little more
-            dist = self.cam_dist * (1.75 if tall else 1.25)
+            dist = self.cam_dist * (1.75 if tall else 1.25) * (1 - 0.5 * k)
             eye = base + dirv * dist + np.array([0, self.cam_h + 0.25, 0])
             eye[1] = max(eye[1], self.land.height(eye[0], eye[2]) + 0.6)
             # aim above him so he sits in the lower half, under the quote, with sky behind

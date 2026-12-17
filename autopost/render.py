@@ -54,7 +54,8 @@ def render_reel(quote: dict, seed: int, out: Path, handle: str, library_chance: 
         tracks = audio.library_tracks()
         if tracks and rng.random() < library_chance:
             track = tracks[int(rng.integers(0, len(tracks)))]
-            a_in = ["-i", str(track)]
+            start = rng.uniform(0, max(0.0, 55 - dur))  # library clips are ~60 s
+            a_in = ["-ss", f"{start:.1f}", "-i", str(track)]
         else:
             track = audio.synth(Path(tmp) / "a.wav", dur + 0.5, seed, scene.mood)
             a_in = ["-i", str(track)]

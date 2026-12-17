@@ -215,8 +215,9 @@ class World:
 
 def make_textures(rng):
     tex = []
-    for cx, cy, lo, hi in ((3, 3, 0.8, 1.12), (4, 4, 0.75, 1.15), (16, 2, 0.8, 1.1), (8, 1.5, 0.88, 1.1), (2, 2, 0.9, 1.06)):
-        n = noise(rng, 32, 32, cx, cy, octaves=2)
+    for cx, cy, lo, hi, oc in ((6, 6, 0.72, 1.2, 3), (5, 5, 0.68, 1.2, 3), (16, 2, 0.74, 1.14, 2),
+                               (8, 1.5, 0.88, 1.1, 2), (2, 2, 0.9, 1.06, 2)):
+        n = noise(rng, 32, 32, cx, cy, octaves=oc)
         tex.append(lo + (hi - lo) * n)
     # heathered grey with uneven darker stripes (like the reference jacket)
     stripes = 0.86 + 0.2 * noise(rng, 32, 32, 10, 3, octaves=2)
@@ -235,7 +236,7 @@ def make_textures(rng):
 # ------------------------------------------------------------------ renderer
 def render(world, cam, W, H, mood, textures, rng, t=0.0, dyn=None):
     if not hasattr(world, "_sky"):
-        world._sky = dict(cl=noise(rng, 256, 256, 40, 26, octaves=4), seed=int(rng.integers(1 << 30)))
+        world._sky = dict(cl=noise(rng, 256, 256, 9, 9, octaves=5), seed=int(rng.integers(1 << 30)))
         world._arr = world.arrays()
     srng = np.random.default_rng(world._sky["seed"])
     m = MOODS[mood]
@@ -267,15 +268,17 @@ def render(world, cam, W, H, mood, textures, rng, t=0.0, dyn=None):
         img[cosang > 0.9985] = np.clip(np.array(m["sun_col"]) * 1.1, 0, 1)
     cl = world._sky["cl"]
     ue = np.maximum(el, 0.04)
-    fu = (d[..., 0] / ue * 38 + t * 1.2) % 256
-    fv = (d[..., 2] / ue * 60) % 256
+    fu = (d[..., 0] / ue * 34 + t * 1.2) % 256
+    fv = (d[..., 2] / ue * 34) % 256
     u0, v0 = fu.astype(int), fv.astype(int)
     du, dv = fu - u0, fv - v0
     u1, v1 = (u0 + 1) % 256, (v0 + 1) % 256
     samp = (cl[v0, u0] * (1 - du) + cl[v0, u1] * du) * (1 - dv) + (cl[v1, u0] * (1 - du) + cl[v1, u1] * du) * dv
-    dens = np.clip((samp - 0.52) / 0.22, 0, 1) * np.clip((el - 0.03) / 0.15, 0, 1)
-    cloud_col = c(m["cloud"]) * (0.85 + 0.15 * np.clip(cosang, 0, 1))[..., None]
-    img = img * (1 - dens[..., None] * 0.85) + cloud_col * dens[..., None] * 0.85
+    dens = np.clip((samp - 0.55) / 0.07, 0, 1) * np.clip((el - 0.03) / 0.1, 0, 1)
+    core = np.clip((samp - 0.6) / 0.2, 0, 1)  # thicker middles read darker underneath: gives clouds volume
+    shade = (1.0 - 0.22 * core + 0.12 * np.clip(cosang, 0, 1))[..., None]
+    cloud_col = np.clip(c(m["cloud"]) * shade + hor * 0.08 * core[..., None], 0, 1)
+    img = img * (1 - dens[..., None] * 0.95) + cloud_col * dens[..., None] * 0.95
     fog_col = hor * 0.75 + zen * 0.1 + 0.15 * c(m["cloud"])
     if mood == "foggy":
         fog_col = hor
@@ -375,6 +378,8 @@ def render(world, cam, W, H, mood, textures, rng, t=0.0, dyn=None):
         reg[msk] = col[msk]
         zb[msk] = z[msk]
     f0, f1 = m["fog"]
+    if mood not in ("foggy", "rain"):
+        f0, f1 = f0 * 1.6, f1 * 1.5
     fogf = np.clip((zbuf - f0) / (f1 - f0), 0, 1)[..., None] ** 1.2
     fogf = np.where(np.isfinite(zbuf)[..., None], fogf, 0)
     img = img * (1 - fogf) + fog_col * fogf
@@ -398,17 +403,17 @@ def ps2_post(img, scale=None, seed=0, depth=None, focus=None, grade=None):
     img = img.astype(np.float32)
     if depth is not None and focus:
         z = np.where(np.isfinite(depth), depth, 1e4)
-        coc = np.clip(np.abs(1 / focus - 1 / np.maximum(z, 0.05)) * focus * 1.25, 0, 1)[..., None]
-        b1, b2 = _blur(img, 1.6), _blur(img, 3.4)
+        coc = np.clip(np.abs(1 / focus - 1 / np.maximum(z, 0.05)) * focus * 0.45, 0, 0.6)[..., None]
+        b1, b2 = _blur(img, 1.0), _blur(img, 2.0)
         img = np.where(coc < 0.5, img * (1 - coc * 2) + b1 * coc * 2, b1 * (2 - coc * 2) + b2 * (coc * 2 - 1))
     lum = img @ np.array([0.3, 0.55, 0.15], np.float32)
     glow = _blur(img * np.clip((lum - 0.62) / 0.38, 0, 1)[..., None], W / 60)
-    img = img + glow * 0.55
+    img = img + glow * 0.4
     # grade: gentle S-curve, warm highlights / cool shadows, slight desaturation
     img = np.clip(img, 0, 1)
-    img = img * img * (3 - 2 * img) * 0.35 + img * 0.65
+    img = img * img * (3 - 2 * img) * 0.5 + img * 0.5
     lum = (img @ np.array([0.3, 0.55, 0.15], np.float32))[..., None]
-    img = lum + (img - lum) * 0.92
+    img = lum + (img - lum) * 1.18
     warm = np.array(grade or (1.03, 1.0, 0.95), np.float32)
     img = img * (warm * lum + np.array([0.97, 1.0, 1.05], np.float32) * (1 - lum))
     yy, xx = np.mgrid[0:H, 0:W]
@@ -417,10 +422,10 @@ def ps2_post(img, scale=None, seed=0, depth=None, focus=None, grade=None):
     b = bayer(H, W)[..., None]
     q = np.floor(np.clip(img, 0, 1) * 63 + b) / 63
     q = np.clip(q * 255, 0, 255).astype(np.uint8)
-    im = Image.fromarray(q).resize((W * scale, H * scale), Image.BILINEAR)
-    im = im.filter(ImageFilter.GaussianBlur(0.6))
+    im = Image.fromarray(q).resize((W * scale, H * scale), Image.BICUBIC)
+    im = im.filter(ImageFilter.UnsharpMask(radius=1.6, percent=70, threshold=2))
     a = np.asarray(im).astype(np.float32)
-    a += rng.normal(0, 2.2, a.shape[:2])[..., None]
+    a += rng.normal(0, 1.4, a.shape[:2])[..., None]
     return np.clip(a, 0, 255).astype(np.uint8)
 
 

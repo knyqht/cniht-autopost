@@ -34,6 +34,16 @@ MOOD_STYLES = {"golden": ["lofi", "piano"], "spring": ["lofi", "piano"], "sunset
                "room_night": ["lofi", "dramatic"]}
 
 
+# library files are named <style>-NN.mp3; which styles suit which mood
+LIBRARY_FITS = {
+    "golden": ("lofi", "piano", "ambient"), "spring": ("lofi", "ambient", "piano"),
+    "sunset": ("piano", "cinematic", "lofi"), "autumn": ("piano", "lofi", "ambient"),
+    "foggy": ("ambient", "cinematic", "piano"), "night": ("cinematic", "ambient", "piano"),
+    "snow": ("piano", "ambient"), "rain": ("rain", "cinematic", "piano"),
+    "room_day": ("lofi", "piano"), "room_night": ("lofi", "rain", "cinematic"),
+}
+
+
 def library_tracks() -> list[Path]:
     if not LIBRARY.exists():
         return []
@@ -386,6 +396,8 @@ def soundtrack(path: Path, dur: float, seed: int, mood: str, activity: str, type
                library_chance: float = 0.6) -> dict:
     rng = np.random.default_rng(seed + 7)
     tracks = library_tracks()
+    fit = [t for t in tracks if t.stem.split("-")[0] in LIBRARY_FITS.get(mood, ())]
+    tracks = fit or tracks
     if tracks and rng.random() < library_chance:
         tr = tracks[int(rng.integers(0, len(tracks)))]
         mus = load_track(tr, rng.uniform(0, max(0.0, 55 - dur)), dur)

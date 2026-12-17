@@ -10,7 +10,7 @@ import math
 import numpy as np
 
 from .ps2 import World, c, rotx, roty, rotz
-from .ps2_guy import (GLOVE, JACKET, JEANS, SHOES, SKIN, TEE, _two_bone, _hair_shell, ease)
+from .ps2_guy import (GLOVE, JACKET, JEANS, SHOES, SKIN, TEE, _hair_uv, _two_bone, ease)
 
 THIGH, SHIN, UPPER, FORE = 0.4, 0.4, 0.28, 0.26
 HOOD = c("#20211b")
@@ -125,9 +125,32 @@ def build_blocky(base, yaw: float, p: dict) -> tuple[World, dict]:
         w.prim("box", hp(math.sin(a) * (HEAD_R + 0.006), y, -math.cos(a) * (HEAD_R + 0.006)),
                (0.024, 0.0035, 0.004), FR, Rh @ roty(-a), smooth=False)
     w.prim("box", hp(0, HEAD_H * (1 - 2 * 0.415), -HEAD_R - 0.007), (0.012, 0.003, 0.003), FR, Rh, smooth=False)
-    # chunky hair piece: the same centre-parted cut, faceted
-    _hair_shell(w, hc + Rh @ np.array([0, 0.065, 0.006]), Rh @ rotx(p["hair"][0] * 0.4) @ rotz(p["hair"][1] * 0.4),
-                c("#221f26"), M=20, rows=6, size=(0.182, 0.15, 0.184), drop=0.21, smooth=False)
+    # shaggy spiky hair (the original look): a cap plus chunky spikes for the fringe, sides, back and top
+    HT = c("#1c1a1f")
+    Rhair = rotx(p["hair"][0]) @ rotz(p["hair"][1])
+    w.prim("rhead", hp(0, 0.1, 0.006), (HEAD_R + 0.012, 0.07, HEAD_R + 0.016), HT, Rh, tex=7, uv=_hair_uv)
+    w.prim("sphere_hi", hp(0, 0.13, 0.012), (HEAD_R + 0.008, 0.085, HEAD_R + 0.014), HT, Rh, tex=7, uv=_hair_uv)
+    rng = np.random.default_rng(7)
+
+    def spike(x, y, z, sc, rot):
+        w.prim("cone8", hp(x, y, z), sc, HT * rng.uniform(0.85, 1.3), Rh @ Rhair @ rot, smooth=False, tex=7,
+               uv=_hair_uv)
+
+    for x in np.linspace(-0.13, 0.13, 7):  # fringe falling over the brow
+        spike(x, 0.12, -0.15, (0.042, rng.uniform(0.1, 0.13), 0.026),
+              rotz(rng.uniform(-0.3, 0.3) - x * 1.6) @ rotx(math.pi + 0.3))
+    for sx in (-1, 1):  # sides
+        for z in (-0.09, -0.03, 0.03, 0.09):
+            spike(0.165 * sx, 0.07, z, (0.042, rng.uniform(0.17, 0.21), 0.04),
+                  rotz(-0.18 * sx + rng.uniform(-0.12, 0.12)) @ rotx(math.pi + rng.uniform(-0.12, 0.12)))
+    for x in np.linspace(-0.13, 0.13, 6):  # back
+        spike(x, 0.06, 0.16, (0.05, rng.uniform(0.2, 0.25), 0.042), rotz(rng.uniform(-0.2, 0.2)) @ rotx(math.pi - 0.25))
+    for k in range(16):  # messy top: spikes all over the crown, leaning outward and back
+        a_ = 2 * math.pi * k / 16 + rng.uniform(-0.2, 0.2)
+        r_ = rng.uniform(0.04, 0.14)
+        x_, z_ = r_ * math.sin(a_), -r_ * math.cos(a_) + 0.015
+        spike(x_, 0.19 - r_ * 0.35, z_, (0.045, rng.uniform(0.08, 0.13), 0.04),
+              rotz(-x_ * 6 + rng.uniform(-0.3, 0.3)) @ rotx(z_ * 6 - 0.3 + rng.uniform(-0.3, 0.3)))
     # props (sized for the bigger blocky hands)
     if p["prop"] == "mug":
         hpos, Rf = hands[1]

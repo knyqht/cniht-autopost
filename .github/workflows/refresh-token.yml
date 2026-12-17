@@ -37,3 +37,9 @@ jobs:
           if [ -z "$NEW" ] || [ "$NEW" = "null" ]; then echo "refresh failed"; exit 1; fi
           echo "::add-mask::$NEW"
           gh secret set IG_ACCESS_TOKEN --repo "$GITHUB_REPOSITORY" --body "$NEW"
+      - name: Alert on failure
+        if: failure()
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          [ -n "$NTFY_TOPIC" ] && curl -s -H "Title: Instagram token refresh failed" -H "Tags: rotating_light" -d "Posting will stop when the token expires. Check GitHub Actions." "https://ntfy.sh/$NTFY_TOPIC" || true

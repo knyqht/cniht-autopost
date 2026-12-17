@@ -17,6 +17,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import numpy as np
+import requests
 
 from . import render
 from .instagram import Instagram, host_on_github
@@ -81,6 +82,28 @@ def cmd_preview(n):
         print(f"{kind:5} {q['id']:7} -> {p.relative_to(ROOT)}")
 
 
+def notify(title, msg, tags="", click=""):
+    topic = os.environ.get("NTFY_TOPIC")
+    if not topic:
+        return
+    server = os.environ.get("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
+    h = {"Title": title, "Tags": tags}
+    if click:
+        h["Click"] = click
+    try:
+        requests.post(f"{server}/{topic}", data=msg.encode("utf8"), headers=h, timeout=20)
+    except requests.RequestException as e:
+        print(f"ntfy failed: {e}", file=sys.stderr)
+
+
+def permalink(media_id):
+    try:
+        ig = Instagram(os.environ["IG_USER_ID"], os.environ["IG_ACCESS_TOKEN"], CONFIG.get("api_version", "v23.0"))
+        return ig._call("GET", media_id, fields="permalink").get("permalink", "")
+    except Exception:
+        return ""
+
+
 def publish(kind, q, path: Path) -> str:
     ig = Instagram(os.environ["IG_USER_ID"], os.environ["IG_ACCESS_TOKEN"], CONFIG.get("api_version", "v23.0"))
     cap = caption(q)
@@ -134,6 +157,9 @@ def cmd_run(dry=False, force=None):
                 done[slot] = f"failed:{e}"[:300]
             st["log"].append(f"{now:%Y-%m-%d %H:%M} FAIL {kind} {q['id']}: {e}"[:400])
             save_state(st)
+            final = st["attempts"][key] >= 3
+            notify(f"Autopost {kind} failed" + (" - slot skipped" if final else " - will retry"),
+                   f"{q['id']}: {e}"[:500], "warning")
             print(f"publish failed: {e}", file=sys.stderr)
             sys.exit(1)
     done[slot] = f"{kind}:{q['id']}:{media_id}"
@@ -141,6 +167,7 @@ def cmd_run(dry=False, force=None):
     st["log"].append(f"{now:%Y-%m-%d %H:%M} OK {kind} {q['id']} {media_id}")
     save_state(st)
     print(f"published {media_id}")
+    notify(f"Posted {kind}", f"{q['text']}\n- {q['author']}", "white_check_mark", permalink(media_id))
 
 
 def main():

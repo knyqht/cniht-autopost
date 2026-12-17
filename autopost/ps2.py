@@ -394,6 +394,37 @@ def _blur(a, r):
     return np.asarray(im.filter(ImageFilter.GaussianBlur(r))).astype(np.float32) / 255
 
 
+def cinematic_grade(img, grade=None, W=540):
+    """Film-style colour: bloom with red halation, filmic (ACES-like) tone curve, teal shadows and warm
+    highlights, gentle highlight desaturation, lifted blacks and a soft vignette."""
+    H = img.shape[0]
+    Y = np.array([0.2126, 0.7152, 0.0722], np.float32)
+    lum = img @ Y
+    hi = img * np.clip((lum - 0.6) / 0.4, 0, 1)[..., None]
+    img = img + _blur(hi, W / 60) * 0.18 + _blur(hi, W / 22) * np.array([0.1, 0.035, 0.01], np.float32)
+    # filmic tone curve (ACES fit) with exposure so mid-tones stay where they were
+    x = np.maximum(img, 0) * 0.95
+    img = np.clip((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0, 1)
+    # film contrast: deeper shadows, a steeper mid-tone slope, highlights roll off softly
+    img = np.clip(img, 0, 1) ** 1.15
+    img = img * img * (3 - 2 * img) * 0.55 + img * 0.45
+    lum = (img @ Y)[..., None]
+    # split toning: cool teal shadows, warm highlights; the mood grade sets the highlight warmth
+    warm = np.array(grade or (1.04, 1.0, 0.94), np.float32)
+    teal = np.array([0.9, 1.0, 1.06], np.float32)
+    wsh = np.clip(1 - lum * 2.2, 0, 1)
+    whi = np.clip((lum - 0.45) * 1.8, 0, 1)
+    img = img * (1 + (teal - 1) * wsh * 0.8 + (warm - 1) * whi * 1.3)
+    # saturation: richer mid-tones, softer in the brightest highlights
+    lum = (img @ Y)[..., None]
+    sat = 1.22 - 0.3 * np.clip((lum - 0.75) / 0.25, 0, 1)
+    img = lum + (img - lum) * sat
+    img = 0.008 + img * 0.99  # lifted, slightly milky blacks like film stock
+    yy, xx = np.mgrid[0:H, 0:W]
+    r2 = ((xx - W / 2) / (W / 2)) ** 2 + ((yy - H / 2) / (H / 2)) ** 2
+    return img * (1 - 0.3 * np.clip(r2 - 0.3, 0, 1) ** 1.2)[..., None]
+
+
 def ps2_post(img, scale=None, seed=0, depth=None, focus=None, grade=None):
     """Finish a low-res frame: depth of field, bloom, colour grade, vignette,
     light dither, 2x upscale with soft filtering and faint analog noise."""
@@ -406,26 +437,16 @@ def ps2_post(img, scale=None, seed=0, depth=None, focus=None, grade=None):
         coc = np.clip(np.abs(1 / focus - 1 / np.maximum(z, 0.05)) * focus * 0.45, 0, 0.6)[..., None]
         b1, b2 = _blur(img, 1.0), _blur(img, 2.0)
         img = np.where(coc < 0.5, img * (1 - coc * 2) + b1 * coc * 2, b1 * (2 - coc * 2) + b2 * (coc * 2 - 1))
-    lum = img @ np.array([0.3, 0.55, 0.15], np.float32)
-    glow = _blur(img * np.clip((lum - 0.62) / 0.38, 0, 1)[..., None], W / 60)
-    img = img + glow * 0.4
-    # grade: gentle S-curve, warm highlights / cool shadows, slight desaturation
-    img = np.clip(img, 0, 1)
-    img = img * img * (3 - 2 * img) * 0.5 + img * 0.5
-    lum = (img @ np.array([0.3, 0.55, 0.15], np.float32))[..., None]
-    img = lum + (img - lum) * 1.18
-    warm = np.array(grade or (1.03, 1.0, 0.95), np.float32)
-    img = img * (warm * lum + np.array([0.97, 1.0, 1.05], np.float32) * (1 - lum))
-    yy, xx = np.mgrid[0:H, 0:W]
-    r2 = ((xx - W / 2) / (W / 2)) ** 2 + ((yy - H / 2) / (H / 2)) ** 2
-    img = img * (1 - 0.22 * np.clip(r2 - 0.35, 0, 1))[..., None]
+    img = cinematic_grade(img, grade, W)
     b = bayer(H, W)[..., None]
     q = np.floor(np.clip(img, 0, 1) * 63 + b) / 63
     q = np.clip(q * 255, 0, 255).astype(np.uint8)
     im = Image.fromarray(q).resize((W * scale, H * scale), Image.BICUBIC)
     im = im.filter(ImageFilter.UnsharpMask(radius=1.6, percent=70, threshold=2))
     a = np.asarray(im).astype(np.float32)
-    a += rng.normal(0, 1.4, a.shape[:2])[..., None]
+    g = rng.normal(0, 1.0, a.shape[:2])
+    g = (g + np.roll(g, 1, 0) + np.roll(g, 1, 1)) / 1.7  # slightly clumped film grain, stronger in mid-tones
+    a += (g * (3.2 - 2.4 * np.abs(a.mean(2) / 127.5 - 1)))[..., None]
     return np.clip(a, 0, 255).astype(np.uint8)
 
 

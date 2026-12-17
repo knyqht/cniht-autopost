@@ -71,9 +71,13 @@ def reel_duration(text: str) -> float:
 _SC = None
 
 
+HOOK_DUR = 2.6  # seconds of opening hook before the quote starts typing
+
+
 def _init(seed, mood, activity):
     global _SC
     _SC = build(seed, REEL_SIZE[1], mood, activity)
+    _SC.intro = HOOK_DUR + 0.6
 
 
 def _frame(args):
@@ -85,23 +89,27 @@ def render_reel(quote: dict, seed: int, out: Path, handle: str, library_chance: 
     W, H = REEL_SIZE
     mood, activity = pick(quote, seed)
     text = quote["text"]
-    dur = reel_duration(text)
+    hook = quote.get("hook", "")
+    lead = HOOK_DUR if hook else 0.0
+    dur = reel_duration(text) + lead
     frames = int(dur * FPS)
-    type_start, cps = 0.8, 17.0
+    type_start, cps = 0.8 + lead, 17.0
+    hook_words = hook.split()
     wm = overlay.watermark_layer(handle, W, H, True)
     indoor_mood = ("room_night" if mood in ("night", "sunset", "rain", "foggy") else "room_day") \
         if activity in ("computer", "window_drink") else mood
 
     with tempfile.TemporaryDirectory() as tmp:
         wav = Path(tmp) / "a.wav"
-        audio.soundtrack(wav, dur + 0.2, seed, indoor_mood, activity, type_start + len(text) / cps, library_chance)
+        audio.soundtrack(wav, dur + 0.2, seed, indoor_mood, activity, type_start + len(text) / cps, library_chance,
+                         hook_at=0.05 if hook else None)
         cmd = [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error",
                "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
                "-i", str(wav), "-map", "0:v", "-map", "1:a", "-t", f"{dur:.2f}",
                "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p",
                "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", str(out)]
         p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-        last_n, txt = -1, None
+        last_n, txt, last_h, hl = -1, None, None, None
         workers = max(1, (os.cpu_count() or 2))
         with mp.get_context("spawn").Pool(workers, _init, (seed, mood, activity)) as pool:
             for i, base in enumerate(pool.imap(_frame, [(i, seed) for i in range(frames)], chunksize=4)):
@@ -110,7 +118,17 @@ def render_reel(quote: dict, seed: int, out: Path, handle: str, library_chance: 
                 if n != last_n:
                     txt = overlay.text_layer(text, W, H, True, visible=n) if n else None
                     last_n = n
-                frame = overlay.compose(base, [wm] + ([txt] if txt else []))
+                layers = [wm] + ([txt] if txt else [])
+                if hook and t < HOOK_DUR:
+                    per = 0.16  # each word lands 0.16 s after the last
+                    nw = min(len(hook_words), int(t / per) + 1)
+                    pop = min(1.0, (t - (nw - 1) * per) / 0.09) if nw < len(hook_words) or t < len(hook_words) * per else 1.0
+                    alpha = min(1.0, (HOOK_DUR - t) / 0.35)
+                    key = (nw, round(pop, 1), round(alpha, 2))
+                    if key != last_h:
+                        hl, last_h = overlay.hook_layer(hook, W, H, nw, alpha, pop), key
+                    layers.append(hl)
+                frame = overlay.compose(base, layers)
                 p.stdin.write(frame.tobytes())
         p.stdin.close()
         if p.wait() != 0:
@@ -118,5 +136,5 @@ def render_reel(quote: dict, seed: int, out: Path, handle: str, library_chance: 
     return out
 
 
-def cover_offset_ms(text: str) -> int:
-    return int((reel_duration(text) - 1.5) * 1000)
+def cover_offset_ms(text: str, hook: bool = True) -> int:
+    return int((reel_duration(text) + (HOOK_DUR if hook else 0) - 1.5) * 1000)

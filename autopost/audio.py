@@ -390,7 +390,7 @@ def sfx(dur, seed, mood, activity, type_end):
 
 # ------------------------------------------------------------------ mix
 def soundtrack(path: Path, dur: float, seed: int, mood: str, activity: str, type_end: float,
-               library_chance: float = 0.6) -> dict:
+               library_chance: float = 0.6, hook_at: float | None = None) -> dict:
     rng = np.random.default_rng(seed + 7)
     tracks = library_tracks()
     fit = [t for t in tracks if t.stem.split("-")[0] in LIBRARY_FITS.get(mood, ())]
@@ -406,7 +406,13 @@ def soundtrack(path: Path, dur: float, seed: int, mood: str, activity: str, type
     fx = sfx(dur, seed, mood, activity, type_end)
     mix = mus * 0.55 + fx
     t = _t(len(mix))
-    mix *= np.clip(np.minimum(t / 0.6, (dur - t) / 1.8), 0, 1)
+    if hook_at is not None:  # a deep cinematic hit under the opening hook; music swells in under it
+        mix *= np.clip(0.35 + 0.65 * (t - hook_at) / 2.4, 0.35, 1)
+        b = boom(rng) * 0.9
+        i0 = int(hook_at * SR)
+        n = min(len(b), len(mix) - i0)
+        mix[i0:i0 + n] += b[:n]
+    mix *= np.clip(np.minimum(t / (0.03 if hook_at is not None else 0.6), (dur - t) / 1.8), 0, 1)
     mix = np.nan_to_num(mix)
     mix /= np.abs(mix).max() + 1e-9
     mix = np.tanh(mix * 2.4) / np.tanh(2.4)

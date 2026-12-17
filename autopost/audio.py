@@ -299,6 +299,55 @@ def footstep(rng, snow=False):
     return x * adsr(L, 0.004, 0.05)
 
 
+def hoot(rng):
+    """Owl: two soft hollow 'hoo' notes."""
+    out = []
+    for f0, d in ((rng.uniform(380, 420), 0.32), (rng.uniform(340, 370), 0.5)):
+        t = _t(int(d * SR))
+        env = np.sin(np.pi * t / d) ** 1.5
+        out += [np.sin(2 * np.pi * f0 * t + 0.4 * np.sin(2 * np.pi * 5 * t)) * env, np.zeros(int(0.12 * SR))]
+    return np.concatenate(out)
+
+
+def crackle(rng, n):
+    """Campfire: low roar plus random pops."""
+    out = shaped_noise(rng, n, 60, 600) * 0.25
+    for s in rng.integers(0, n - 2000, int(n / SR * 9)):
+        L = int(rng.integers(200, 1400))
+        out[s:s + L] += shaped_noise(rng, L, 1500, 9000) * np.exp(-np.arange(L) / (L / 5)) * rng.uniform(0.4, 1.2)
+    return out
+
+
+def life_sounds(out, dur, rng, events):
+    """Sounds for the animals and natural events in a 2D scene: (time, kind) pairs, time None = all along."""
+    n = len(out)
+    for at, kind in events:
+        if at is None:
+            if kind == "water":
+                out += water(rng, n) * 0.12
+            elif kind == "crackle":
+                out += crackle(rng, n) * 0.16
+            elif kind == "purr":
+                out += purr(rng, n) * 0.12
+            elif kind == "crickets":
+                out += crickets(rng, n) * 0.05
+            elif kind == "rain":
+                out += rain(rng, n) * 0.22
+            elif kind == "hum":
+                out += computer(rng, n) * 0.08
+        elif kind == "thunder":
+            place(out, thunder(rng), at, 0.55)
+        elif kind == "meow":
+            place(out, reverb(meow(rng), rng, 0.6, 5, 0.25), at, 0.22)
+        elif kind == "quack":
+            place(out, quack(rng), at, 0.18)
+        elif kind == "hoot":
+            place(out, reverb(hoot(rng), rng, 1.2, 3, 0.4), at, 0.2)
+        elif kind == "bird":
+            place(out, reverb(bird_call(rng), rng, 0.8, 4, 0.3), at, 0.1)
+    return out
+
+
 def computer(rng, n, typing=None):
     t = _t(n)
     out = (np.sin(2 * np.pi * 60 * t) * 0.25 + np.sin(2 * np.pi * 120 * t) * 0.12) * 0.6
@@ -347,7 +396,7 @@ def sfx(dur, seed, mood, activity, type_end):
     indoor = mood.startswith("room")
     night = mood in ("night", "room_night")
     if not indoor:
-        out += wind(rng, n, {"snow": 0.9, "foggy": 0.7, "rain": 0.5, "autumn": 0.7}.get(mood, 0.4)) * 0.22
+        out += wind(rng, n, {"snow": 0.9, "foggy": 0.7, "rain": 0.5, "autumn": 0.7}.get(mood, 0.4)) * 0.12
         if mood in ("golden", "spring", "autumn", "foggy", "snow") or activity == "birdwatch":
             for _ in range(int(dur * (0.8 if activity == "birdwatch" else 0.35))):
                 place(out, reverb(bird_call(rng), rng, 0.8, 4, 0.3), rng.uniform(0, dur - 1), rng.uniform(0.05, 0.14))
@@ -355,7 +404,6 @@ def sfx(dur, seed, mood, activity, type_end):
             out += crickets(rng, n) * (0.06 if night else 0.03)
         if mood == "rain":
             out += rain(rng, n) * 0.25
-            place(out, thunder(rng), rng.uniform(1.0, max(1.5, dur - 5)), 0.6)
         if activity in ("feed_ducks", "water"):
             out += water(rng, n) * 0.12
         if activity == "feed_ducks":
@@ -382,11 +430,7 @@ def sfx(dur, seed, mood, activity, type_end):
             place(out, sip(rng), tt + SIP_AT, 0.12)
             place(out, clink(rng), tt + SET_AT, 0.07)
             tt += DRINK_PERIOD
-    place(out, boom(rng), 0.0, 0.55)
-    L = int(min(2.0, type_end) * SR)
-    place(out, riser(rng, L), type_end - L / SR, 0.18)
-    place(out, boom(rng) * 0.6, type_end, 0.4)
-    return out
+    return out  # no hits, risers or whooshes: just the place and its life
 
 
 # ------------------------------------------------------------------ mix
@@ -405,14 +449,7 @@ def soundtrack(path: Path, dur: float, seed: int, mood: str, activity: str, type
         mus = music(style, dur, seed, mood)
         src = f"generated:{style}"
     fx = sfx(dur, seed, mood, activity, type_end)
-    for at, kind in hook_fx:  # sounds that go with the opening visual hook
-        if kind == "thunder":
-            place(fx, thunder(rng), at, 0.7)
-        elif kind == "whoosh":
-            L = int(1.2 * SR)
-            place(fx, riser(rng, L)[::-1], at, 0.3)
-        elif kind == "boom":
-            place(fx, boom(rng), at, 0.5)
+    life_sounds(fx, dur, rng, hook_fx)
     mix = mus * 0.55 + fx
     t = _t(len(mix))
     if hook_at is not None:  # a deep cinematic hit under the opening hook; music swells in under it

@@ -184,6 +184,7 @@ class Scene:
         self.sun_x = int(rng.uniform(0.25, 0.75) * W)
         if m["sun"]:
             cy = self.horizon - int(rng.uniform(8, 26))
+            self.sun_y = cy
             r = int(rng.uniform(7, 11))
             sun = rgb(m["sun"])
             yy, xx = np.mgrid[0:H, 0:W]

@@ -80,7 +80,11 @@ class Land:
             a, b = wi[:-1, :-1].ravel(), wi[:-1, 1:].ravel()
             cc, d = wi[1:, :-1].ravel(), wi[1:, 1:].ravel()
             WF = np.concatenate([np.stack([a, cc, b], 1), np.stack([b, cc, d], 1)])
-            world.add(WV, WF, wc, tex=3, uv=np.stack([WV[:, 0] * 0.3, WV[:, 2] * 1.2], 1), emit=True)
+            # fresnel-ish: close water shows its own deep colour, far water mirrors the horizon
+            deep = c("#1d3a48") * 0.6 + zen * 0.25 + hor * 0.15
+            f = np.clip((WV[:, 2] - 3) / 35, 0, 1)[:, None] ** 0.7
+            wcol = deep * (1 - f) + wc * f
+            world.add(WV, WF, wcol, tex=3, uv=np.stack([WV[:, 0] * 0.3, WV[:, 2] * 1.2], 1), emit=True)
 
 
 # ------------------------------------------------------------------ props
@@ -341,8 +345,18 @@ class Scene3D:
             # aim above him so he sits in the lower half, under the quote, with sky behind
             target = base + np.array([0, self.look_h + (0.55 if tall else 0.75), 0]) + self.look_off
         img = render(self.world, (eye, target, self.fov), self.W, self.H, self.mood, self.textures, self.rng, t, dyn=dyn)
+        self.focus = float(np.linalg.norm(base + np.array([0, 1.2, 0]) - eye))
         return weather(img, self.weather, t, self.seed)
 
+    def frame(self, t=0.0, seed=0):
+        """Finished full-resolution frame (uint8) with depth of field focused on him."""
+        img = self.render(t)
+        return ps2_post(img, None, seed, self.world._z, self.focus, GRADES.get(self.mood))
+
+
+GRADES = {"golden": (1.06, 1.0, 0.9), "sunset": (1.08, 0.97, 0.9), "autumn": (1.06, 0.99, 0.9),
+          "night": (0.95, 0.98, 1.08), "room_night": (1.0, 0.97, 1.02), "snow": (0.98, 1.0, 1.04),
+          "rain": (0.96, 0.99, 1.03), "foggy": (0.98, 1.0, 1.02)}
 
 CAM = {  # distance, angle from his front, eye height, look height, fov
     "walk": (3.4, 0.35, 1.45, 1.15, 46), "bench": (2.9, 0.45, 1.25, 0.95, 46),
@@ -494,4 +508,4 @@ def build(seed, height_px, mood=None, activity=None):
 
 def render_frame(seed, height_px, mood=None, activity=None):
     sc = build(seed, height_px, mood, activity)
-    return ps2_post(sc.render(0), 3, seed), sc.mood, sc.activity
+    return sc.frame(0, seed), sc.mood, sc.activity

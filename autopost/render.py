@@ -13,7 +13,6 @@ import numpy as np
 from PIL import Image
 
 from . import audio, overlay
-from .ps2 import ps2_post
 from .ps2_scene import build
 
 POST_SIZE = (1080, 1350)
@@ -56,7 +55,7 @@ def render_post(quote: dict, seed: int, out: Path, handle: str) -> Path:
     W, H = POST_SIZE
     mood, activity = pick(quote, seed)
     sc = build(seed, H, mood, activity)
-    img = overlay.compose(ps2_post(sc.render(0), 3, seed), [
+    img = overlay.compose(sc.frame(0, seed), [
         overlay.watermark_layer(handle, W, H, False),
         overlay.text_layer(quote["text"], W, H, False),
     ])
@@ -79,7 +78,7 @@ def _init(seed, mood, activity):
 
 def _frame(args):
     i, seed = args
-    return ps2_post(_SC.render(i / FPS), 3, seed + i)
+    return _SC.frame(i / FPS, seed + i)
 
 
 def render_reel(quote: dict, seed: int, out: Path, handle: str, library_chance: float = 0.6) -> Path:

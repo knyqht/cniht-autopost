@@ -1,25 +1,37 @@
-"""Reel soundtrack: a track from audio/library, or a synthesized lo-fi ambient pad."""
+"""Reel soundtrack: music (library track or generated) + scene sound effects + dramatic accents.
+
+Everything is synthesized with numpy, so it costs nothing and needs no downloads.
+Music styles: lofi (drums, keys, bass), piano, ambient pads, dramatic strings.
+Sound effects: wind, birds, crickets, rain, thunder, water, ducks, cat meow/purr,
+footsteps (grass/snow), computer hum/fan/keyboard/HDD, mug clink and sip,
+plus a sub-boom at the start and a reverse swell into the moment the quote finishes.
+"""
 from __future__ import annotations
 
+import subprocess
 import wave
 from pathlib import Path
 
+import imageio_ffmpeg
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 LIBRARY = ROOT / "audio" / "library"
 SR = 48000
 
-# chord progressions as MIDI notes, chosen by mood
 PROGRESSIONS = {
-    "warm": [[53, 57, 60, 64], [57, 60, 64, 67], [50, 53, 57, 60], [55, 59, 62, 65]],    # Fmaj7 Am7 Dm7 G7
-    "calm": [[48, 52, 55, 59], [45, 48, 52, 55], [53, 57, 60, 64], [55, 59, 62, 67]],    # Cmaj7 Am7 Fmaj7 G
-    "wistful": [[57, 60, 64, 67], [53, 57, 60, 64], [48, 52, 55, 62], [55, 59, 62, 66]],  # Am7 Fmaj7 Cadd9 G
-    "night": [[50, 53, 57, 60], [46, 50, 53, 57], [43, 46, 50, 53], [45, 49, 52, 55]],    # Dm7 Bbmaj7 Gm7 A7
+    "warm": [[53, 57, 60, 64], [57, 60, 64, 67], [50, 53, 57, 60], [55, 59, 62, 65]],
+    "calm": [[48, 52, 55, 59], [45, 48, 52, 55], [53, 57, 60, 64], [55, 59, 62, 67]],
+    "wistful": [[57, 60, 64, 67], [53, 57, 60, 64], [48, 52, 55, 62], [55, 59, 62, 66]],
+    "night": [[50, 53, 57, 60], [46, 50, 53, 57], [43, 46, 50, 53], [45, 49, 52, 55]],
 }
-MOOD_FEEL = {"golden": "warm", "autumn": "warm", "dawn": "calm", "overcast": "wistful",
-             "sunset": "wistful", "dusk": "night", "night": "night",
-             "foggy": "wistful", "snow": "calm", "spring": "warm"}
+MOOD_FEEL = {"golden": "warm", "autumn": "wistful", "dawn": "calm", "overcast": "wistful",
+             "sunset": "wistful", "dusk": "night", "night": "night", "foggy": "wistful", "snow": "calm",
+             "spring": "warm", "rain": "night", "room_day": "warm", "room_night": "night"}
+MOOD_STYLES = {"golden": ["lofi", "piano"], "spring": ["lofi", "piano"], "sunset": ["piano", "lofi", "dramatic"],
+               "autumn": ["piano", "lofi"], "foggy": ["dramatic", "ambient"], "night": ["dramatic", "piano", "ambient"],
+               "snow": ["piano", "ambient"], "rain": ["dramatic", "piano"], "room_day": ["lofi"],
+               "room_night": ["lofi", "dramatic"]}
 
 
 def library_tracks() -> list[Path]:
@@ -28,71 +40,373 @@ def library_tracks() -> list[Path]:
     return sorted(p for p in LIBRARY.rglob("*") if p.suffix.lower() in (".mp3", ".wav", ".m4a", ".ogg", ".flac"))
 
 
+# ------------------------------------------------------------------ helpers
 def _hz(m):
     return 440.0 * 2 ** ((m - 69) / 12)
 
 
-def synth(path: Path, dur: float, seed: int, mood: str) -> Path:
+def _t(n):
+    return np.arange(n) / SR
+
+
+def shaped_noise(rng, n, lo=None, hi=None, slope=0.0):
+    """White noise band-limited in the frequency domain (fast, no filters needed)."""
+    spec = np.fft.rfft(rng.normal(0, 1, n))
+    f = np.fft.rfftfreq(n, 1 / SR) + 1
+    g = f ** (-slope / 2)
+    if lo:
+        g *= 1 / (1 + (lo / f) ** 4)
+    if hi:
+        g *= 1 / (1 + (f / hi) ** 4)
+    x = np.fft.irfft(spec * g, n)
+    return x / (np.abs(x).max() + 1e-9)
+
+
+def lowpass(x, hi):
+    spec = np.fft.rfft(x)
+    f = np.fft.rfftfreq(len(x), 1 / SR)
+    return np.fft.irfft(spec / (1 + (f / hi) ** 4), len(x))
+
+
+def smooth_env(rng, n, rate=0.5):
+    k = max(2, int(n / SR * rate) + 2)
+    pts = rng.uniform(0, 1, k)
+    return np.interp(np.linspace(0, k - 1, n), np.arange(k), pts)
+
+
+def reverb(x, rng, secs=1.6, decay=3.0, wet=0.35):
+    L = int(SR * secs)
+    ir = rng.normal(0, 1, L) * np.exp(-_t(L) * decay)
+    ir[0] = 0
+    ir /= np.abs(ir).sum() / 6
+    n = len(x)
+    size = 1 << int(np.ceil(np.log2(n + L)))
+    w = np.fft.irfft(np.fft.rfft(x, size) * np.fft.rfft(ir, size), size)[:n]
+    return x * (1 - wet) + w * wet
+
+
+def place(buf, snd, at, gain=1.0):
+    s = int(at * SR)
+    if s >= len(buf) or s < 0:
+        return
+    e = min(len(buf), s + len(snd))
+    buf[s:e] += snd[:e - s] * gain
+
+
+def adsr(n, a=0.01, r=0.3):
+    t = _t(n)
+    return np.minimum(1, t / max(a, 1e-4)) * np.exp(-t / max(r, 1e-4))
+
+
+# ------------------------------------------------------------------ music
+def _keys(m, L, rng, bright=1.0):
+    t = _t(L)
+    f = _hz(m)
+    x = sum(np.sin(2 * np.pi * f * k * t * (1 + rng.uniform(-0.0008, 0.0008))) * (0.6 ** k) * (bright if k > 1 else 1)
+            for k in range(1, 6))
+    return x * adsr(L, 0.004, 0.9) * (1 + 0.15 * np.sin(2 * np.pi * 5 * t))
+
+
+def _piano(m, L, rng):
+    t = _t(L)
+    f = _hz(m)
+    x = sum(np.sin(2 * np.pi * f * k * np.sqrt(1 + 0.0004 * k * k) * t) * (0.55 ** k) * np.exp(-t * (1.2 + 0.6 * k))
+            for k in range(1, 8))
+    return x * np.minimum(1, t / 0.003)
+
+
+def _string(m, n, rng):
+    t = _t(n)
+    f = _hz(m)
+    vib = 1 + 0.004 * np.sin(2 * np.pi * 5.2 * t + rng.uniform(0, 6))
+    ph = 2 * np.pi * f * np.cumsum(vib) / SR
+    return sum(np.sin(k * ph) / k for k in range(1, 9))
+
+
+def music(style, dur, seed, mood):
     rng = np.random.default_rng(seed)
     n = int(SR * dur)
-    t = np.arange(n) / SR
     prog = PROGRESSIONS[MOOD_FEEL.get(mood, "calm")]
     shift = int(rng.integers(-2, 3))
-    seg = dur / len(prog)
-    pad = np.zeros(n)
-    for i, chord in enumerate(prog):
-        c = i * seg
-        env = np.clip(1 - np.abs(t - (c + seg / 2)) / (seg * 0.75), 0, 1) ** 1.2
-        for k, m in enumerate(chord):
-            f = _hz(m + shift)
-            for det in (-0.0025, 0.0025):
-                pad += env * np.sin(2 * np.pi * f * (1 + det) * t + rng.uniform(0, 6)) * (0.11 - k * 0.015)
-            pad += env * 0.03 * np.sin(4 * np.pi * f * t)
-        pad += env * 0.16 * np.sin(2 * np.pi * _hz(chord[0] + shift - 12) * t)
-    # sparse pentatonic plucks
-    scale = [0, 2, 4, 7, 9]
-    root = prog[0][0] + shift + 12
-    mel = np.zeros(n)
-    tt = rng.uniform(0.8, 1.6)
-    while tt < dur - 1.5:
-        m = root + scale[int(rng.integers(0, 5))] + 12 * int(rng.integers(0, 2))
-        s = int(tt * SR)
-        L = min(n - s, int(SR * 2.5))
-        lt = np.arange(L) / SR
-        f = _hz(m)
-        note = (np.sin(2 * np.pi * f * lt) + 0.3 * np.sin(4 * np.pi * f * lt)) * np.exp(-lt * 2.8) * np.minimum(1, lt * 200)
-        mel[s:s + L] += note * 0.16
-        tt += rng.choice([0.6, 0.9, 1.2, 1.8])
-    dry = pad + mel
-    # simple reverb: convolve with decaying noise, per channel
+    out = np.zeros(n)
+    if style == "lofi":
+        bpm = rng.uniform(72, 86)
+        beat = 60 / bpm
+        bars = int(dur / (4 * beat)) + 1
+        kick = np.sin(2 * np.pi * np.cumsum(np.linspace(110, 45, int(0.25 * SR))) / SR) * adsr(int(0.25 * SR), 0.002, 0.12)
+        snare = (shaped_noise(rng, int(0.2 * SR), 1500, 7000) * 0.7 +
+                 np.sin(2 * np.pi * 190 * _t(int(0.2 * SR))) * 0.4) * adsr(int(0.2 * SR), 0.001, 0.07)
+        hat = shaped_noise(rng, int(0.06 * SR), 6000, None) * adsr(int(0.06 * SR), 0.001, 0.02)
+        for b in range(bars):
+            chord = prog[b % len(prog)]
+            t0 = b * 4 * beat
+            for m_ in chord:
+                place(out, _keys(m_ + shift, int(4 * beat * SR), rng, 0.6), t0 + rng.uniform(0, 0.03), 0.09)
+            bass = np.sin(2 * np.pi * _hz(chord[0] + shift - 12) * _t(int(2 * beat * SR))) * adsr(int(2 * beat * SR), 0.01, 0.8)
+            place(out, bass, t0, 0.28)
+            place(out, bass, t0 + 2.5 * beat, 0.2)
+            for k in range(4):
+                place(out, kick, t0 + k * beat if k in (0, 2) else t0 + (k + 0.5) * beat * (k == 3), 0.55 if k in (0, 2) else 0.0)
+            place(out, kick, t0 + 2.5 * beat, 0.35)
+            for k in (1, 3):
+                place(out, snare, t0 + k * beat, 0.3)
+            for k in range(8):
+                swing = 0.08 * beat if k % 2 else 0
+                place(out, hat, t0 + k * beat / 2 + swing, 0.12 if k % 2 else 0.18)
+        out = lowpass(out, 6000)
+    elif style == "piano":
+        seg = dur / len(prog)
+        for i, chord in enumerate(prog):
+            t0 = i * seg
+            arp = chord + [chord[1] + 12, chord[2] + 12]
+            step = seg / len(arp)
+            for k, m_ in enumerate(arp):
+                place(out, _piano(m_ + shift, int(3.5 * SR), rng), t0 + k * step + rng.uniform(0, 0.04), 0.16)
+            place(out, _piano(chord[0] + shift - 12, int(4 * SR), rng), t0, 0.22)
+        out = reverb(out, rng, 2.4, 2.2, 0.45)
+    elif style == "dramatic":
+        seg = dur / len(prog)
+        t = _t(n)
+        for i, chord in enumerate(prog):
+            env = np.clip(1 - np.abs(t - (i + 0.5) * seg) / (seg * 0.85), 0, 1) ** 0.8
+            for m_ in chord[:3]:
+                out += env * _string(m_ + shift - 12, n, rng) * 0.05
+            out += env * _string(chord[0] + shift - 24, n, rng) * 0.07
+        swell = np.clip(t / dur, 0, 1) ** 1.5
+        out *= 0.6 + 0.6 * swell
+        out = lowpass(out, 3500)
+        timp = np.sin(2 * np.pi * np.cumsum(np.linspace(70, 52, int(1.5 * SR))) / SR) * adsr(int(1.5 * SR), 0.003, 0.5)
+        place(out, timp, 0.05, 0.8)
+        out = reverb(out, rng, 3.0, 1.5, 0.5)
+    else:  # ambient
+        t = _t(n)
+        seg = dur / len(prog)
+        for i, chord in enumerate(prog):
+            env = np.clip(1 - np.abs(t - (i + 0.5) * seg) / (seg * 0.75), 0, 1) ** 1.2
+            for k, m_ in enumerate(chord):
+                f = _hz(m_ + shift)
+                for det in (-0.0025, 0.0025):
+                    out += env * np.sin(2 * np.pi * f * (1 + det) * t + rng.uniform(0, 6)) * (0.11 - k * 0.015)
+        out = reverb(out, rng, 2.0, 2.5, 0.4)
+    hiss = shaped_noise(rng, n, 2000, 9000) * 0.012 + (rng.random(n) < 0.0003) * rng.normal(0, 0.2, n)
+    out += hiss
+    return out / (np.abs(out).max() + 1e-9)
+
+
+def load_track(path, start, dur):
+    cmd = [imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-ss", f"{start:.2f}", "-t", f"{dur:.2f}",
+           "-i", str(path), "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"]
+    raw = subprocess.run(cmd, capture_output=True, check=True).stdout
+    x = np.frombuffer(raw, np.float32).astype(np.float64)
+    out = np.zeros(int(dur * SR))
+    out[:min(len(x), len(out))] = x[:len(out)]
+    return out / (np.abs(out).max() + 1e-9)
+
+
+# ------------------------------------------------------------------ sound effects
+def wind(rng, n, strength=1.0):
+    x = shaped_noise(rng, n, 120, 900, 1.0) * 0.7 + shaped_noise(rng, n, 400, 2200, 0.5) * 0.3
+    return x * (0.25 + 0.75 * smooth_env(rng, n, 0.35)) * strength
+
+
+def bird_call(rng):
     out = []
-    for ch in range(2):
-        L = int(SR * 1.6)
-        ir = rng.normal(0, 1, L) * np.exp(-np.arange(L) / SR * 3.2)
-        ir[0] = 0
-        ir /= np.abs(ir).sum() / 6
-        size = 1 << int(np.ceil(np.log2(n + L)))
-        wet = np.fft.irfft(np.fft.rfft(dry, size) * np.fft.rfft(ir, size), size)[:n]
-        x = dry * 0.7 + wet * 0.35
-        # warm low-pass
-        spec = np.fft.rfft(x)
-        freqs = np.fft.rfftfreq(n, 1 / SR)
-        spec *= 1 / (1 + (freqs / 5000) ** 4)
-        x = np.fft.irfft(spec, n)
-        out.append(x)
-    x = np.stack(out, 1)
-    # vinyl hiss and crackle
-    hiss = np.convolve(rng.normal(0, 1, n), np.ones(6) / 6, "same") * 0.006
-    crackle = (rng.random(n) < 0.0004) * rng.normal(0, 0.15, n)
-    x += (hiss + crackle)[:, None]
-    fade = np.minimum(1, np.minimum(t / 1.0, (dur - t) / 1.8))[:, None]
-    x *= np.clip(fade, 0, 1)
-    x /= np.abs(x).max() + 1e-9
-    x *= 0.5
-    data = (x * 32767).astype(np.int16)
+    base = rng.uniform(2600, 4800)
+    for _ in range(int(rng.integers(2, 6))):
+        L = int(rng.uniform(0.05, 0.14) * SR)
+        t = _t(L)
+        f = base * (1 + rng.uniform(-0.25, 0.35) * t / t[-1]) * (1 + 0.04 * np.sin(2 * np.pi * rng.uniform(25, 60) * t))
+        out.append(np.sin(2 * np.pi * np.cumsum(f) / SR) * np.abs(np.sin(np.pi * t / t[-1])) ** 1.5)
+        out.append(np.zeros(int(rng.uniform(0.03, 0.1) * SR)))
+    return np.concatenate(out)
+
+
+def crickets(rng, n):
+    out = np.zeros(n)
+    for _ in range(3):
+        f = rng.uniform(4200, 5200)
+        per = rng.uniform(0.45, 0.8)
+        t0 = rng.uniform(0, per)
+        while t0 < n / SR:
+            for k in range(3):
+                L = int(0.018 * SR)
+                place(out, np.sin(2 * np.pi * f * _t(L)) * np.hanning(L), t0 + k * 0.03, rng.uniform(0.3, 0.6))
+            t0 += per * rng.uniform(0.9, 1.1)
+    return out
+
+
+def rain(rng, n):
+    x = shaped_noise(rng, n, 900, 9000, 0.3) * 0.6
+    drops = (rng.random(n) < 0.004) * rng.normal(0, 1, n)
+    return x + lowpass(drops, 5000) * 0.5
+
+
+def thunder(rng):
+    L = int(4.5 * SR)
+    x = shaped_noise(rng, L, 20, 260, 1.5)
+    env = np.minimum(1, _t(L) / 0.15) * np.exp(-_t(L) * 0.9) * (0.6 + 0.4 * smooth_env(rng, L, 6))
+    return x * env
+
+
+def water(rng, n):
+    return shaped_noise(rng, n, 150, 1400, 1.0) * (0.4 + 0.6 * (0.5 + 0.5 * np.sin(2 * np.pi * 0.35 * _t(n) + rng.uniform(0, 6))))
+
+
+def quack(rng):
+    L = int(0.22 * SR)
+    t = _t(L)
+    f0 = rng.uniform(330, 420) * (1 - 0.25 * t / t[-1])
+    ph = 2 * np.pi * np.cumsum(f0) / SR
+    x = sum(np.sin(k * ph) * np.exp(-((k * f0 - 1100) / 500) ** 2) for k in range(1, 18))
+    return x * np.abs(np.sin(np.pi * t / t[-1])) ** 0.6
+
+
+def meow(rng):
+    L = int(rng.uniform(0.6, 0.95) * SR)
+    t = _t(L)
+    u = t / t[-1]
+    f0 = 480 + 330 * np.sin(np.pi * u ** 0.8) - 120 * u
+    F1 = 700 + 500 * np.sin(np.pi * u)
+    ph = 2 * np.pi * np.cumsum(f0) / SR
+    x = sum(np.sin(k * ph) * (np.exp(-((k * f0 - F1) / 280) ** 2) + 0.5 * np.exp(-((k * f0 - 2600) / 600) ** 2))
+            for k in range(1, 14))
+    return x * np.abs(np.sin(np.pi * u)) ** 0.7
+
+
+def purr(rng, n):
+    t = _t(n)
+    pulses = (0.5 + 0.5 * np.sin(2 * np.pi * 26 * t)) ** 4
+    return shaped_noise(rng, n, 40, 400, 1.0) * pulses * (0.6 + 0.4 * np.sin(2 * np.pi * 0.4 * t) ** 2)
+
+
+def footstep(rng, snow=False):
+    L = int(0.16 * SR)
+    x = shaped_noise(rng, L, 300 if not snow else 900, 2500 if not snow else 7000, 0.5)
+    if snow:
+        x *= (rng.random(L) < 0.3)
+    return x * adsr(L, 0.004, 0.05)
+
+
+def computer(rng, n, typing=True):
+    t = _t(n)
+    out = (np.sin(2 * np.pi * 60 * t) * 0.25 + np.sin(2 * np.pi * 120 * t) * 0.12) * 0.6
+    out += shaped_noise(rng, n, 80, 600, 1.0) * 0.35  # fan
+    out += np.sin(2 * np.pi * 15734 * t) * 0.01  # CRT whine
+    if typing:
+        tt = 0.5
+        while tt < n / SR - 0.2:
+            burst = rng.uniform(0.8, 2.5)
+            end = tt + burst
+            while tt < end:
+                L = int(0.012 * SR)
+                click = shaped_noise(rng, L, 1500, 8000) * adsr(L, 0.0005, 0.004)
+                click += np.sin(2 * np.pi * rng.uniform(300, 500) * _t(L)) * adsr(L, 0.0005, 0.006) * 0.5
+                place(out, click, tt, rng.uniform(0.5, 1.0))
+                tt += rng.uniform(0.06, 0.18)
+            tt += rng.uniform(0.4, 1.4)
+    for _ in range(int(n / SR / 2)):  # hard-drive seeks
+        L = int(0.008 * SR)
+        place(out, shaped_noise(rng, L, 2000, 6000) * adsr(L, 0.0005, 0.003), rng.uniform(0, n / SR), 0.25)
+    return out
+
+
+def clink(rng):
+    L = int(0.6 * SR)
+    t = _t(L)
+    return sum(np.sin(2 * np.pi * f * t) * np.exp(-t * d) for f, d in ((2100, 7), (3350, 10), (5200, 14))) * 0.4
+
+
+def sip(rng):
+    L = int(0.45 * SR)
+    return shaped_noise(rng, L, 700, 4000) * np.sin(np.pi * _t(L) / (L / SR)) ** 2
+
+
+def boom(rng):
+    L = int(2.5 * SR)
+    t = _t(L)
+    f = np.linspace(55, 28, L)
+    return (np.sin(2 * np.pi * np.cumsum(f) / SR) + shaped_noise(rng, L, 20, 140) * 0.4) * np.minimum(1, t / 0.01) * np.exp(-t * 1.6)
+
+
+def riser(rng, L):
+    t = _t(L)
+    x = shaped_noise(rng, L, 400, 9000) * (t / t[-1]) ** 3
+    x += np.sin(2 * np.pi * np.cumsum(np.linspace(200, 900, L)) / SR) * (t / t[-1]) ** 4 * 0.3
+    return x
+
+
+def sfx(dur, seed, mood, activity, type_end):
+    rng = np.random.default_rng(seed + 99)
+    n = int(SR * dur)
+    out = np.zeros(n)
+    indoor = mood.startswith("room")
+    night = mood in ("night", "room_night")
+    if not indoor:
+        out += wind(rng, n, {"snow": 0.9, "foggy": 0.7, "rain": 0.5, "autumn": 0.7}.get(mood, 0.4)) * 0.22
+        if mood in ("golden", "spring", "autumn", "foggy", "snow") or activity == "birdwatch":
+            for _ in range(int(dur * (0.8 if activity == "birdwatch" else 0.35))):
+                place(out, reverb(bird_call(rng), rng, 0.8, 4, 0.3), rng.uniform(0, dur - 1), rng.uniform(0.05, 0.14))
+        if night or mood == "sunset":
+            out += crickets(rng, n) * (0.06 if night else 0.03)
+        if mood == "rain":
+            out += rain(rng, n) * 0.25
+            place(out, thunder(rng), rng.uniform(1.0, max(1.5, dur - 5)), 0.6)
+        if activity == "feed_ducks":
+            out += water(rng, n) * 0.12
+            for _ in range(int(rng.integers(3, 7))):
+                place(out, quack(rng), rng.uniform(0.5, dur - 0.5), rng.uniform(0.12, 0.25))
+        if activity == "walk":
+            k = 0
+            while k * 0.556 < dur:
+                place(out, footstep(rng, mood == "snow"), k * 0.556 + 0.1, 0.35)
+                k += 1
+    else:
+        out += computer(rng, n, typing=activity == "computer") * (0.18 if activity == "computer" else 0.08)
+        if mood == "room_night" or rng.random() < 0.4:
+            out += rain(rng, n) * 0.06  # rain against the window
+    if activity == "pet_cat":
+        out += purr(rng, n) * 0.18
+        for at in sorted(rng.uniform(0.8, dur - 1.2, int(rng.integers(1, 3)))):
+            place(out, reverb(meow(rng), rng, 0.6, 5, 0.25), at, 0.3)
+    if activity in ("drink", "bench_drink", "window_drink"):
+        tt = 0.0
+        while tt < dur - 1:
+            place(out, sip(rng), tt + 1.6, 0.12)
+            place(out, clink(rng), tt + 2.9, 0.07)
+            tt += 2 * np.pi / 0.9
+    place(out, boom(rng), 0.0, 0.55)
+    L = int(min(2.0, type_end) * SR)
+    place(out, riser(rng, L), type_end - L / SR, 0.18)
+    place(out, boom(rng) * 0.6, type_end, 0.4)
+    return out
+
+
+# ------------------------------------------------------------------ mix
+def soundtrack(path: Path, dur: float, seed: int, mood: str, activity: str, type_end: float,
+               library_chance: float = 0.6) -> dict:
+    rng = np.random.default_rng(seed + 7)
+    tracks = library_tracks()
+    if tracks and rng.random() < library_chance:
+        tr = tracks[int(rng.integers(0, len(tracks)))]
+        mus = load_track(tr, rng.uniform(0, max(0.0, 55 - dur)), dur)
+        src = f"library:{tr.name}"
+    else:
+        style = str(rng.choice(MOOD_STYLES.get(mood, ["ambient"])))
+        mus = music(style, dur, seed, mood)
+        src = f"generated:{style}"
+    fx = sfx(dur, seed, mood, activity, type_end)
+    mix = mus * 0.55 + fx
+    t = _t(len(mix))
+    mix *= np.clip(np.minimum(t / 0.6, (dur - t) / 1.8), 0, 1)
+    mix = np.nan_to_num(mix)
+    mix /= np.abs(mix).max() + 1e-9
+    mix = np.tanh(mix * 2.4) / np.tanh(2.4)
+    st = np.stack([mix, reverb(mix, rng, 0.05, 60, 0.3)], 1)  # slight stereo spread
+    st /= np.abs(st).max() + 1e-9
+    data = (st * 0.89 * 32767).astype(np.int16)
     with wave.open(str(path), "wb") as w:
         w.setnchannels(2)
         w.setsampwidth(2)
         w.setframerate(SR)
         w.writeframes(data.tobytes())
-    return path
+    return {"music": src}

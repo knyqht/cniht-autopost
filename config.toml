@@ -4,9 +4,9 @@ handle = "@cniht"
 # Local time zone for the posting slots (IANA name, e.g. "Asia/Kolkata", "Europe/London").
 timezone = "Asia/Kolkata"
 
-# Six slots a day, alternating post / reel. Times are HH:MM in the time zone above.
-slots   = ["08:00", "10:30", "13:00", "16:00", "19:00", "21:30"]
-pattern = ["post",  "reel",  "post",  "reel",  "post",  "reel"]
+# Nine slots a day: 4 posts and 5 reels. Times are HH:MM in the time zone above.
+slots   = ["07:00", "09:00", "11:00", "13:00", "15:00", "17:00", "19:00", "21:00", "23:00"]
+pattern = ["post",  "reel",  "post",  "reel",  "post",  "reel",  "post",  "reel",  "reel"]
 
 # If GitHub's scheduler runs late, a slot more than this many hours overdue is skipped.
 max_late_hours = 2

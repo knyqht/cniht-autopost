@@ -1,0 +1,5 @@
+pillow>=10.1
+numpy>=1.26
+requests>=2.31
+imageio-ffmpeg>=0.5
+tzdata

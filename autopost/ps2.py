@@ -204,10 +204,10 @@ def make_textures(rng):
     for cx, cy, lo, hi in ((3, 3, 0.8, 1.12), (4, 4, 0.75, 1.15), (16, 2, 0.8, 1.1), (8, 1.5, 0.88, 1.1), (2, 2, 0.9, 1.06)):
         n = noise(rng, 32, 32, cx, cy, octaves=2)
         tex.append(lo + (hi - lo) * n)
-    stripes = np.ones((32, 32))
-    for r0 in range(0, 32, 8):
-        stripes[r0:r0 + 1] = 0.5
-    stripes *= 0.9 + 0.1 * noise(rng, 32, 32, 2, 2, octaves=1)
+    # heathered grey with uneven darker stripes (like the reference jacket)
+    stripes = 0.86 + 0.2 * noise(rng, 32, 32, 10, 3, octaves=2)
+    for r0, wd, dk in ((1, 2, 0.55), (6, 1, 0.68), (11, 3, 0.5), (17, 1, 0.65), (21, 2, 0.55), (27, 2, 0.6)):
+        stripes[r0:r0 + wd] *= dk + 0.12 * noise(rng, 32, wd, 4, 2, octaves=1)
     tex.append(stripes)
     tex.append(0.93 + 0.07 * noise(rng, 32, 32, 6, 6, octaves=2))
     hair = 0.75 + 0.5 * noise(rng, 32, 32, 24, 1.5, octaves=2)

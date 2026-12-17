@@ -1,0 +1,288 @@
+"""Low-poly 3D scenes with an early-2000s console look (PS2 style).
+
+A tiny numpy software rasterizer: Gouraud lighting, perspective-correct
+low-res textures (nearest sampling), z-buffer, distance fog. Rendered at
+360 px wide, colour-quantized with ordered dithering, upscaled 3x and softened.
+"""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+from PIL import Image, ImageFilter
+
+from .art import bayer, noise
+
+LOW_W = 360
+
+
+def nrm(v):
+    return v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-9)
+
+
+def c(h):
+    h = h.lstrip("#")
+    return np.array([int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)])
+
+
+def roty(a):
+    ca, sa = math.cos(a), math.sin(a)
+    return np.array([[ca, 0, sa], [0, 1, 0], [-sa, 0, ca]])
+
+
+def rotx(a):
+    ca, sa = math.cos(a), math.sin(a)
+    return np.array([[1, 0, 0], [0, ca, -sa], [0, sa, ca]])
+
+
+def rotz(a):
+    ca, sa = math.cos(a), math.sin(a)
+    return np.array([[ca, -sa, 0], [sa, ca, 0], [0, 0, 1]])
+
+
+# ------------------------------------------------------------------ primitives (V, F)
+def sphere(seg=8, rings=6):
+    V = [(0, 1, 0)]
+    for r in range(1, rings):
+        th = math.pi * r / rings
+        for s in range(seg):
+            ph = 2 * math.pi * s / seg
+            V.append((math.sin(th) * math.cos(ph), math.cos(th), math.sin(th) * math.sin(ph)))
+    V.append((0, -1, 0))
+    F = []
+    for s in range(seg):
+        F.append((0, 1 + (s + 1) % seg, 1 + s))
+    for r in range(rings - 2):
+        a, b = 1 + r * seg, 1 + (r + 1) * seg
+        for s in range(seg):
+            s2 = (s + 1) % seg
+            F += [(a + s, a + s2, b + s), (a + s2, b + s2, b + s)]
+    last = len(V) - 1
+    base = 1 + (rings - 2) * seg
+    for s in range(seg):
+        F.append((base + s, base + (s + 1) % seg, last))
+    return np.array(V, float), np.array(F)
+
+
+def cone(seg=6):
+    V = [(0, 1, 0)] + [(math.cos(2 * math.pi * s / seg), 0, math.sin(2 * math.pi * s / seg)) for s in range(seg)] + [(0, 0, 0)]
+    F = [(0, 1 + (s + 1) % seg, 1 + s) for s in range(seg)] + [(seg + 1, 1 + s, 1 + (s + 1) % seg) for s in range(seg)]
+    return np.array(V, float), np.array(F)
+
+
+def cylinder(seg=6):
+    V = [(math.cos(2 * math.pi * s / seg), y, math.sin(2 * math.pi * s / seg)) for y in (0, 1) for s in range(seg)]
+    F = []
+    for s in range(seg):
+        s2 = (s + 1) % seg
+        F += [(s, s2, seg + s), (s2, seg + s2, seg + s)]
+    for s in range(1, seg - 1):
+        F += [(0, s, s + 1), (seg, seg + s + 1, seg + s)]
+    return np.array(V, float), np.array(F)
+
+
+def box():
+    V = np.array([(x, y, z) for x in (-1, 1) for y in (0, 1) for z in (-1, 1)], float)
+    F = np.array([(0, 1, 3), (0, 3, 2), (4, 6, 7), (4, 7, 5), (0, 4, 5), (0, 5, 1),
+                  (2, 3, 7), (2, 7, 6), (0, 2, 6), (0, 6, 4), (1, 5, 7), (1, 7, 3)])
+    return V, F
+
+
+PRIMS = {"sphere": sphere(), "sphere_lo": sphere(6, 4), "cone": cone(), "cone8": cone(8),
+         "cyl": cylinder(), "box": box()}
+
+# ------------------------------------------------------------------ moods
+MOODS = {
+    "golden": dict(zen="#3f73c4", hor="#f2c48c", sun=(0.9, 0.22), sun_col=(1.05, 0.88, 0.62), amb="#6f7590",
+                   fog=(30, 120), grass="#5e8f34", grass2="#7aa63e", cloud="#fff1dc", trees="round"),
+    "sunset": dict(zen="#3b3168", hor="#ff9a5a", sun=(0.15, 0.07), sun_col=(1.1, 0.62, 0.38), amb="#6a5272",
+                   fog=(25, 110), grass="#4d6e2e", grass2="#6b8436", cloud="#ffb98a", trees="mixed"),
+    "foggy": dict(zen="#97a7b4", hor="#d4d8d8", sun=(0.6, 0.5), sun_col=(0.55, 0.55, 0.55), amb="#a6aab0",
+                  fog=(4, 42), grass="#557a4c", grass2="#6a8c58", cloud="#e6e8e8", trees="pine"),
+    "night": dict(zen="#050a1e", hor="#1c2a52", sun=(-0.4, 0.5), sun_col=(0.38, 0.48, 0.75), amb="#1f2848",
+                  fog=(18, 90), grass="#2e4a3a", grass2="#3a5a44", cloud="#3a4a72", trees="pine", moon=True),
+    "snow": dict(zen="#6f8fbf", hor="#e4e8f0", sun=(1.2, 0.35), sun_col=(1.0, 0.97, 0.92), amb="#8a96b0",
+                 fog=(20, 100), grass="#e6eaf2", grass2="#ffffff", cloud="#ffffff", trees="pine", snow=True),
+    "spring": dict(zen="#2f6fd6", hor="#bfe0f4", sun=(-0.8, 0.6), sun_col=(1.05, 1.0, 0.9), amb="#7a8aa0",
+                   fog=(35, 140), grass="#5f9c33", grass2="#86c04a", cloud="#ffffff", trees="round", flowers=True),
+}
+
+
+class World:
+    def __init__(self):
+        self.P, self.N, self.C, self.UV, self.T, self.E = [], [], [], [], [], []
+
+    def add(self, V, F, col, smooth=True, tex=-1, uv=None, emit=False):
+        """V (n,3) world verts, F (m,3); col: rgb, (n,3) per vertex or (m,3) per face."""
+        V = np.asarray(V, float)
+        F = np.asarray(F)
+        tri = V[F]
+        fn = nrm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]))
+        if smooth:
+            vn = np.zeros_like(V)
+            for k in range(3):
+                np.add.at(vn, F[:, k], fn)
+            n = nrm(vn)[F]
+        else:
+            n = np.repeat(fn[:, None], 3, 1)
+        col = np.asarray(col, float)
+        if col.ndim == 1:
+            cc = np.broadcast_to(col, (len(F), 3, 3))
+        elif len(col) == len(V) and len(col) != len(F):
+            cc = col[F]
+        else:
+            cc = np.repeat(col[:, None], 3, 1)
+        if uv is None:
+            uvs = np.zeros((len(F), 3, 2))
+        else:
+            uvs = np.asarray(uv, float)[F]
+        self.P.append(tri)
+        self.N.append(n)
+        self.C.append(cc)
+        self.UV.append(uvs)
+        self.T.append(np.full(len(F), tex))
+        self.E.append(np.full(len(F), emit))
+
+    def prim(self, name, pos, scale, col, rot=None, smooth=True, tex=-1, emit=False):
+        V, F = PRIMS[name]
+        V = V * np.asarray(scale, float)
+        if rot is not None:
+            V = V @ rot.T
+        V = V + np.asarray(pos, float)
+        uv = None
+        if tex >= 0:
+            uv = np.stack([V[:, 0] + V[:, 2], V[:, 1]], 1) * 2
+        self.add(V, F, col, smooth, tex, uv, emit)
+
+    def arrays(self):
+        return (np.concatenate(self.P), np.concatenate(self.N), np.concatenate(self.C),
+                np.concatenate(self.UV), np.concatenate(self.T), np.concatenate(self.E))
+
+
+def make_textures(rng):
+    tex = []
+    for cx, cy, lo, hi in ((3, 3, 0.8, 1.12), (4, 4, 0.75, 1.15), (16, 2, 0.8, 1.1), (8, 1.5, 0.88, 1.1), (2, 2, 0.9, 1.06)):
+        n = noise(rng, 32, 32, cx, cy, octaves=2)
+        tex.append(lo + (hi - lo) * n)
+    return tex  # 0 grass, 1 rock, 2 wood/bark, 3 water, 4 fur
+
+
+# ------------------------------------------------------------------ renderer
+def render(world, cam, W, H, mood, textures, rng, t=0.0):
+    if not hasattr(world, "_sky"):
+        world._sky = dict(cl=noise(rng, 256, 256, 40, 26, octaves=4), seed=int(rng.integers(1 << 30)))
+        world._arr = world.arrays()
+    srng = np.random.default_rng(world._sky["seed"])
+    m = MOODS[mood]
+    eye, target, fov = cam
+    eye, target = np.asarray(eye, float), np.asarray(target, float)
+    fwd = nrm(target - eye)
+    right = nrm(np.cross([0, 1, 0], fwd))
+    up = np.cross(fwd, right)
+    fy = (H / 2) / math.tan(math.radians(fov) / 2)
+
+    # --- sky
+    ys, xs = np.mgrid[0:H, 0:W] + 0.5
+    d = nrm(fwd[None, None] + ((xs - W / 2) / fy)[..., None] * right - ((ys - H / 2) / fy)[..., None] * up)
+    el = np.clip(d[..., 1], -1, 1)
+    zen, hor = c(m["zen"]), c(m["hor"])
+    t = np.clip(el / 0.55, 0, 1) ** 0.6
+    img = hor * (1 - t[..., None]) + zen * t[..., None]
+    az, se = m["sun"]
+    sdir = nrm(np.array([math.sin(az) * math.cos(se), math.sin(se), math.cos(az) * math.cos(se)]))
+    cosang = d @ sdir
+    if m.get("moon"):
+        img += (cosang > 0.9992)[..., None] * (c("#f2ecd4") - img)
+        st = (srng.random((H, W)) < 0.004) & (el > 0.05)
+        tw = srng.uniform(0.3, 1, (H, W)) * (0.75 + 0.25 * np.sin(t * srng.uniform(1, 4, (H, W)) + srng.uniform(0, 6, (H, W))))
+        img[st] = c("#f4f0ff") * tw[st][:, None]
+    else:
+        glow = np.clip((cosang - 0.9) / 0.1, 0, 1) ** 3
+        img = img + glow[..., None] * (np.array(m["sun_col"]) * 0.5)
+        img[cosang > 0.9985] = np.clip(np.array(m["sun_col"]) * 1.1, 0, 1)
+    cl = world._sky["cl"]
+    ue = np.maximum(el, 0.04)
+    fu = (d[..., 0] / ue * 38 + t * 1.2) % 256
+    fv = (d[..., 2] / ue * 60) % 256
+    u0, v0 = fu.astype(int), fv.astype(int)
+    du, dv = fu - u0, fv - v0
+    u1, v1 = (u0 + 1) % 256, (v0 + 1) % 256
+    samp = (cl[v0, u0] * (1 - du) + cl[v0, u1] * du) * (1 - dv) + (cl[v1, u0] * (1 - du) + cl[v1, u1] * du) * dv
+    dens = np.clip((samp - 0.52) / 0.22, 0, 1) * np.clip((el - 0.03) / 0.15, 0, 1)
+    cloud_col = c(m["cloud"]) * (0.85 + 0.15 * np.clip(cosang, 0, 1))[..., None]
+    img = img * (1 - dens[..., None] * 0.85) + cloud_col * dens[..., None] * 0.85
+    fog_col = hor * 0.75 + zen * 0.1 + 0.15 * c(m["cloud"])
+    if mood == "foggy":
+        fog_col = hor
+
+    # --- geometry
+    P, N, C, UV, T, E = world._arr
+    sun_col = np.array(m["sun_col"])
+    amb = c(m["amb"])
+    diff = np.clip(N @ sdir, 0, 1)[..., None]
+    hemi = (0.8 + 0.3 * N[..., 1:2])
+    lit = C * (amb * hemi + diff * sun_col)
+    lit = np.where(E[:, None, None], C, lit)
+    rel = P - eye
+    vx, vy, vz = rel @ right, rel @ up, rel @ fwd
+    near = 0.05
+    ok = (vz > near).all(1)
+    vzs = np.maximum(vz, near)
+    sx = W / 2 + vx / vzs * fy
+    sy = H / 2 - vy / vzs * fy
+    ok &= (sx.max(1) >= 0) & (sx.min(1) < W) & (sy.max(1) >= 0) & (sy.min(1) < H)
+    zbuf = np.full((H, W), np.inf)
+    for i in np.nonzero(ok)[0]:
+        x0, x1 = max(int(sx[i].min()), 0), min(int(sx[i].max()) + 1, W - 1)
+        y0, y1 = max(int(sy[i].min()), 0), min(int(sy[i].max()) + 1, H - 1)
+        if x1 < x0 or y1 < y0:
+            continue
+        X, Y = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+        ax, bx, cx = sx[i]
+        ay, by, cy = sy[i]
+        area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+        if abs(area) < 1e-9:
+            continue
+        w0 = ((cx - bx) * (Y - by) - (cy - by) * (X - bx)) / area
+        w1 = ((ax - cx) * (Y - cy) - (ay - cy) * (X - cx)) / area
+        w2 = 1 - w0 - w1
+        msk = (w0 >= -1e-4) & (w1 >= -1e-4) & (w2 >= -1e-4)
+        if not msk.any():
+            continue
+        z0, z1, z2 = vz[i]
+        iz = w0 / z0 + w1 / z1 + w2 / z2
+        z = 1 / iz
+        zb = zbuf[y0:y1 + 1, x0:x1 + 1]
+        msk &= z < zb
+        if not msk.any():
+            continue
+        a, b, cc = lit[i]
+        col = (w0[..., None] * a / z0 + w1[..., None] * b / z1 + w2[..., None] * cc / z2) * z[..., None]
+        if T[i] >= 0:
+            tx = textures[T[i]]
+            u = (w0 * UV[i, 0, 0] / z0 + w1 * UV[i, 1, 0] / z1 + w2 * UV[i, 2, 0] / z2) * z
+            v = (w0 * UV[i, 0, 1] / z0 + w1 * UV[i, 1, 1] / z1 + w2 * UV[i, 2, 1] / z2) * z
+            col = col * tx[(v * 8).astype(int) % 32, (u * 8).astype(int) % 32][..., None]
+        reg = img[y0:y1 + 1, x0:x1 + 1]
+        reg[msk] = col[msk]
+        zb[msk] = z[msk]
+    f0, f1 = m["fog"]
+    fogf = np.clip((zbuf - f0) / (f1 - f0), 0, 1)[..., None] ** 1.2
+    fogf = np.where(np.isfinite(zbuf)[..., None], fogf, 0)
+    img = img * (1 - fogf) + fog_col * fogf
+    return np.clip(img, 0, 1)
+
+
+def ps2_post(img, scale=3, seed=0):
+    """Quantize with ordered dither, upscale, soften, add faint analog noise."""
+    H, W, _ = img.shape
+    rng = np.random.default_rng(seed)
+    b = bayer(H, W)[..., None]
+    q = np.floor(img * 31 + b) / 31
+    q = np.clip(q * 255, 0, 255).astype(np.uint8)
+    big = np.repeat(np.repeat(q, scale, 0), scale, 1)
+    im = Image.fromarray(big).filter(ImageFilter.GaussianBlur(0.9))
+    a = np.asarray(im).astype(np.float32)
+    a += rng.normal(0, 3.0, a.shape[:2])[..., None]
+    a[1::3] *= 0.97  # faint scanlines
+    return np.clip(a, 0, 255).astype(np.uint8)

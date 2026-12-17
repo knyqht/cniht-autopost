@@ -7,7 +7,7 @@ import numpy as np
 
 from .art import noise
 from .ps2 import LOW_W, MOODS, World, c, make_textures, ps2_post, render, rotx, roty, rotz, weather
-from .ps2_guy import build_guy, pose
+from .ps2_guy import WALK_SPEED, build_guy, pose
 
 OUTDOOR_MOODS = ["golden", "spring", "sunset", "foggy", "night", "snow", "autumn", "rain"]
 ACTIVITIES = ["walk", "bench", "bench_drink", "pet_cat", "pet_fox", "feed_ducks", "birdwatch", "drink",
@@ -326,7 +326,9 @@ class Scene3D:
 
     def render(self, t=0.0):
         base = self.guy_state(t)
-        dyn, _ = build_guy(base, self.yaw, pose(self.pose_name, t))
+        dyn, _ = build_guy(base, self.yaw, pose(self.pose_name, t, self.seed))
+        if self.activity == "walk":
+            shadow(dyn, self.land, base[0], base[2], 0.32, 0.28, self.yaw, self.shadow_col)
         if self.bird_center is not None:
             b = birds(t, self.bird_center, self.n_birds, self.seed)
             for k in ("P", "N", "C", "UV", "T", "E"):
@@ -412,7 +414,7 @@ def build(seed, height_px, mood=None, activity=None):
     vel = np.zeros(3)
     pname = activity
     if activity == "walk":
-        vel = f * 0.55
+        vel = f * WALK_SPEED
         base = base - vel * 6
         base[1] = land.height(base[0], base[2])
     elif activity in ("bench", "bench_drink"):
@@ -434,7 +436,8 @@ def build(seed, height_px, mood=None, activity=None):
             big = k == 0
             duck(w, p, rng.uniform(0, 6.3), 1.1 if big else 0.5,
                  body="#f4f2ec" if big else "#f2d458", head="#f4f2ec" if big else "#f2d458")
-    shadow(w, land, base[0], base[2], 0.35, 0.3, yaw, sh)
+    if activity != "walk":  # a walking figure gets a shadow that moves with him (added per frame)
+        shadow(w, land, base[0], base[2], 0.35, 0.3, yaw, sh)
 
     focus = base
     for _ in range(150):
@@ -502,7 +505,7 @@ def build(seed, height_px, mood=None, activity=None):
         common["look_off"] = f * 1.8
     if activity == "sit_grass":
         common["look_off"] = f * 3.0 + np.array([0, 0.6, 0])
-    return Scene3D(world=w, mood=mood, base=base, yaw=yaw, pose_name=pname, vel=vel, land=land,
+    return Scene3D(world=w, mood=mood, base=base, yaw=yaw, pose_name=pname, vel=vel, land=land, shadow_col=sh,
                    cam_dist=dist, cam_angle=ang, cam_h=ch, look_h=lh, fov=fov, **common)
 
 

@@ -15,6 +15,8 @@ from pathlib import Path
 import imageio_ffmpeg
 import numpy as np
 
+from .ps2_guy import DRINK_PERIOD, SET_AT, SIP_AT, WALK_HZ, typing_bursts
+
 ROOT = Path(__file__).resolve().parent.parent
 LIBRARY = ROOT / "audio" / "library"
 SR = 48000
@@ -297,23 +299,16 @@ def footstep(rng, snow=False):
     return x * adsr(L, 0.004, 0.05)
 
 
-def computer(rng, n, typing=True):
+def computer(rng, n, typing=None):
     t = _t(n)
     out = (np.sin(2 * np.pi * 60 * t) * 0.25 + np.sin(2 * np.pi * 120 * t) * 0.12) * 0.6
     out += shaped_noise(rng, n, 80, 600, 1.0) * 0.35  # fan
     out += np.sin(2 * np.pi * 15734 * t) * 0.01  # CRT whine
-    if typing:
-        tt = 0.5
-        while tt < n / SR - 0.2:
-            burst = rng.uniform(0.8, 2.5)
-            end = tt + burst
-            while tt < end:
-                L = int(0.012 * SR)
-                click = shaped_noise(rng, L, 1500, 8000) * adsr(L, 0.0005, 0.004)
-                click += np.sin(2 * np.pi * rng.uniform(300, 500) * _t(L)) * adsr(L, 0.0005, 0.006) * 0.5
-                place(out, click, tt, rng.uniform(0.5, 1.0))
-                tt += rng.uniform(0.06, 0.18)
-            tt += rng.uniform(0.4, 1.4)
+    for tt in typing or []:  # key presses, timed to match his hands
+        L = int(0.012 * SR)
+        click = shaped_noise(rng, L, 1500, 8000) * adsr(L, 0.0005, 0.004)
+        click += np.sin(2 * np.pi * rng.uniform(300, 500) * _t(L)) * adsr(L, 0.0005, 0.006) * 0.5
+        place(out, click, tt, rng.uniform(0.5, 1.0))
     for _ in range(int(n / SR / 2)):  # hard-drive seeks
         L = int(0.008 * SR)
         place(out, shaped_noise(rng, L, 2000, 6000) * adsr(L, 0.0005, 0.003), rng.uniform(0, n / SR), 0.25)
@@ -367,11 +362,13 @@ def sfx(dur, seed, mood, activity, type_end):
                 place(out, quack(rng), rng.uniform(0.5, dur - 0.5), rng.uniform(0.12, 0.25))
         if activity == "walk":
             k = 0
-            while k * 0.556 < dur:
-                place(out, footstep(rng, mood == "snow"), k * 0.556 + 0.1, 0.35)
+            step = 1 / (2 * WALK_HZ)
+            while k * step < dur:
+                place(out, footstep(rng, mood == "snow"), k * step + 0.02, 0.35)
                 k += 1
     else:
-        out += computer(rng, n, typing=activity == "computer") * (0.18 if activity == "computer" else 0.08)
+        keys = typing_bursts(seed) if activity == "computer" else None
+        out += computer(rng, n, typing=keys) * (0.18 if activity == "computer" else 0.08)
         if mood == "room_night" or rng.random() < 0.4:
             out += rain(rng, n) * 0.06  # rain against the window
     if activity == "pet_cat":
@@ -381,9 +378,9 @@ def sfx(dur, seed, mood, activity, type_end):
     if activity in ("drink", "bench_drink", "window_drink"):
         tt = 0.0
         while tt < dur - 1:
-            place(out, sip(rng), tt + 1.6, 0.12)
-            place(out, clink(rng), tt + 2.9, 0.07)
-            tt += 2 * np.pi / 0.9
+            place(out, sip(rng), tt + SIP_AT, 0.12)
+            place(out, clink(rng), tt + SET_AT, 0.07)
+            tt += DRINK_PERIOD
     place(out, boom(rng), 0.0, 0.55)
     L = int(min(2.0, type_end) * SR)
     place(out, riser(rng, L), type_end - L / SR, 0.18)

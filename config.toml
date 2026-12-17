@@ -1,5 +1,7 @@
 # Your Instagram handle, shown as a small watermark on every image/reel.
 handle = "@cniht"
+# Character look: "blocky" (toy-figure avatar) or "detailed" (low-poly human).
+character_style = "blocky"
 
 # Local time zone for the posting slots (IANA name, e.g. "Asia/Kolkata", "Europe/London").
 timezone = "Asia/Kolkata"

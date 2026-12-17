@@ -118,7 +118,21 @@ def torso():
     return V, F
 
 
-PRIMS = {"torso": torso(), "head": head(), "sphere": sphere(), "sphere_lo": sphere(6, 4), "sphere_hi": sphere(16, 12), "cone": cone(),
+def rhead():
+    """Rounded cylinder (a toy-figure head): circular in plan, flat-ish top and bottom."""
+    V, F = sphere(20, 12)
+    V = V.copy()
+    th = np.arccos(np.clip(V[:, 1], -1, 1))
+    hr = np.abs(np.sin(th)) ** 0.28
+    yy = np.sign(np.cos(th)) * np.abs(np.cos(th)) ** 0.28
+    d = V[:, [0, 2]]
+    n = np.linalg.norm(d, axis=1, keepdims=True)
+    d = np.where(n > 1e-9, d / np.maximum(n, 1e-9), 0)
+    V[:, 0], V[:, 2], V[:, 1] = d[:, 0] * hr, d[:, 1] * hr, yy
+    return V, F
+
+
+PRIMS = {"rhead": rhead(), "bbox": rbox(0.14), "torso": torso(), "head": head(), "sphere": sphere(), "sphere_lo": sphere(6, 4), "sphere_hi": sphere(16, 12), "cone": cone(),
          "cone8": cone(8), "cyl": cylinder(), "cyl12": cylinder(12), "box": box(), "rbox": rbox(),
          "rbox_soft": rbox(0.6)}
 
@@ -212,9 +226,10 @@ def make_textures(rng):
     tex.append(0.93 + 0.07 * noise(rng, 32, 32, 6, 6, octaves=2))
     hair = 0.75 + 0.5 * noise(rng, 32, 32, 24, 1.5, octaves=2)
     tex.append(hair)
-    from .ps2_face import face_texture
+    from .ps2_face import blocky_face_texture, face_texture
     tex.append(face_texture())
-    return tex  # 0 grass, 1 rock, 2 wood/bark, 3 water, 4 fur, 5 jacket stripes, 6 plaster, 7 hair, 8 face (RGB)
+    tex.append(blocky_face_texture())
+    return tex  # 0 grass, 1 rock, 2 wood/bark, 3 water, 4 fur, 5 jacket stripes, 6 plaster, 7 hair, 8 face (RGB), 9 blocky face (RGB)
 
 
 # ------------------------------------------------------------------ renderer

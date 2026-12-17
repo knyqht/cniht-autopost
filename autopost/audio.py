@@ -18,7 +18,8 @@ PROGRESSIONS = {
     "night": [[50, 53, 57, 60], [46, 50, 53, 57], [43, 46, 50, 53], [45, 49, 52, 55]],    # Dm7 Bbmaj7 Gm7 A7
 }
 MOOD_FEEL = {"golden": "warm", "autumn": "warm", "dawn": "calm", "overcast": "wistful",
-             "sunset": "wistful", "dusk": "night", "night": "night"}
+             "sunset": "wistful", "dusk": "night", "night": "night",
+             "foggy": "wistful", "snow": "calm", "spring": "warm"}
 
 
 def library_tracks() -> list[Path]:

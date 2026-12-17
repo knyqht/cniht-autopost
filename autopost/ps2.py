@@ -13,7 +13,7 @@ from PIL import Image, ImageFilter
 
 from .art import bayer, noise
 
-LOW_W = 360
+LOW_W = 540  # internal width; frames are upscaled 2x to 1080
 
 
 def nrm(v):
@@ -88,8 +88,39 @@ def box():
     return V, F
 
 
-PRIMS = {"sphere": sphere(), "sphere_lo": sphere(6, 4), "cone": cone(), "cone8": cone(8),
-         "cyl": cylinder(), "box": box()}
+def rbox(e=0.35):
+    """Rounded box spanning x,z in [-1,1] and y in [0,1] (a squashed superellipsoid)."""
+    V, F = sphere(12, 8)
+    V = np.sign(V) * np.abs(V) ** e
+    V[:, 1] = (V[:, 1] + 1) / 2
+    return V, F
+
+
+def head():
+    """Sphere shaped into a head: narrower jaw, slight chin, flatter back."""
+    V, F = sphere(18, 14)
+    V = V.copy()
+    y = V[:, 1]
+    low = np.clip(-y, 0, 1)
+    V[:, 0] *= 1 - 0.32 * low ** 1.4
+    V[:, 2] *= np.where(V[:, 2] > 0, 0.95, 1 - 0.12 * low ** 2)
+    V[:, 1] *= np.where(y < 0, 1.08, 1.0)
+    return V, F
+
+
+def torso():
+    """Rounded torso: narrower waist, broader chest, sloped shoulders, slight chest curve."""
+    V, F = rbox(0.42)
+    V = V.copy()
+    y = V[:, 1]
+    V[:, 0] *= 0.8 + 0.2 * np.clip(y / 0.75, 0, 1) - 0.12 * np.clip((y - 0.85) / 0.15, 0, 1)
+    V[:, 2] *= 0.88 + 0.12 * np.sin(np.pi * np.clip(y * 1.1, 0, 1))
+    return V, F
+
+
+PRIMS = {"torso": torso(), "head": head(), "sphere": sphere(), "sphere_lo": sphere(6, 4), "sphere_hi": sphere(16, 12), "cone": cone(),
+         "cone8": cone(8), "cyl": cylinder(), "cyl12": cylinder(12), "box": box(), "rbox": rbox(),
+         "rbox_soft": rbox(0.6)}
 
 # ------------------------------------------------------------------ moods
 MOODS = {
@@ -151,15 +182,16 @@ class World:
         self.T.append(np.full(len(F), tex))
         self.E.append(np.full(len(F), emit))
 
-    def prim(self, name, pos, scale, col, rot=None, smooth=True, tex=-1, emit=False):
-        V, F = PRIMS[name]
-        V = V * np.asarray(scale, float)
+    def prim(self, name, pos, scale, col, rot=None, smooth=True, tex=-1, emit=False, uv=None):
+        V0, F = PRIMS[name]
+        V = V0 * np.asarray(scale, float)
         if rot is not None:
             V = V @ rot.T
         V = V + np.asarray(pos, float)
-        uv = None
-        if tex >= 0:
-            uv = np.stack([V[:, 0] + V[:, 2], V[:, 1]], 1) * (6 if tex == 5 else 2)
+        if callable(uv):  # uv from the primitive's own (unit) coordinates, e.g. a face map
+            uv = uv(V0)
+        if uv is None and tex >= 0:
+            uv = np.stack([V[:, 0] + V[:, 2], V[:, 1]], 1) * (12 if tex == 5 else 2)
         self.add(V, F, col, smooth, tex, uv, emit)
 
     def arrays(self):
@@ -174,11 +206,15 @@ def make_textures(rng):
         tex.append(lo + (hi - lo) * n)
     stripes = np.ones((32, 32))
     for r0 in range(0, 32, 8):
-        stripes[r0:r0 + 2] = 0.3
+        stripes[r0:r0 + 1] = 0.5
     stripes *= 0.9 + 0.1 * noise(rng, 32, 32, 2, 2, octaves=1)
     tex.append(stripes)
     tex.append(0.93 + 0.07 * noise(rng, 32, 32, 6, 6, octaves=2))
-    return tex  # 0 grass, 1 rock, 2 wood/bark, 3 water, 4 fur, 5 jacket stripes, 6 plaster
+    hair = 0.75 + 0.5 * noise(rng, 32, 32, 24, 1.5, octaves=2)
+    tex.append(hair)
+    from .ps2_face import face_texture
+    tex.append(face_texture())
+    return tex  # 0 grass, 1 rock, 2 wood/bark, 3 water, 4 fur, 5 jacket stripes, 6 plaster, 7 hair, 8 face (RGB)
 
 
 # ------------------------------------------------------------------ renderer
@@ -245,6 +281,11 @@ def render(world, cam, W, H, mood, textures, rng, t=0.0, dyn=None):
         dist = np.linalg.norm(L, axis=-1, keepdims=True)
         lam = np.clip(np.sum(N * L, -1, keepdims=True) / (dist + 1e-9), 0, 1) * 0.6 + 0.4
         lit = lit + C * np.asarray(lc) * lam * np.clip(1 - dist / lr, 0, 1) ** 2
+    V = nrm(eye - P)
+    Hv = nrm(V + sdir)
+    spec = np.clip(np.sum(N * Hv, -1, keepdims=True), 0, 1) ** 28 * 0.22
+    rim = (1 - np.clip(np.sum(N * V, -1, keepdims=True), 0, 1)) ** 3
+    lit = lit + spec * sun_col + rim * (0.25 * hor + 0.12 * sun_col) * (0.4 + 0.6 * C.mean(-1, keepdims=True))
     lit = np.where(E[:, None, None], C, lit)
     rel = P - eye
     VV = np.stack([rel @ right, rel @ up, rel @ fwd], -1)  # view space (T,3,3)
@@ -311,7 +352,10 @@ def render(world, cam, W, H, mood, textures, rng, t=0.0, dyn=None):
             tx = textures[T[i]]
             u = (w0 * UV[i, 0, 0] / z0 + w1 * UV[i, 1, 0] / z1 + w2 * UV[i, 2, 0] / z2) * z
             v = (w0 * UV[i, 0, 1] / z0 + w1 * UV[i, 1, 1] / z1 + w2 * UV[i, 2, 1] / z2) * z
-            col = col * tx[(v * 8).astype(int) % 32, (u * 8).astype(int) % 32][..., None]
+            th, tw = tx.shape[:2]
+            k = 8 if th == 32 else th  # 32 px textures tile; bigger ones map uv 0..1 once
+            smp = tx[(v * k).astype(int) % th, (u * k).astype(int) % tw]
+            col = col * (smp if smp.ndim == 3 else smp[..., None])
         reg = img[y0:y1 + 1, x0:x1 + 1]
         reg[msk] = col[msk]
         zb[msk] = z[msk]
@@ -319,21 +363,49 @@ def render(world, cam, W, H, mood, textures, rng, t=0.0, dyn=None):
     fogf = np.clip((zbuf - f0) / (f1 - f0), 0, 1)[..., None] ** 1.2
     fogf = np.where(np.isfinite(zbuf)[..., None], fogf, 0)
     img = img * (1 - fogf) + fog_col * fogf
+    world._z = zbuf
     return np.clip(img, 0, 1)
 
 
-def ps2_post(img, scale=3, seed=0):
-    """Quantize with ordered dither, upscale, soften, add faint analog noise."""
+def _blur(a, r):
+    if r <= 0:
+        return a
+    im = Image.fromarray(np.clip(a * 255, 0, 255).astype(np.uint8))
+    return np.asarray(im.filter(ImageFilter.GaussianBlur(r))).astype(np.float32) / 255
+
+
+def ps2_post(img, scale=None, seed=0, depth=None, focus=None, grade=None):
+    """Finish a low-res frame: depth of field, bloom, colour grade, vignette,
+    light dither, 2x upscale with soft filtering and faint analog noise."""
     H, W, _ = img.shape
+    scale = scale if scale and W * scale >= 1000 else max(1, round(1080 / W))
     rng = np.random.default_rng(seed)
+    img = img.astype(np.float32)
+    if depth is not None and focus:
+        z = np.where(np.isfinite(depth), depth, 1e4)
+        coc = np.clip(np.abs(1 / focus - 1 / np.maximum(z, 0.05)) * focus * 1.25, 0, 1)[..., None]
+        b1, b2 = _blur(img, 1.6), _blur(img, 3.4)
+        img = np.where(coc < 0.5, img * (1 - coc * 2) + b1 * coc * 2, b1 * (2 - coc * 2) + b2 * (coc * 2 - 1))
+    lum = img @ np.array([0.3, 0.55, 0.15], np.float32)
+    glow = _blur(img * np.clip((lum - 0.62) / 0.38, 0, 1)[..., None], W / 60)
+    img = img + glow * 0.55
+    # grade: gentle S-curve, warm highlights / cool shadows, slight desaturation
+    img = np.clip(img, 0, 1)
+    img = img * img * (3 - 2 * img) * 0.35 + img * 0.65
+    lum = (img @ np.array([0.3, 0.55, 0.15], np.float32))[..., None]
+    img = lum + (img - lum) * 0.92
+    warm = np.array(grade or (1.03, 1.0, 0.95), np.float32)
+    img = img * (warm * lum + np.array([0.97, 1.0, 1.05], np.float32) * (1 - lum))
+    yy, xx = np.mgrid[0:H, 0:W]
+    r2 = ((xx - W / 2) / (W / 2)) ** 2 + ((yy - H / 2) / (H / 2)) ** 2
+    img = img * (1 - 0.22 * np.clip(r2 - 0.35, 0, 1))[..., None]
     b = bayer(H, W)[..., None]
-    q = np.floor(img * 31 + b) / 31
+    q = np.floor(np.clip(img, 0, 1) * 63 + b) / 63
     q = np.clip(q * 255, 0, 255).astype(np.uint8)
-    big = np.repeat(np.repeat(q, scale, 0), scale, 1)
-    im = Image.fromarray(big).filter(ImageFilter.GaussianBlur(0.9))
+    im = Image.fromarray(q).resize((W * scale, H * scale), Image.BILINEAR)
+    im = im.filter(ImageFilter.GaussianBlur(0.6))
     a = np.asarray(im).astype(np.float32)
-    a += rng.normal(0, 3.0, a.shape[:2])[..., None]
-    a[1::3] *= 0.97  # faint scanlines
+    a += rng.normal(0, 2.2, a.shape[:2])[..., None]
     return np.clip(a, 0, 255).astype(np.uint8)
 
 

@@ -356,8 +356,9 @@ def sfx(dur, seed, mood, activity, type_end):
         if mood == "rain":
             out += rain(rng, n) * 0.25
             place(out, thunder(rng), rng.uniform(1.0, max(1.5, dur - 5)), 0.6)
-        if activity == "feed_ducks":
+        if activity in ("feed_ducks", "water"):
             out += water(rng, n) * 0.12
+        if activity == "feed_ducks":
             for _ in range(int(rng.integers(3, 7))):
                 place(out, quack(rng), rng.uniform(0.5, dur - 0.5), rng.uniform(0.12, 0.25))
         if activity == "walk":
@@ -390,7 +391,7 @@ def sfx(dur, seed, mood, activity, type_end):
 
 # ------------------------------------------------------------------ mix
 def soundtrack(path: Path, dur: float, seed: int, mood: str, activity: str, type_end: float,
-               library_chance: float = 0.6, hook_at: float | None = None) -> dict:
+               library_chance: float = 0.6, hook_at: float | None = None, hook_fx=()) -> dict:
     rng = np.random.default_rng(seed + 7)
     tracks = library_tracks()
     fit = [t for t in tracks if t.stem.split("-")[0] in LIBRARY_FITS.get(mood, ())]
@@ -404,6 +405,14 @@ def soundtrack(path: Path, dur: float, seed: int, mood: str, activity: str, type
         mus = music(style, dur, seed, mood)
         src = f"generated:{style}"
     fx = sfx(dur, seed, mood, activity, type_end)
+    for at, kind in hook_fx:  # sounds that go with the opening visual hook
+        if kind == "thunder":
+            place(fx, thunder(rng), at, 0.7)
+        elif kind == "whoosh":
+            L = int(1.2 * SR)
+            place(fx, riser(rng, L)[::-1], at, 0.3)
+        elif kind == "boom":
+            place(fx, boom(rng), at, 0.5)
     mix = mus * 0.55 + fx
     t = _t(len(mix))
     if hook_at is not None:  # a deep cinematic hit under the opening hook; music swells in under it

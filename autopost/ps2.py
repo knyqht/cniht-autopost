@@ -394,14 +394,14 @@ def _blur(a, r):
     return np.asarray(im.filter(ImageFilter.GaussianBlur(r))).astype(np.float32) / 255
 
 
-def cinematic_grade(img, grade=None, W=540):
+def cinematic_grade(img, grade=None, W=540, bloom=1.0):
     """Film-style colour: bloom with red halation, filmic (ACES-like) tone curve, teal shadows and warm
     highlights, gentle highlight desaturation, lifted blacks and a soft vignette."""
     H = img.shape[0]
     Y = np.array([0.2126, 0.7152, 0.0722], np.float32)
     lum = img @ Y
     hi = img * np.clip((lum - 0.6) / 0.4, 0, 1)[..., None]
-    img = img + _blur(hi, W / 60) * 0.18 + _blur(hi, W / 22) * np.array([0.1, 0.035, 0.01], np.float32)
+    img = img + (_blur(hi, W / 60) * 0.18 + _blur(hi, W / 22) * np.array([0.1, 0.035, 0.01], np.float32)) * bloom
     # filmic tone curve (ACES fit) with exposure so mid-tones stay where they were
     x = np.maximum(img, 0) * 0.95
     img = np.clip((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0, 1)

@@ -237,7 +237,7 @@ def _frame(down, pole):
     return np.stack([xv, yv, zv], 1)
 
 
-def _two_bone(S, T, pole, Rt):
+def _two_bone(S, T, pole, Rt, UPPER=UPPER, FORE=FORE):
     """Analytic two-bone IK for the arm: shoulder S reaches hand target T, elbow bends toward `pole`."""
     reach = UPPER + FORE + 0.08
     d_vec = T - S
@@ -285,11 +285,11 @@ def _hair_len(a):
     return float(np.interp(a, xs, ys))
 
 
-def _hair_shell(w, center, R, col, M=32, rows=12):
+def _hair_shell(w, center, R, col, M=32, rows=12, size=(0.113, 0.108, 0.126), drop=0.17, smooth=True):
     """Longish centre-parted hair as one mesh: a bowl over the skull whose rim hangs straight down,
     short over the brows, to the jaw at the sides and to the nape at the back, with a ragged edge."""
     rng = np.random.default_rng(11)
-    sx, sy, sz = 0.113, 0.108, 0.126
+    sx, sy, sz = size
     V, F, UV = [np.array([0.0, sy * 1.02, 0.0])], [], [(0.0, 0.0)]
     for i in range(M):
         a = 2 * math.pi * i / M
@@ -301,7 +301,7 @@ def _hair_shell(w, center, R, col, M=32, rows=12):
                 y = math.cos(pol) * sy
                 h = math.sin(pol) * flare
             else:  # below the equator the hair hangs down instead of curving under the head
-                y = -(pol - math.pi / 2) / (math.pi / 2) * 0.17
+                y = -(pol - math.pi / 2) / (math.pi / 2) * drop
                 h = flare
             # part in the middle: a slight dip along the front-back centre line on top
             dip = 0.008 * math.exp(-((math.sin(a)) / 0.12) ** 2) * (1 - r / rows) if r < rows / 2 else 0.0
@@ -314,7 +314,7 @@ def _hair_shell(w, center, R, col, M=32, rows=12):
             a0, a1 = 1 + i * rows + r, 1 + i2 * rows + r
             F += [(a0, a1, a0 + 1), (a1, a1 + 1, a0 + 1)]
     Vw = np.array(V) @ R.T + center
-    w.add(Vw, np.array(F), col, True, 7, np.array(UV))
+    w.add(Vw, np.array(F), col, smooth, 7, np.array(UV))
 
 
 def _hair_uv(V0):
@@ -326,8 +326,24 @@ def nrm_rows(a):
     return a / (np.linalg.norm(a, axis=1, keepdims=True) + 1e-9)
 
 
+def _style():
+    try:
+        import tomllib
+        from pathlib import Path
+        cfg = tomllib.loads((Path(__file__).resolve().parent.parent / "config.toml").read_text("utf8"))
+        return cfg.get("character_style", "blocky")
+    except Exception:
+        return "blocky"
+
+
+STYLE = _style()
+
+
 def build_guy(base, yaw: float, p: dict, ground=None) -> tuple[World, dict]:
     """Return a World holding the character and a dict of useful world points."""
+    if STYLE == "blocky":
+        from .ps2_blocky import build_blocky
+        return build_blocky(base, yaw, p)
     w = World()
     R0 = roty(yaw)
     Rp = R0 @ roty(p["pyaw"]) @ rotz(p["proll"])  # pelvis

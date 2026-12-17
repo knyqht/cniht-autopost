@@ -107,3 +107,49 @@ def face_texture() -> np.ndarray:
     im = Image.alpha_composite(im.convert("RGBA"), lens).convert("RGB")
     a = np.asarray(im.resize((128, 128), Image.LANCZOS)).astype(np.float32) / 255
     return a / np.array([217, 181, 154], np.float32) * 255  # stored as a multiplier over the skin colour
+
+
+@lru_cache(maxsize=1)
+def blocky_face_texture() -> np.ndarray:
+    """Cartoon face for the blocky (toy-figure) head. Cylindrical map: u around (0.5 = front),
+    v from the top of the head (0) to the bottom (1). Same features: brows, tinted rectangular
+    glasses, a small smile and the scar on his left cheek (viewer's right)."""
+    N = 512
+    skin = (217, 181, 154)
+    im = Image.new("RGB", (N, N), skin)
+    d = ImageDraw.Draw(im)
+
+    def P(u, v):
+        return (u * N, v * N)
+
+    d.rectangle([0, 0, N, int(0.1 * N)], fill=(30, 26, 30))  # under the hair
+    for sx in (-1, 1):
+        cu = 0.5 + 0.055 * sx
+        # brows: short, thick, slightly angled
+        d.polygon([P(cu - 0.03, 0.345 + 0.012 * sx), P(cu + 0.03, 0.345 - 0.012 * sx),
+                   P(cu + 0.03, 0.375 - 0.012 * sx), P(cu - 0.03, 0.375 + 0.012 * sx)], fill=(34, 26, 26))
+        # eyes: tall rounded ovals with a glint
+        d.ellipse([P(cu - 0.012, 0.42), P(cu + 0.012, 0.53)], fill=(22, 18, 20))
+        d.ellipse([P(cu - 0.007, 0.435), P(cu + 0.001, 0.465)], fill=(250, 250, 250))
+    # smile and a hint of nose
+    d.arc([P(0.47, 0.56), P(0.53, 0.65)], 20, 160, fill=(70, 40, 36), width=6)
+    d.line([P(0.5, 0.53), P(0.505, 0.56)], fill=(186, 146, 122), width=4)
+    # scar on his left cheek (viewer's right)
+    scar = [P(0.6, 0.5), P(0.585, 0.56), P(0.565, 0.61)]
+    d.line(scar, fill=(236, 190, 170), width=10)
+    d.line(scar, fill=(150, 78, 70), width=5)
+    for a_, b_ in ((P(0.578, 0.54), P(0.6, 0.555)), (P(0.568, 0.585), P(0.59, 0.6))):
+        d.line([a_, b_], fill=(160, 96, 86), width=3)
+    # glasses: tinted rectangles over the eyes with a dark top bar and a bridge
+    lens = Image.new("RGBA", (N, N), (0, 0, 0, 0))
+    dl = ImageDraw.Draw(lens)
+    for sx in (-1, 1):
+        cu = 0.5 + 0.055 * sx
+        dl.rectangle([P(cu - 0.036, 0.405), P(cu + 0.036, 0.535)], fill=(30, 170, 130, 120))
+        dl.line([P(cu - 0.02, 0.425), P(cu + 0.0, 0.425)], fill=(225, 255, 245, 170), width=5)
+        dl.line([P(cu - 0.038, 0.405), P(cu + 0.038, 0.405)], fill=(28, 28, 30, 240), width=8)
+        dl.rectangle([P(cu - 0.036, 0.405), P(cu + 0.036, 0.535)], outline=(60, 70, 66, 150), width=2)
+    dl.line([P(0.481, 0.415), P(0.519, 0.415)], fill=(28, 28, 30, 240), width=6)
+    im = Image.alpha_composite(im.convert("RGBA"), lens).convert("RGB")
+    a = np.asarray(im.resize((128, 128), Image.LANCZOS)).astype(np.float32) / 255
+    return a / np.array(skin, np.float32) * 255

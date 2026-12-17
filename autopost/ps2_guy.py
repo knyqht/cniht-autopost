@@ -14,9 +14,9 @@ from .ps2 import World, c, rotx, roty, rotz
 
 SKIN, SKIN_D = c("#d9b59a"), c("#b98f74")
 HAIR = c("#141216")
-JACKET = c("#a9a7a0")
-TEE = c("#26261f")
-JEANS = c("#2b2e36")
+JACKET = c("#b3b1ab")
+TEE = c("#2a2b22")
+JEANS = c("#2c2f35")
 SHOES = c("#1d1d21")
 GLOVE = c("#18181a")
 LENS = c("#2bbf9a")
@@ -277,6 +277,46 @@ def _face_uv(off, sc, head_sc):
     return f
 
 
+def _hair_len(a):
+    """How far the hair hangs (polar angle, degrees) at angle `a` around the head (0 = face)."""
+    pts = [(0.0, 84), (0.12, 92), (0.35, 101), (0.6, 104), (0.85, 118), (1.3, 132), (2.2, 150), (math.pi, 163)]
+    a = abs((a + math.pi) % (2 * math.pi) - math.pi)
+    xs, ys = zip(*pts)
+    return float(np.interp(a, xs, ys))
+
+
+def _hair_shell(w, center, R, col, M=32, rows=12):
+    """Longish centre-parted hair as one mesh: a bowl over the skull whose rim hangs straight down,
+    short over the brows, to the jaw at the sides and to the nape at the back, with a ragged edge."""
+    rng = np.random.default_rng(11)
+    sx, sy, sz = 0.113, 0.108, 0.126
+    V, F, UV = [np.array([0.0, sy * 1.02, 0.0])], [], [(0.0, 0.0)]
+    for i in range(M):
+        a = 2 * math.pi * i / M
+        L = _hair_len(a) + rng.uniform(-4, 5) + (7 if i % 2 else 0)  # zig-zag tips read as locks
+        for r in range(1, rows + 1):
+            pol = math.radians(L * r / rows)
+            flare = 1.0 + 0.025 * (r / rows) ** 2
+            if pol <= math.pi / 2:
+                y = math.cos(pol) * sy
+                h = math.sin(pol) * flare
+            else:  # below the equator the hair hangs down instead of curving under the head
+                y = -(pol - math.pi / 2) / (math.pi / 2) * 0.17
+                h = flare
+            # part in the middle: a slight dip along the front-back centre line on top
+            dip = 0.008 * math.exp(-((math.sin(a)) / 0.12) ** 2) * (1 - r / rows) if r < rows / 2 else 0.0
+            V.append(np.array([math.sin(a) * h * sx, y - dip, -math.cos(a) * h * sz]))
+            UV.append((L * r / rows / 40, i / M * 6))
+    for i in range(M):
+        i2 = (i + 1) % M
+        F.append((0, 1 + i2 * rows, 1 + i * rows))
+        for r in range(rows - 1):
+            a0, a1 = 1 + i * rows + r, 1 + i2 * rows + r
+            F += [(a0, a1, a0 + 1), (a1, a1 + 1, a0 + 1)]
+    Vw = np.array(V) @ R.T + center
+    w.add(Vw, np.array(F), col, True, 7, np.array(UV))
+
+
 def _hair_uv(V0):
     p = nrm_rows(V0 + 1e-6)
     return np.stack([np.arctan2(p[:, 0], -p[:, 2]) / math.pi * 2, V0[:, 1] * 1.5], 1)
@@ -309,13 +349,17 @@ def build_guy(base, yaw: float, p: dict, ground=None) -> tuple[World, dict]:
     for side, Rl, Rk, _, foot in legs:
         J = H + Rp @ np.array([0.1 * side, 0, 0])
         w.prim("sphere", J, (0.085, 0.085, 0.09), JEANS, R0)
-        K = _limb(w, J, Rl, THIGH, 0.085, 0.068, JEANS)
+        K = _limb(w, J, Rl, THIGH, 0.085, 0.068, JEANS, tex=6)
         w.prim("sphere", K, (0.068, 0.068, 0.07), JEANS, Rl)
-        A = _limb(w, K, Rk, SHIN, 0.066, 0.058, JEANS)
+        A = _limb(w, K, Rk, SHIN, 0.066, 0.058, JEANS, tex=6)
         w.prim("cyl12", A + Rk @ np.array([0, 0.03, 0]), (0.062, 0.035, 0.062), JEANS * 0.85, Rk @ rotx(math.pi))
         Rs = R0 @ rotx(0.05 - foot)
         w.prim("rbox", A + Rs @ np.array([0, -0.085, -0.045]), (0.058, 0.075, 0.13), SHOES, Rs)
-        w.prim("rbox", A + Rs @ np.array([0, -0.095, -0.045]), (0.06, 0.022, 0.134), c("#d8d8d4"), Rs)
+        w.prim("rbox", A + Rs @ np.array([0, -0.1, -0.045]), (0.061, 0.03, 0.136), c("#e2e0da"), Rs)
+        w.prim("rbox", A + Rs @ np.array([0, -0.098, -0.15]), (0.05, 0.035, 0.032), c("#e2e0da"), Rs)  # toe cap
+        for k_ in range(3):  # laces
+            w.prim("box", A + Rs @ np.array([0, -0.03 - 0.008 * k_, -0.07 - 0.022 * k_]), (0.025, 0.003, 0.004),
+                   c("#dcdad4"), Rs @ rotx(-0.5), smooth=False)
     Rt = Rp @ roty(p["twist"]) @ rotz(p["side"]) @ rotx(-p["lean"])
     br = p["breath"]
 
@@ -328,8 +372,13 @@ def build_guy(base, yaw: float, p: dict, ground=None) -> tuple[World, dict]:
     w.prim("box", tp(0, 0.38, -0.1345), (0.03, 0.026, 0.002), c("#8e8e8a"), Rt, smooth=False)
     w.prim("box", tp(0, 0.35, -0.1345), (0.045, 0.007, 0.002), c("#8e8e8a"), Rt, smooth=False)
     # dark hood bunched behind the neck and a collar around it
-    w.prim("rbox_soft", tp(0, 0.47, 0.075), (0.17, 0.2, 0.09), c("#1f1f22"), Rt @ rotx(-0.2))
-    w.prim("rbox_soft", tp(0, 0.55, 0.012), (0.12, 0.05, 0.1), c("#1f1f22"), Rt)
+    HOOD = c("#20211b")
+    w.prim("rbox_soft", tp(0, 0.47, 0.075), (0.17, 0.2, 0.09), HOOD, Rt @ rotx(-0.2))
+    w.prim("rbox_soft", tp(0, 0.55, 0.012), (0.125, 0.055, 0.105), HOOD, Rt)
+    for sx in (-1, 1):  # hood lining folding over the shoulders, zip edges, front pockets
+        w.prim("rbox_soft", tp(0.085 * sx, 0.5, -0.06), (0.04, 0.09, 0.05), HOOD, Rt @ rotz(0.35 * sx))
+        w.prim("box", tp(0.097 * sx, -0.02, -0.119), (0.004, 0.55, 0.004), c("#5c5c5e"), Rt, smooth=False)
+        w.prim("rbox", tp(0.14 * sx, 0.02, -0.108), (0.05, 0.13, 0.012), JACKET * 0.86, Rt @ rotz(-0.12 * sx), tex=5)
     w.prim("rbox_soft", tp(0, -0.04, 0), (0.19, 0.05, 0.12), JACKET * 0.8, Rt)  # waistband
     N = tp(0, 0.6, 0)
     Rh = Rt @ roty(p["head"][0]) @ rotx(-p["head"][1]) @ rotz(p["head_roll"])
@@ -363,7 +412,7 @@ def build_guy(base, yaw: float, p: dict, ground=None) -> tuple[World, dict]:
     for sx in (-1, 1):
         w.prim("sphere", hp(0.1 * sx, -0.005, 0.005), (0.016, 0.03, 0.022), SKIN_D, Rh)
     w.prim("sphere", hp(0, -0.02, -0.1), (0.01, 0.03, 0.014), SKIN, Rh @ rotx(0.3))
-    w.prim("sphere", hp(0, -0.045, -0.108), (0.013, 0.01, 0.01), SKIN, Rh)
+    w.prim("sphere", hp(0, -0.043, -0.104), (0.011, 0.009, 0.008), SKIN * 0.97, Rh)
     # eyelids close over the painted eyes when he blinks
     if p["blink"] > 0.15:
         lid = SKIN * 0.82 + c("#2bbf9a") * 0.12
@@ -373,34 +422,17 @@ def build_guy(base, yaw: float, p: dict, ground=None) -> tuple[World, dict]:
             w.prim("box", hp(0.042 * sx, 0.016 - h, -0.1), (0.021, h, 0.004), lid, Rl_, smooth=False)
             w.prim("box", hp(0.042 * sx, 0.016 - h - 0.002, -0.101), (0.021, 0.0025, 0.004), c("#1c1414"), Rl_,
                    smooth=False)
-    # glasses: rimless, so only the thin bridge and the temple arms are geometry (lenses are painted)
+    # glasses: narrow rectangular green lenses (painted) under a thin dark top bar, dark temple arms
+    FR = c("#2a2a2e")
     for sx in (-1, 1):
-        w.prim("box", hp(0.09 * sx, 0.012, -0.055), (0.0025, 0.0035, 0.06), STEEL, Rh, smooth=False)
-    w.prim("box", hp(0, 0.02, -0.123), (0.011, 0.003, 0.003), STEEL, Rh, smooth=False)
-    # shaggy hair: textured cap plus clumps (fringe over the brow, longer sides and back, messy top)
-    HT = c("#1b191d")
-    w.prim("sphere_hi", hp(0, 0.05, 0.022), (0.114, 0.105, 0.12), HT, Rh, tex=7, uv=_hair_uv)
-    rng = np.random.default_rng(7)
-
-    Rhair = rotx(p["hair"][0]) @ rotz(p["hair"][1])
-
-    def clump(x, y, z, sc, rot):
-        w.prim("cone8", hp(x, y, z), sc, HT * rng.uniform(0.85, 1.25), Rh @ Rhair @ rot, tex=7, uv=_hair_uv)
-
-    for x in np.linspace(-0.09, 0.09, 8):
-        clump(x, 0.1, -0.088, (0.028, rng.uniform(0.06, 0.085), 0.016),
-              rotz(rng.uniform(-0.35, 0.35) - x * 2) @ rotx(math.pi + 0.32))
-    for sx in (-1, 1):
-        for z in (-0.075, -0.03, 0.015, 0.06):
-            clump(0.105 * sx, 0.07, z, (0.03, rng.uniform(0.13, 0.17), 0.028),
-                  rotz(-0.15 * sx + rng.uniform(-0.1, 0.1)) @ rotx(math.pi + rng.uniform(-0.15, 0.15)))
-    for x in np.linspace(-0.09, 0.09, 6):
-        clump(x, 0.06, 0.105, (0.035, rng.uniform(0.17, 0.21), 0.03), rotz(rng.uniform(-0.2, 0.2)) @ rotx(math.pi - 0.22))
-    for _ in range(9):
-        a = rng.uniform(0, 2 * math.pi)
-        r = rng.uniform(0.02, 0.08)
-        clump(r * math.cos(a), 0.125, r * math.sin(a) + 0.01, (0.03, rng.uniform(0.05, 0.08), 0.03),
-              rotz(rng.uniform(-1.0, 1.0)) @ rotx(rng.uniform(-1.0, 1.0)))
+        Rg = Rh @ roty(-0.4 * sx)
+        w.prim("box", hp(0.043 * sx, 0.0165, -0.106), (0.026, 0.0022, 0.003), FR, Rg, smooth=False)
+        w.prim("box", hp(0.091 * sx, 0.014, -0.05), (0.0022, 0.003, 0.058), FR, Rh, smooth=False)
+    w.prim("box", hp(0, 0.014, -0.116), (0.012, 0.0022, 0.003), FR, Rh, smooth=False)
+    # hair: neat, longish and centre-parted; bangs sweep down to the brows, sides cover the ears,
+    # the back reaches the nape
+    HT = c("#221f26")
+    _hair_shell(w, hc + Rh @ np.array([0, 0.04, 0.008]), Rh @ rotx(p["hair"][0] * 0.5) @ rotz(p["hair"][1] * 0.5), HT)
     # props
     if p["prop"] == "mug":
         hpos, Rf = hands[1]

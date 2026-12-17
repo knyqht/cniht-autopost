@@ -61,7 +61,8 @@ def face_texture() -> np.ndarray:
     d.rectangle([0, 0, S, int(_uv(0, 0.62)[1])], fill=(24, 20, 22))
     # brows: thick, dark, slightly angled
     for sx in (-1, 1):
-        _poly(d, [(0.17 * sx, 0.27), (0.62 * sx, 0.25), (0.66 * sx, 0.2), (0.2 * sx, 0.2)], fill=(30, 24, 24))
+        _poly(d, [(0.16 * sx, 0.25), (0.4 * sx, 0.27), (0.64 * sx, 0.23), (0.62 * sx, 0.205), (0.4 * sx, 0.235),
+                  (0.18 * sx, 0.215)], fill=(34, 26, 26))
     # brow-ridge shadow and eye sockets
     for sx in (-1, 1):
         _ellipse(d, 0.42 * sx, 0.06, 0.24, 0.12, fill=(196, 156, 132))
@@ -87,18 +88,22 @@ def face_texture() -> np.ndarray:
     _poly(d, [(-0.18, -0.505), (0.18, -0.505), (0.1, -0.57), (-0.1, -0.57)], fill=(190, 128, 112))
     _line(d, [(-0.2, -0.5), (0, -0.51), (0.2, -0.5)], fill=(96, 56, 52), width=4)
     # scar on his left cheek (viewer's right): pink line with a pale edge
-    _line(d, [(0.36, -0.12), (0.47, -0.27), (0.55, -0.36)], fill=(240, 196, 176), width=9)
-    _line(d, [(0.36, -0.12), (0.47, -0.27), (0.55, -0.36)], fill=(160, 82, 76), width=5)
+    scar = [(0.56, -0.08), (0.53, -0.17), (0.47, -0.26), (0.38, -0.33)]
+    _line(d, scar, fill=(236, 190, 170), width=10)
+    _line(d, scar, fill=(150, 78, 70), width=5)
+    for a_, b_ in (((0.5, -0.19), (0.57, -0.22)), ((0.43, -0.27), (0.49, -0.31))):  # stitch marks
+        _line(d, [a_, b_], fill=(160, 96, 86), width=3)
     # tinted rimless lenses painted over the eyes (teal tint + glint)
     lens = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     dl = ImageDraw.Draw(lens)
     for sx in (-1, 1):
         cx = 0.42 * sx
-        _poly(dl, [(cx - 0.25, 0.16), (cx + 0.25, 0.16), (cx + 0.24, -0.07), (cx + 0.16, -0.13),
-                   (cx - 0.16, -0.13), (cx - 0.24, -0.07)], fill=(40, 190, 150, 105))
-        _line(dl, [(cx - 0.12, 0.12), (cx + 0.04, 0.12)], fill=(220, 255, 240, 150), width=4)
-        _line(dl, [(cx - 0.24, -0.07), (cx - 0.16, -0.13), (cx + 0.16, -0.13), (cx + 0.24, -0.07)],
-              fill=(120, 150, 140, 160), width=2)
+        _poly(dl, [(cx - 0.25, 0.135), (cx + 0.25, 0.135), (cx + 0.25, -0.0), (cx + 0.22, -0.035),
+                   (cx - 0.22, -0.035), (cx - 0.25, -0.0)], fill=(30, 170, 130, 130))
+        _line(dl, [(cx - 0.14, 0.1), (cx + 0.02, 0.1)], fill=(220, 255, 240, 160), width=4)
+        _line(dl, [(cx - 0.26, 0.135), (cx + 0.26, 0.135)], fill=(30, 30, 32, 230), width=5)
+        _line(dl, [(cx - 0.25, 0.135), (cx - 0.25, -0.0), (cx - 0.22, -0.035), (cx + 0.22, -0.035),
+                   (cx + 0.25, -0.0), (cx + 0.25, 0.135)], fill=(60, 70, 66, 170), width=2)
     im = Image.alpha_composite(im.convert("RGBA"), lens).convert("RGB")
     a = np.asarray(im.resize((128, 128), Image.LANCZOS)).astype(np.float32) / 255
     return a / np.array([217, 181, 154], np.float32) * 255  # stored as a multiplier over the skin colour

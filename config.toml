@@ -1,0 +1,21 @@
+# Your Instagram handle, shown as a small watermark on every image/reel.
+handle = "@cniht"
+
+# Local time zone for the posting slots (IANA name, e.g. "Asia/Kolkata", "Europe/London").
+timezone = "Asia/Kolkata"
+
+# Six slots a day, alternating post / reel. Times are HH:MM in the time zone above.
+slots   = ["08:00", "10:30", "13:00", "16:00", "19:00", "21:30"]
+pattern = ["post",  "reel",  "post",  "reel",  "post",  "reel"]
+
+# If GitHub's scheduler runs late, a slot more than this many hours overdue is skipped.
+max_late_hours = 2
+
+# Chance a reel uses a track from audio/library/ (if any exist) instead of a generated ambient pad.
+music_library_chance = 0.6
+
+caption_footer = "Follow for a daily dose of old wisdom."
+hashtags = "#philosophy #stoicism #pixelart #quotes #wisdom #marcusaurelius #seneca #thoreau #lofi #mindfulness"
+
+api_version = "v23.0"
+shuffle_seed = 7

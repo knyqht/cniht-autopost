@@ -1,0 +1,39 @@
+name: refresh-instagram-token
+
+# Long-lived tokens last about 60 days. This refreshes the token weekly and
+# stores the new one back in the IG_ACCESS_TOKEN secret.
+# Needs GH_PAT: a fine-grained GitHub token for this repo with "Secrets: read and write".
+# For tokens starting with "EAA" (Facebook login) it also needs FB_APP_ID and
+# FB_APP_SECRET (Meta app dashboard -> App settings -> Basic).
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refresh
+        env:
+          TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          APP_ID: ${{ secrets.FB_APP_ID }}
+          APP_SECRET: ${{ secrets.FB_APP_SECRET }}
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          case "$TOKEN" in
+            EAA*)
+              if [ -z "$APP_ID" ] || [ -z "$APP_SECRET" ]; then echo "FB_APP_ID / FB_APP_SECRET secrets missing"; exit 1; fi
+              NEW=$(curl -sf -G "https://graph.facebook.com/v23.0/oauth/access_token" \
+                --data-urlencode "grant_type=fb_exchange_token" \
+                --data-urlencode "client_id=$APP_ID" \
+                --data-urlencode "client_secret=$APP_SECRET" \
+                --data-urlencode "fb_exchange_token=$TOKEN" | jq -r .access_token) ;;
+            *)
+              NEW=$(curl -sf -G "https://graph.instagram.com/refresh_access_token" \
+                --data-urlencode "grant_type=ig_refresh_token" \
+                --data-urlencode "access_token=$TOKEN" | jq -r .access_token) ;;
+          esac
+          if [ -z "$NEW" ] || [ "$NEW" = "null" ]; then echo "refresh failed"; exit 1; fi
+          echo "::add-mask::$NEW"
+          gh secret set IG_ACCESS_TOKEN --repo "$GITHUB_REPOSITORY" --body "$NEW"

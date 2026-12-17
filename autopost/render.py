@@ -138,3 +138,17 @@ def render_reel(quote: dict, seed: int, out: Path, handle: str, library_chance: 
 
 def cover_offset_ms(text: str, hook: bool = True) -> int:
     return int((reel_duration(text) + (HOOK_DUR if hook else 0) - 1.5) * 1000)
+
+
+# ---- renderer switch: config.toml `renderer = "2d"` (pixel landscapes, no character) or "3d"
+def _renderer():
+    try:
+        import tomllib
+        cfg = tomllib.loads((Path(__file__).resolve().parent.parent / "config.toml").read_text("utf8"))
+        return cfg.get("renderer", "2d")
+    except Exception:
+        return "2d"
+
+
+if _renderer() == "2d":
+    from .render2d import cover_offset_ms, reel_duration, render_post, render_reel  # noqa: F401,F811

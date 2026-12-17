@@ -2,6 +2,8 @@
 handle = "@cniht"
 # Character look: "blocky" (toy-figure avatar) or "detailed" (low-poly human).
 character_style = "blocky"
+# Scene style: "2d" (pixel landscapes, no character) or "3d" (low-poly scenes with the character).
+renderer = "2d"
 
 # Local time zone for the posting slots (IANA name, e.g. "Asia/Kolkata", "Europe/London").
 timezone = "Asia/Kolkata"

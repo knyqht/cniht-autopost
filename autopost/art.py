@@ -491,6 +491,7 @@ class Scene:
         side = rng.choice([0.2, 0.5, 0.7])
         x = int(W * side)
         gy = int(self.ground_y[min(max(x, 0), W - 1)])
+        self.focus = (x, gy) if s != "none" else (W // 2, self.horizon)
         if s == "house":
             self._house(max(4, min(x - 22, W - 56)), gy + 10)
         elif s == "cabin":
@@ -504,9 +505,12 @@ class Scene:
             self._ascii(FOX, fox_cols, post_x - 6, top + 1)
         elif s == "lighthouse":
             lx = int(W * rng.choice([0.2, 0.78]))
+            self.focus = (lx, self.horizon - 20)
             self._lighthouse(lx, self.horizon + 6)
         elif s == "boat":
-            self._boat(int(W * rng.uniform(0.2, 0.65)), self.horizon + int((self.shore - self.horizon) * 0.5))
+            bx_, by_ = int(W * rng.uniform(0.2, 0.65)), self.horizon + int((self.shore - self.horizon) * 0.5)
+            self._boat(bx_, by_)
+            self.focus = (bx_ + 8, by_)
         elif s in ("tree_figure", "figure"):
             hill = tuple(rgb(c) * 1.25 for c in self.m["hills"][-2])
             if s == "tree_figure":

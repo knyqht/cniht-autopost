@@ -1,6 +1,6 @@
 """Reel soundtrack: music (library track or generated) + scene sound effects + dramatic accents.
 
-Everything is synthesized with numpy, so it costs nothing and needs no downloads.
+Music is a library track or generated with numpy; animal voices come from real recordings in audio/sfx/.
 Music styles: lofi (drums, keys, bass), piano, ambient pads, dramatic strings.
 Sound effects: wind, rain, thunder, water, campfire, footsteps (synthesized); animal voices (birdsong,
 crickets, frogs, owl, ducks, cat meow and purr) only from real recordings in audio/sfx/, never synthesized;
@@ -284,11 +284,15 @@ def real_call(kind, rng, max_len=3.0):
     if not files:
         return None
     path = files[int(rng.integers(0, len(files)))]
-    length = _duration(path)
-    start = rng.uniform(0, length - max_len) if length > max_len + 0.5 else 0.0
-    x = _decode(path, start, max_len)
-    if not len(x):
+    whole = _decode(path)
+    if not len(whole):
         return None
+    # start just before one of the loudest moments, so a call never lands on the silence between hoots
+    blk = int(0.1 * SR)
+    rms = np.sqrt(np.convolve(whole ** 2, np.ones(blk) / blk, "same"))[::blk]
+    loud = np.flatnonzero(rms >= np.percentile(rms, 90))
+    s = max(0, int(rng.choice(loud)) * blk - int(0.3 * SR))
+    x = whole[s:s + int(max_len * SR)].copy()
     k = min(len(x) // 4, int(0.05 * SR))
     x[:k] *= np.linspace(0, 1, k)
     x[-k:] *= np.linspace(1, 0, k)

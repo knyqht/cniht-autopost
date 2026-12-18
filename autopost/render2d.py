@@ -78,7 +78,7 @@ def make_scene(quote: dict, seed: int, height: int):
     sc = Scene(seed, height, mood=mood, subject=subject, season=season)
     animals, small, events = LIFE.get(mood, LIFE["golden"])
     banned = NOT_IN[season]
-    small = [k for k in small if k not in banned] or ["birds"]
+    small = [k for k in small if k not in banned]
     events = [e for e in events if e not in banned]
     if season == "spring":
         events = events + ["blossom"]
@@ -91,7 +91,7 @@ def make_scene(quote: dict, seed: int, height: int):
         kinds.append("ducks")
     if "fox" not in subject and (not kinds or rng.random() < 0.4):
         kinds.append(str(rng.choice(animals)))
-    if rng.random() < 0.75:
+    if small and rng.random() < 0.75:
         kinds.append(str(rng.choice(small)))
     ev = rng.choice(events) if events else None
     if ev:
@@ -109,7 +109,7 @@ def make_scene(quote: dict, seed: int, height: int):
     if "rainbow" in kinds and sc.weather in ("rain", "snow"):
         sc.weather = None
     if sc.weather == "rain":
-        kinds = [k for k in kinds if k not in ("butterflies", "fireflies", "shooting_stars", "aurora", "campfire")] or ["birds"]
+        kinds = [k for k in kinds if k not in ("butterflies", "fireflies", "shooting_stars", "aurora", "campfire")]
     sc.life = Life(sc, rng, kinds)
     if season == "monsoon" and (mood in ("dusk", "night", "overcast") or sc.weather == "rain"):
         sc.life.events.append((None, "frogs"))

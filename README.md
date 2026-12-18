@@ -1,6 +1,6 @@
 # Instagram philosophy auto-poster
 
-Nine pieces a day (4 posts, 5 reels; times in `config.toml`). Each piece pairs a quote from a public-domain
+Fifteen reels a day, 10 by day and 5 at night (times in `config.toml`). Each piece pairs a quote from a public-domain
 translation of a classic philosophy book with an original low-poly 3D scene in a PS2-era style. The same
 character appears in every piece: walking, sitting on a bench, drinking tea, petting a cat or fox, feeding
 ducks, bird watching, or at his computer or window indoors, across seasons and weather.

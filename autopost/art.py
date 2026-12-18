@@ -96,6 +96,31 @@ MOODS = {
         ground=("#8a7a30", "#6e6024", "#b09a48"), water="#4f78a0"),
 }
 
+# --------------------------------------------------------------------------- seasons
+# Land colours as they look in plain daylight; each scene relights them for its mood (night, sunset...).
+SEASONS = ["spring", "summer", "monsoon", "autumn", "winter"]
+SEASON_LAND = {
+    "spring": dict(hills=[("#9ab8a8", "#8aaa9a", "#b0ccbc"), ("#7ab85a", "#62a048", "#9ad070"),
+                          ("#5aa83c", "#48902e", "#80c458"), ("#4a9a32", "#387e24", "#6ab848")],
+                   ground=("#68b040", "#4e9030", "#a0d868")),
+    "monsoon": dict(hills=[("#7f9a90", "#738d84", "#8fa89e"), ("#3f7f38", "#306a2a", "#56984a"),
+                           ("#2f7028", "#22581c", "#448a38"), ("#24621e", "#1a4c15", "#367a2c")],
+                    ground=("#357a28", "#28601e", "#5a9a40")),
+    "autumn": dict(hills=MOODS["autumn"]["hills"], ground=MOODS["autumn"]["ground"]),
+    "winter": dict(hills=[("#c4ccd8", "#b4bdcc", "#d8dfe8"), ("#e4eaf0", "#c6d0dc", "#f6f9fb"),
+                          ("#dfe6ee", "#bcc8d6", "#f4f7fa"), ("#e8edf3", "#c2cddb", "#ffffff")],
+                   ground=("#eef2f6", "#c8d2de", "#ffffff")),
+}
+AUTUMN_LEAVES = [("#d8803a", "#b05e26", "#f0a050"), ("#c0402a", "#902e1e", "#e0603a"), ("#e0b030", "#b08420", "#f4d060")]
+BLOSSOM = ("#f0b0c8", "#cf86a2", "#ffdce8")
+SNOW_PINE = ("#3c6650", "#284a3a", "#eef4f8")
+SNOW_TREE = ("#e8eef4", "#c4d0dc", "#ffffff")
+
+
+def _lum(c):
+    return 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
+
+
 FOX = [
     "..K...............K..",
     "..KK.............KK..",
@@ -141,18 +166,22 @@ FIGURE = [
     "SSSSSSS",
 ]
 
-SUBJECTS = ["house", "cabin", "fox_fence", "fox", "lighthouse", "boat", "tree_figure", "figure", "none"]
-WATER_SUBJECTS = {"lighthouse", "boat"}
+SUBJECTS = ["house", "cabin", "fox_fence", "fox", "lighthouse", "boat", "tree_figure", "figure", "none",
+            "windmill", "bridge", "pier", "tent", "train", "bench"]
+WATER_SUBJECTS = {"lighthouse", "boat", "bridge", "pier"}
 
 
 class Scene:
-    def __init__(self, seed: int, height: int, mood: str | None = None, subject: str | None = None):
+    def __init__(self, seed: int, height: int, mood: str | None = None, subject: str | None = None,
+                 season: str = "summer"):
         self.rng = rng = np.random.default_rng(seed)
         self.H = H = height
         self.mood = mood or rng.choice(list(MOODS))
-        self.m = m = MOODS[self.mood]
+        self.season = season
+        self.m = m = self._season_palette(MOODS[self.mood])
         self.subject = subject or rng.choice(SUBJECTS)
-        self.water = self.subject in WATER_SUBJECTS or (self.subject in ("none", "figure", "house") and rng.random() < 0.35)
+        self.water = self.subject in WATER_SUBJECTS or (self.subject in ("none", "figure", "house", "bench") and rng.random() < 0.35)
+        self.anims = []  # moving parts of the subject (windmill sails, a train), drawn every frame
         self.tint = np.array(m["tint"], np.float32)
         tall = H > 300
         self.horizon = int(H * (rng.uniform(0.58, 0.64) if tall else rng.uniform(0.52, 0.58)))
@@ -165,6 +194,37 @@ class Scene:
         self._land()
         self._subject()
         self._birds()
+
+    # ----------------------------------------------------------------- seasons
+    def _season_palette(self, m):
+        """Recolour hills and ground for the season, keeping the mood's light (night stays dark and blue)."""
+        g = MOODS["golden"]
+        L = _lum(rgb(m["ground"][0])) / _lum(rgb(g["ground"][0]))
+        hue = np.array(m["tint"], np.float32) / max(m["tint"])
+        k = L ** (0.6 if self.season == "winter" else 0.85)  # snow stays bright under the moon
+        self._light = np.clip(k * hue, 0, 1.2)
+        land = SEASON_LAND.get(self.season)
+        if land is None:
+            return m
+        m = dict(m)
+        m["hills"] = [tuple(self.hx(c) for c in cols) for cols in land["hills"]]
+        m["ground"] = tuple(self.hx(c) for c in land["ground"])
+        return m
+
+    def hx(self, h):
+        """A daylight colour relit for this scene's mood, as hex."""
+        c = np.clip(rgb(h) * self._light, 0, 255)
+        return "#%02x%02x%02x" % tuple(int(v) for v in c)
+
+    def _canopy(self, cols):
+        """Tree leaves for the season: pink blossom in spring, reds and golds in autumn, snow in winter."""
+        if self.season == "spring" and self.rng.random() < 0.35:
+            return tuple(self.hx(c) for c in BLOSSOM)
+        if self.season == "autumn":
+            return tuple(self.hx(c) for c in AUTUMN_LEAVES[int(self.rng.integers(0, 3))])
+        if self.season == "winter":
+            return tuple(self.hx(c) for c in SNOW_TREE)
+        return cols
 
     # ----------------------------------------------------------------- sky
     def _sky(self):
@@ -315,7 +375,10 @@ class Scene:
             self._fill(self.ground_y, m["ground"], cell=(4, 3))
         else:
             self.shore = None
-            self._fill(self._ridge(hz, rng.uniform(14, 30), 70), hills[0], haze=0.35, bushy=False)
+            if self.subject != "train" and rng.random() < 0.35:
+                self._peaks(hz, hills[0])
+            else:
+                self._fill(self._ridge(hz, rng.uniform(14, 30), 70), hills[0], haze=0.35, bushy=False)
             n = len(hills) - 1
             span = int(H * 0.8) - hz
             for i, cols in enumerate(hills[1:]):
@@ -325,15 +388,20 @@ class Scene:
                 if rng.random() < 0.7:
                     for x in rng.choice(W, size=int(rng.integers(3, 12)), replace=False):
                         r = int(rng.integers(2, 4 + i))
-                        if rng.random() < 0.8:
-                            self._tree(int(x), int(ridge[x]) + 1, r, cols)
+                        if self.season == "winter":
+                            self._tree(int(x), int(ridge[x]) + 1, r, tuple(self.hx(c) for c in SNOW_PINE), pine=True)
+                        elif rng.random() < 0.8:
+                            self._tree(int(x), int(ridge[x]) + 1, r, self._canopy(cols))
                         else:
                             self._tree(int(x), int(ridge[x]) + 1, r, cols, pine=True)
             self.ground_y = self._ridge(int(H * 0.82), rng.uniform(2, 6), 50)
             self._fill(self.ground_y, m["ground"], cell=(4, 3))
         # grass blades and flowers on the ground
         base, dark, light = (rgb(c) for c in m["ground"])
-        for _ in range(int(W * 2.2)):
+        if self.season == "winter":  # a few dry stalks poking through the snow
+            dark = light = rgb(self.hx("#8a7a60"))
+        blades = {"winter": 0.3, "monsoon": 3.0, "spring": 2.6}.get(self.season, 2.2)
+        for _ in range(int(W * blades)):
             x = int(rng.integers(0, W))
             y0 = int(rng.integers(self.ground_y[x], H))
             h = int(rng.integers(1, 4))
@@ -343,9 +411,15 @@ class Scene:
                 if 0 <= y < H:
                     self.fg[y, x, :3] = c
                     self.fg[y, x, 3] = 255
+        if self.season == "autumn":  # fallen leaves
+            for _ in range(int(W * 0.5)):
+                x = int(rng.integers(0, W))
+                y = int(rng.integers(self.ground_y[x] + 1, H))
+                self.fg[y, x, :3] = rgb(self.hx(AUTUMN_LEAVES[int(rng.integers(0, 3))][int(rng.integers(0, 3))]))
+        flowers = {"spring": 0.7, "summer": 0.25, "monsoon": 0.15, "autumn": 0.05, "winter": 0.0}.get(self.season, 0.25)
         if not m["night"]:
             fl = [rgb(c) * self.tint for c in ("#fff6e0", "#f6d860", "#f2a6c0", "#c8b8f0")]
-            for _ in range(int(W * 0.25)):
+            for _ in range(int(W * flowers)):
                 x = int(rng.integers(0, W))
                 y = int(rng.integers(self.ground_y[x] + 2, H))
                 self.fg[y, x, :3] = fl[int(rng.integers(0, len(fl)))]
@@ -393,6 +467,8 @@ class Scene:
         wall = rgb("#a0684a" if small else "#ead6c0") * t
         wall_sh = rgb("#7a4a34" if small else "#c4ab98") * t
         roof, roof_hi = rgb("#2a2230") * t, rgb("#4a3c4c") * t
+        if self.season == "winter":  # snow on the roof
+            roof, roof_hi = rgb(self.hx("#e8eef4")), rgb(self.hx("#a8b4c4"))
         x1, ytop = x0 + w, yb - h
         split = x0 + int(w * 0.68)
         self._rect(x0, ytop, split, yb, wall)
@@ -519,10 +595,221 @@ class Scene:
                 tx = min(tx, W - 24)
                 tb = int(self.ground_y[min(tx, W - 1)]) + 12
                 self._rect(tx - 2, tb - 34, tx + 2, tb + 1, rgb("#4a3424") * self.tint)
+                hill = self._canopy(hill)
                 for dx, dy, r in ((0, -44, 17), (-14, -36, 12), (14, -38, 12), (-6, -56, 11), (8, -54, 11)):
                     self._blob(tx + dx, tb + dy, r, hill)
             fig = {"H": rgb("#2a2024") * self.tint, "S": rgb(rng.choice(["#6a4a7a", "#3f5f8a", "#8a4a3a"])) * self.tint}
             self._ascii(FIGURE, fig, max(2, min(x - 7, W - 16)), gy + 12, scale=2)
+        elif s == "windmill":
+            self._windmill(max(12, min(x, W - 30)), gy + 10)
+        elif s == "bridge":
+            self._bridge()
+        elif s == "pier":
+            self._pier()
+        elif s == "tent":
+            self._tent(max(18, min(x, W - 20)), gy + 10)
+        elif s == "train":
+            self._train()
+        elif s == "bench":
+            self._bench(max(20, min(x, W - 40)), gy + 12)
+
+    # ----------------------------------------------------------------- newer scenes
+    def _peaks(self, hz, cols):
+        """Far mountains with snowy tops instead of soft hills."""
+        rng = self.rng
+        ridge = self._ridge(hz + 2, rng.uniform(38, 62), rng.uniform(16, 30))
+        self._fill(ridge, cols, haze=0.35, bushy=False)
+        if self.season == "winter" or rng.random() < 0.6:
+            snow = rgb(self.m["sky"][-1]) * 0.35 + rgb(self.hx("#f6f8fb")) * 0.65
+            line = hz - rng.uniform(18, 30)
+            for x in range(W):
+                top = int(ridge[x])
+                if top < line:
+                    depth = int((line - top) * 0.6) + int(rng.integers(0, 2))
+                    self.fg[top:top + depth, x, :3] = snow.astype(np.uint8)
+
+    @staticmethod
+    def _px(f, x, y, col, a=1.0):
+        x, y = int(round(x)), int(round(y))
+        if 0 <= x < f.shape[1] and 0 <= y < f.shape[0]:
+            f[y, x] = f[y, x] * (1 - a) + col * a
+
+    def _windmill(self, x, yb):
+        rng, t = self.rng, self.tint
+        body, body_d = rgb("#e8dcc8") * t, rgb("#b0a088") * t
+        h = 36
+        for i in range(h):
+            half = 7 - (i * 3) // h
+            self._rect(x - half, yb - i, x + 1, yb - i + 1, body)
+            self._rect(x + 1, yb - i, x + half + 1, yb - i + 1, body_d)
+        top = yb - h
+        cap = rgb(self.hx("#eef2f6")) if self.season == "winter" else rgb("#6a3a2a") * t
+        for i in range(6):
+            self._rect(x - 5 + i, top - i, x + 6 - i, top - i + 1, cap)
+        self._rect(x - 1, yb - 7, x + 2, yb, rgb("#3a2a20") * t)
+        self._window(x - 1, yb - 24, 2, 3)
+        hub = (x, top - 3)
+        spin, ph = rng.uniform(0.5, 0.9) * rng.choice([-1, 1]), rng.uniform(0, 6.3)
+        arm, sail, dark = rgb("#4a3424") * t, rgb("#efe6d6") * t, rgb("#2a2020") * t
+        self.focus = (x, top)
+
+        def draw(f, tt):
+            a0 = ph + tt * spin
+            for k in range(4):
+                a = a0 + k * math.pi / 2
+                ca, sa = math.cos(a), math.sin(a)
+                for r in range(2, 23):
+                    px, py = hub[0] + ca * r, hub[1] + sa * r
+                    self._px(f, px, py, arm)
+                    if r > 6:
+                        for w in (1, 2, 3, 4):
+                            self._px(f, px - sa * w, py + ca * w, sail if (r + w) % 3 else arm, 0.9)
+            self._px(f, hub[0], hub[1], dark)
+        self.anims.append(draw)
+
+    def _bridge(self):
+        """An old stone arch bridge across the river."""
+        rng, t = self.rng, self.tint
+        hz, sh = self.horizon, self.shore
+        dy = hz + int((sh - hz) * rng.uniform(0.22, 0.38))
+        if rng.random() < 0.5:
+            x0, x1 = -4, int(W * rng.uniform(0.62, 0.95))
+        else:
+            x0, x1 = int(W * rng.uniform(0.05, 0.38)), W + 4
+        stone, stone_d, stone_l = rgb("#8a8078") * t, rgb("#5e564f") * t, rgb("#aaa096") * t
+        depth, span = 11, 30
+        for y in range(dy - 5, dy + depth):
+            for x in range(max(0, x0), min(W, x1)):
+                if y >= dy:
+                    cx = x0 + span // 2 + ((x - x0) // span) * span
+                    u = (x - cx) / (span * 0.42)
+                    if abs(u) < 1 and y > dy + depth - 1 - (depth - 3) * math.sqrt(1 - u * u):
+                        continue  # under an arch: water shows through
+                if y < dy - 3:
+                    if (x // 3) % 4 == 3:
+                        continue  # gaps in the parapet
+                    c = stone_l
+                elif y == dy - 3:
+                    c = stone_l
+                else:
+                    c = stone_d if (x + 2 * (y // 3)) % 7 == 0 or y % 3 == 0 else stone
+                self._put(y, x, c)
+        if self.season == "winter":
+            self._rect(max(0, x0), dy - 6, min(W, x1), dy - 5, rgb(self.hx("#f4f7fa")))
+        self.focus = ((max(0, x0) + min(W, x1)) // 2, dy)
+
+    def _pier(self):
+        """A wooden jetty running out from the bank into the water."""
+        rng, t = self.rng, self.tint
+        hz, sh = self.horizon, self.shore
+        cx0 = int(W * rng.uniform(0.35, 0.65))
+        y0, y1 = self.H - 1, hz + int((sh - hz) * rng.uniform(0.25, 0.45))
+        wood, wood_d, wood_l = rgb("#8a6440") * t, rgb("#5a3e26") * t, rgb("#a87c50") * t
+        if self.season == "winter":
+            wood, wood_l = rgb(self.hx("#e4eaf0")), rgb(self.hx("#f6f9fb"))
+        drift = rng.uniform(-0.25, 0.25)
+        for y in range(y1, y0 + 1):
+            f = (y - y1) / max(1, y0 - y1)
+            half = 3 + f * 16
+            cx = cx0 + drift * (y0 - y)
+            c = wood_l if int(f * 40) % 2 == 0 else wood
+            self._rect(int(cx - half), y, int(cx + half) + 1, y + 1, c)
+            self._put(y, int(cx - half), wood_d)
+            self._put(y, int(cx + half), wood_d)
+            if y < sh + 4 and int(f * 30) % 5 == 0:  # posts down into the water
+                for px in (int(cx - half), int(cx + half)):
+                    self._rect(px, y + 1, px + 1, y + 2 + int(1 + f * 4), wood_d)
+        ex = int(cx0 + drift * (y0 - y1))
+        self._rect(ex + 3, y1 - 7, ex + 4, y1, wood_d)  # mooring post with a lantern
+        lamp = rgb("#ffd070") if self._lit() else rgb("#a8b8c8") * t
+        self._rect(ex + 2, y1 - 10, ex + 5, y1 - 7, lamp)
+        self.focus = (ex, y1)
+
+    def _tent(self, x, yb):
+        rng, t = self.rng, self.tint
+        col = rgb(str(rng.choice(["#d8743a", "#5a8a4a", "#3f6a9a", "#c8a040"])))
+        lit, shade = col * t, col * t * 0.68
+        h = 18
+        for i in range(h):
+            half = (i * 15) // h
+            y = yb - h + i
+            self._rect(x - half, y, x, y + 1, lit)
+            self._rect(x, y, x + half + 1, y + 1, shade)
+            if i > h // 3:
+                d = (i - h // 3) * 5 // h
+                glow = rgb("#ffc860") if self._lit() else rgb("#2a2024") * t
+                self._rect(x - d, y, x + d + 1, y + 1, glow)
+        if self.season == "winter":
+            for i in range(4):
+                self._rect(x - i * 15 // h, yb - h + i, x + i * 15 // h + 1, yb - h + i + 1, rgb(self.hx("#f4f7fa")))
+        self._rect(x, yb - h - 3, x + 1, yb - h, rgb("#3a2a20") * t)
+        self.focus = (x, yb - h)
+
+    def _train(self):
+        """A little train crossing the far hills, with smoke (lit windows at night)."""
+        rng, t = self.rng, self.tint
+        yt = self.horizon + int(rng.integers(6, 14))
+        self._rect(0, yt + 1, W, yt + 3, rgb(self.m["hills"][1][1]) * 0.8)  # embankment
+        self._rect(0, yt, W, yt + 1, rgb("#2a2428") * t)
+        body = rgb(str(rng.choice(["#8a2a2a", "#2a4a6a", "#3a5a3a", "#6a4a2a"]))) * t
+        roof, win = body * 0.55, (rgb("#ffd890") if self._lit() else rgb("#b8d0e0") * t)
+        smoke = rgb("#e8e4e0") * t
+        cars = int(rng.integers(4, 7))
+        d = 1 if rng.random() < 0.5 else -1
+        speed = rng.uniform(13, 19)
+        start = -8 if d > 0 else W + 8
+        self.focus = (W // 2, yt)
+
+        def head(tt):
+            return start + d * speed * tt
+
+        def draw(f, tt):
+            hx = head(tt)
+            for k in range(cars + 1):
+                x_end = hx - d * k * 12  # each car 11 px with a 1 px gap
+                xa, xb = sorted((x_end, x_end - d * 11))
+                for x in range(int(xa), int(xb)):
+                    if not 0 <= x < W:
+                        continue
+                    for y in range(yt - 6, yt):
+                        c = roof if y == yt - 6 else body
+                        if k and y in (yt - 4, yt - 3) and (x - int(xa)) % 3 == 1:
+                            c = win
+                        f[y, x] = c
+            cx = hx - d * 3
+            for p in range(9):  # smoke puffs drift up and fade
+                age = ((tt * 2.2 + p) % 9) / 2.2
+                px = head(tt - age) - d * 3 - d * age * 2
+                py = yt - 8 - age * 5
+                r = 1 + age * 0.5
+                a = max(0.0, 0.75 - age / 5.5)
+                for oy in range(-int(r), int(r) + 1):
+                    for ox in range(-int(r), int(r) + 1):
+                        if ox * ox + oy * oy <= r * r:
+                            self._px(f, px + ox, py + oy, smoke, a)
+            self._px(f, cx, yt - 7, roof)
+        self.anims.append(draw)
+
+    def _bench(self, x, gy):
+        """An empty park bench under a big tree."""
+        t = self.tint
+        tx = min(x + 12, W - 20)
+        self._rect(tx - 2, gy - 34, tx + 2, gy + 1, rgb("#4a3424") * t)
+        crown = self._canopy(tuple(rgb(c) * 1.2 for c in self.m["hills"][-2]))
+        for dx, dy, r in ((0, -44, 17), (-14, -36, 12), (14, -38, 12), (-6, -56, 11), (8, -54, 11)):
+            self._blob(tx + dx, gy + dy, r, crown)
+        wood, iron = rgb("#7a5234") * t, rgb("#2a2428") * t
+        bx = x - 14
+        self._rect(bx, gy - 7, bx + 24, gy - 5, wood)
+        self._rect(bx, gy - 13, bx + 24, gy - 11, wood)
+        self._rect(bx + 1, gy - 11, bx + 2, gy - 7, iron)
+        self._rect(bx + 22, gy - 11, bx + 23, gy - 7, iron)
+        for lx in (bx + 2, bx + 21):
+            self._rect(lx, gy - 5, lx + 1, gy, iron)
+        if self.season == "winter":
+            self._rect(bx, gy - 8, bx + 24, gy - 7, rgb(self.hx("#f4f7fa")))
+            self._rect(bx, gy - 14, bx + 24, gy - 13, rgb(self.hx("#f4f7fa")))
+        self.focus = (bx + 12, gy - 10)
 
     def _birds(self):
         rng = self.rng
@@ -572,6 +859,8 @@ class Scene:
                     for y in range(by - spread, by + spread + 1):
                         if 0 <= y < H and bayer(4, 4)[y % 4, x % 4] > 0.35 + i / 120:
                             f[y, x] = f[y, x] * 0.7 + rgb("#ffe7a0") * 0.3
+        for fn in self.anims:
+            fn(f, t)
         for bx, by, sp, ph in self.birds:
             x = int(bx + sp * t)
             y = int(by + math.sin(t * 1.3 + ph) * 2)

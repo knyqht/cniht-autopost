@@ -1,6 +1,6 @@
 # Instagram philosophy auto-poster
 
-Fifteen reels a day, 10 by day and 5 at night (times in `config.toml`). Each piece pairs a quote from a public-domain
+Six reels a day, one every 4 hours (times in `config.toml`). Each piece pairs a quote from a public-domain
 translation of a classic philosophy book with an original low-poly 3D scene in a PS2-era style. The same
 character appears in every piece: walking, sitting on a bench, drinking tea, petting a cat or fox, feeding
 ducks, bird watching, or at his computer or window indoors, across seasons and weather.
@@ -32,9 +32,24 @@ Reels mix two sources:
 - tracks you drop into `audio/library/` (royalty-free only: e.g. Pixabay Music, or tracks you generate)
 - generated music (lofi, piano, ambient, dramatic strings), picked by mood, used by chance (`music_library_chance`)
 
-Every reel also gets generated sound effects that match the scene: wind, birds, crickets, rain and thunder,
-water and ducks, a cat's meow and purr, footsteps, computer hum and typing, a mug, plus a low boom at the start
-and a swell as the quote finishes.
+Every reel also gets sound that matches the scene. Wind, rain, thunder, water, campfire, footsteps and the
+computer are generated. Animal voices (birdsong, crickets, frogs, owl, ducks, a cat's meow and purr) and the train
+only ever come from real recordings in `audio/sfx/`, named `<kind>-NN.ogg` (kinds: birdsong, crickets, frogs,
+owl, duck, meow, purr, ducks, train). If there is no recording for an animal, it stays silent rather than fake.
+
+## Scenes and seasons
+
+Scenes: house, cabin, fox, fox at a fence, lighthouse, boat, windmill, stone bridge, pier, tent with a campfire,
+a little train, an empty bench under a tree, sometimes snowy mountains, or a cozy room at night.
+Seasons: spring (blossom), summer, monsoon (rain, frogs), autumn (red and gold leaves), winter (snow).
+Half the reels follow the real Indian season for the month; the rest pick any season.
+
+## Reach
+
+Instagram ranks reels mainly on watch time, sends (DM shares) and likes, and favours original content.
+So reels are short (7 to 15 s), the quote starts typing in the first second, the text fades at the end so the
+loop restarts cleanly, and captions ask for a send and a comment. Instagram allows at most 5 hashtags:
+4 from `config.toml` plus the author.
 
 ## Local preview
 

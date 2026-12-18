@@ -52,11 +52,38 @@ def next_quote(st, skip=()):
     return next(q for q in QUOTES if q["id"] == free[0])
 
 
+# Instagram ranks reels mostly on watch time, sends (DM shares) and likes, so every caption invites a send
+# and a comment. Lines rotate so captions don't repeat word for word.
+SEND_LINES = [
+    "Send this to someone who needs it today.",
+    "Share this with a friend who would understand.",
+    "Send this to the person you thought of while reading it.",
+    "Pass it on to someone having a hard week.",
+    "Save it for later, and send it to one friend.",
+]
+ASK_LINES = [
+    "Do you agree with {a}? Tell me in the comments.",
+    "What does this mean to you? One word in the comments.",
+    "Which line stayed with you?",
+    "Would {a} be right about this today?",
+    "Have you lived this? Share it below.",
+]
+
+
 def caption(q):
     src = f"— {q['author']}, {q['work']}"
     if q.get("translator"):
         src += f" (tr. {q['translator']})"
-    return f"{q['text']}\n\n{src}\n\n{CONFIG.get('caption_footer', '').strip()}\n\n{CONFIG.get('hashtags', '').strip()}".strip()
+    k = sum(map(ord, q["id"]))
+    send = SEND_LINES[k % len(SEND_LINES)]
+    ask = ASK_LINES[(k // len(SEND_LINES)) % len(ASK_LINES)].format(a=q["author"].split()[-1])
+    tags = CONFIG.get("hashtags", "").split()
+    author_tag = "#" + "".join(ch for ch in q["author"].lower().replace("the ", "") if ch.isalnum())
+    if author_tag not in tags:
+        tags.append(author_tag)
+    tags = " ".join(tags[:5])  # Instagram allows at most 5
+    footer = CONFIG.get("caption_footer", "").strip()
+    return f"{q['text']}\n\n{src}\n\n{send}\n{ask}\n\n{footer}\n\n{tags}".strip()
 
 
 def make(kind, q, seed, out_dir: Path) -> Path:

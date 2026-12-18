@@ -11,17 +11,17 @@ from .art import W, Scene, bayer, noise, rgb
 
 
 class Room:
-    def __init__(self, seed: int, height: int):
+    def __init__(self, seed: int, height: int, season: str = "summer"):
         self.rng = rng = np.random.default_rng(seed + 501)
         self.H = H = height
         self.mood = str(rng.choice(["night", "night", "dusk"]))
         self.subject, self.shore, self.weather = "room", None, None
         self.tint = np.array([1, 1, 1], np.float32)
         self.horizon = int(H * 0.5)
-        self.raining = rng.random() < 0.45
+        self.raining = season != "winter" and rng.random() < (0.75 if season == "monsoon" else 0.45)
         self.cat = rng.random() < 0.45
         # window: an animated night landscape seen through the glass
-        self.view = Scene(seed + 7, H, mood=self.mood, subject=str(rng.choice(["house", "none", "lighthouse", "cabin"])))
+        self.view = Scene(seed + 7, H, mood=self.mood, subject=str(rng.choice(["house", "none", "lighthouse", "cabin", "bridge", "train"])), season=season)
         tall = H > 300
         self.wx0, self.wx1 = 34, W - 34
         self.wy0, self.wy1 = int(H * (0.1 if tall else 0.08)), int(H * (0.5 if tall else 0.55))

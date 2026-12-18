@@ -2,7 +2,8 @@
 
 Everything is synthesized with numpy, so it costs nothing and needs no downloads.
 Music styles: lofi (drums, keys, bass), piano, ambient pads, dramatic strings.
-Sound effects: wind, birds, crickets, rain, thunder, water, ducks, cat meow/purr,
+Sound effects: wind, rain, thunder, water, campfire, footsteps (synthesized); animal voices (birdsong,
+crickets, frogs, owl, ducks, cat meow and purr) only from real recordings in audio/sfx/, never synthesized;
 footsteps (grass/snow), computer hum/fan/keyboard/HDD, mug clink and sip,
 plus a sub-boom at the start and a reverse swell into the moment the quote finishes.
 """
@@ -19,6 +20,8 @@ from .ps2_guy import DRINK_PERIOD, SET_AT, SIP_AT, WALK_HZ, typing_bursts
 
 ROOT = Path(__file__).resolve().parent.parent
 LIBRARY = ROOT / "audio" / "library"
+SFX = ROOT / "audio" / "sfx"  # real recordings: <kind>-NN.ogg/.mp3/.wav/.flac (see audio/sfx/CREDITS.md)
+AUDIO_EXT = (".mp3", ".wav", ".m4a", ".ogg", ".flac", ".oga")
 SR = 48000
 
 PROGRESSIONS = {
@@ -29,10 +32,11 @@ PROGRESSIONS = {
 }
 MOOD_FEEL = {"golden": "warm", "autumn": "wistful", "dawn": "calm", "overcast": "wistful",
              "sunset": "wistful", "dusk": "night", "night": "night", "foggy": "wistful", "snow": "calm",
-             "spring": "warm", "rain": "night", "room_day": "warm", "room_night": "night"}
+             "spring": "warm", "rain": "night", "monsoon": "wistful", "winter_night": "night", "summer": "warm", "room_day": "warm", "room_night": "night"}
 MOOD_STYLES = {"golden": ["lofi", "piano"], "spring": ["lofi", "piano"], "sunset": ["piano", "lofi", "dramatic"],
                "autumn": ["piano", "lofi"], "foggy": ["dramatic", "ambient"], "night": ["dramatic", "piano", "ambient"],
-               "snow": ["piano", "ambient"], "rain": ["dramatic", "piano"], "room_day": ["lofi"],
+               "snow": ["piano", "ambient"], "rain": ["dramatic", "piano"], "monsoon": ["piano", "lofi", "ambient"],
+               "winter_night": ["piano", "ambient", "dramatic"], "summer": ["lofi", "piano"], "room_day": ["lofi"],
                "room_night": ["lofi", "dramatic"]}
 
 
@@ -42,6 +46,7 @@ LIBRARY_FITS = {
     "sunset": ("piano", "cinematic", "lofi"), "autumn": ("piano", "lofi", "ambient"),
     "foggy": ("ambient", "cinematic", "piano"), "night": ("cinematic", "ambient", "piano"),
     "snow": ("piano", "ambient"), "rain": ("rain", "cinematic", "piano"),
+    "monsoon": ("rain", "piano", "lofi"), "winter_night": ("piano", "ambient", "cinematic"), "summer": ("lofi", "piano", "ambient"),
     "room_day": ("lofi", "piano"), "room_night": ("lofi", "rain", "cinematic"),
 }
 
@@ -215,36 +220,97 @@ def load_track(path, start, dur):
     return out / (np.abs(out).max() + 1e-9)
 
 
+# ------------------------------------------------------------------ real recordings
+# Animal voices only ever come from real recordings: a synthesized meow or chirp sounds fake, so if
+# there is no recording for an animal it stays silent.
+def recordings(kind: str) -> list[Path]:
+    if not SFX.exists():
+        return []
+    return sorted(p for p in SFX.glob(f"{kind}-*") if p.suffix.lower() in AUDIO_EXT)
+
+
+def _duration(path) -> float:
+    cmd = [imageio_ffmpeg.get_ffmpeg_exe(), "-i", str(path)]
+    err = subprocess.run(cmd, capture_output=True, text=True).stderr
+    for line in err.splitlines():
+        if "Duration:" in line:
+            h, m, sec = line.split("Duration:")[1].split(",")[0].strip().split(":")
+            return int(h) * 3600 + int(m) * 60 + float(sec)
+    return 0.0
+
+
+def _decode(path, start=0.0, dur=None):
+    cmd = [imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-ss", f"{start:.2f}"]
+    if dur:
+        cmd += ["-t", f"{dur:.2f}"]
+    cmd += ["-i", str(path), "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"]
+    x = np.frombuffer(subprocess.run(cmd, capture_output=True, check=True).stdout, np.float32).astype(np.float64)
+    return x / (np.abs(x).max() + 1e-9)
+
+
+def real_bed(kind, rng, n):
+    """A looping background recording (birdsong, crickets, frogs, purring, ducks on water) n samples long,
+    or None. Long files start at a random point; short ones loop with a soft crossfade."""
+    files = recordings(kind)
+    if not files:
+        return None
+    path = files[int(rng.integers(0, len(files)))]
+    length = _duration(path)
+    need = n / SR
+    start = rng.uniform(0, length - need - 0.5) if length > need + 1 else 0.0
+    x = _decode(path, start, need + 0.5)
+    if len(x) < SR // 4:
+        return None
+    out = np.zeros(n)
+    xf = min(int(0.4 * SR), len(x) // 4)
+    ramp = np.linspace(0, 1, xf)
+    pos = 0
+    while pos < n:
+        seg = x.copy()
+        if pos:
+            seg[:xf] *= ramp
+        seg[-xf:] *= ramp[::-1]
+        e = min(n, pos + len(seg))
+        out[pos:e] += seg[:e - pos]
+        pos += len(seg) - xf
+    k = int(0.3 * SR)
+    out[:k] *= np.linspace(0, 1, k)
+    return out
+
+
+def real_call(kind, rng, max_len=3.0):
+    """One call (a meow, a hoot, a quack...) from a random recording, or None."""
+    files = recordings(kind)
+    if not files:
+        return None
+    path = files[int(rng.integers(0, len(files)))]
+    length = _duration(path)
+    start = rng.uniform(0, length - max_len) if length > max_len + 0.5 else 0.0
+    x = _decode(path, start, max_len)
+    if not len(x):
+        return None
+    k = min(len(x) // 4, int(0.05 * SR))
+    x[:k] *= np.linspace(0, 1, k)
+    x[-k:] *= np.linspace(1, 0, k)
+    return x
+
+
+def _bed(out, kind, rng, gain):
+    b = real_bed(kind, rng, len(out))
+    if b is not None:
+        out += b * gain
+
+
+def _call(out, kind, rng, at, gain):
+    x = real_call(kind, rng)
+    if x is not None:
+        place(out, x, at, gain)
+
+
 # ------------------------------------------------------------------ sound effects
 def wind(rng, n, strength=1.0):
     x = shaped_noise(rng, n, 120, 900, 1.0) * 0.7 + shaped_noise(rng, n, 400, 2200, 0.5) * 0.3
     return x * (0.25 + 0.75 * smooth_env(rng, n, 0.35)) * strength
-
-
-def bird_call(rng):
-    out = []
-    base = rng.uniform(2600, 4800)
-    for _ in range(int(rng.integers(2, 6))):
-        L = int(rng.uniform(0.05, 0.14) * SR)
-        t = _t(L)
-        f = base * (1 + rng.uniform(-0.25, 0.35) * t / t[-1]) * (1 + 0.04 * np.sin(2 * np.pi * rng.uniform(25, 60) * t))
-        out.append(np.sin(2 * np.pi * np.cumsum(f) / SR) * np.abs(np.sin(np.pi * t / t[-1])) ** 1.5)
-        out.append(np.zeros(int(rng.uniform(0.03, 0.1) * SR)))
-    return np.concatenate(out)
-
-
-def crickets(rng, n):
-    out = np.zeros(n)
-    for _ in range(3):
-        f = rng.uniform(4200, 5200)
-        per = rng.uniform(0.45, 0.8)
-        t0 = rng.uniform(0, per)
-        while t0 < n / SR:
-            for k in range(3):
-                L = int(0.018 * SR)
-                place(out, np.sin(2 * np.pi * f * _t(L)) * np.hanning(L), t0 + k * 0.03, rng.uniform(0.3, 0.6))
-            t0 += per * rng.uniform(0.9, 1.1)
-    return out
 
 
 def rain(rng, n):
@@ -264,49 +330,12 @@ def water(rng, n):
     return shaped_noise(rng, n, 150, 1400, 1.0) * (0.4 + 0.6 * (0.5 + 0.5 * np.sin(2 * np.pi * 0.35 * _t(n) + rng.uniform(0, 6))))
 
 
-def quack(rng):
-    L = int(0.22 * SR)
-    t = _t(L)
-    f0 = rng.uniform(330, 420) * (1 - 0.25 * t / t[-1])
-    ph = 2 * np.pi * np.cumsum(f0) / SR
-    x = sum(np.sin(k * ph) * np.exp(-((k * f0 - 1100) / 500) ** 2) for k in range(1, 18))
-    return x * np.abs(np.sin(np.pi * t / t[-1])) ** 0.6
-
-
-def meow(rng):
-    L = int(rng.uniform(0.6, 0.95) * SR)
-    t = _t(L)
-    u = t / t[-1]
-    f0 = 480 + 330 * np.sin(np.pi * u ** 0.8) - 120 * u
-    F1 = 700 + 500 * np.sin(np.pi * u)
-    ph = 2 * np.pi * np.cumsum(f0) / SR
-    x = sum(np.sin(k * ph) * (np.exp(-((k * f0 - F1) / 280) ** 2) + 0.5 * np.exp(-((k * f0 - 2600) / 600) ** 2))
-            for k in range(1, 14))
-    return x * np.abs(np.sin(np.pi * u)) ** 0.7
-
-
-def purr(rng, n):
-    t = _t(n)
-    pulses = (0.5 + 0.5 * np.sin(2 * np.pi * 26 * t)) ** 4
-    return shaped_noise(rng, n, 40, 400, 1.0) * pulses * (0.6 + 0.4 * np.sin(2 * np.pi * 0.4 * t) ** 2)
-
-
 def footstep(rng, snow=False):
     L = int(0.16 * SR)
     x = shaped_noise(rng, L, 300 if not snow else 900, 2500 if not snow else 7000, 0.5)
     if snow:
         x *= (rng.random(L) < 0.3)
     return x * adsr(L, 0.004, 0.05)
-
-
-def hoot(rng):
-    """Owl: two soft hollow 'hoo' notes."""
-    out = []
-    for f0, d in ((rng.uniform(380, 420), 0.32), (rng.uniform(340, 370), 0.5)):
-        t = _t(int(d * SR))
-        env = np.sin(np.pi * t / d) ** 1.5
-        out += [np.sin(2 * np.pi * f0 * t + 0.4 * np.sin(2 * np.pi * 5 * t)) * env, np.zeros(int(0.12 * SR))]
-    return np.concatenate(out)
 
 
 def crackle(rng, n):
@@ -328,9 +357,11 @@ def life_sounds(out, dur, rng, events):
             elif kind == "crackle":
                 out += crackle(rng, n) * 0.16
             elif kind == "purr":
-                out += purr(rng, n) * 0.12
+                _bed(out, "purr", rng, 0.14)
             elif kind == "crickets":
-                out += crickets(rng, n) * 0.05
+                _bed(out, "crickets", rng, 0.14)
+            elif kind in ("frogs", "birdsong", "ducks", "train"):
+                _bed(out, kind, rng, 0.16)
             elif kind == "rain":
                 out += rain(rng, n) * 0.22
             elif kind == "hum":
@@ -338,13 +369,13 @@ def life_sounds(out, dur, rng, events):
         elif kind == "thunder":
             place(out, thunder(rng), at, 0.55)
         elif kind == "meow":
-            place(out, reverb(meow(rng), rng, 0.6, 5, 0.25), at, 0.22)
+            _call(out, "meow", rng, at, 0.3)
         elif kind == "quack":
-            place(out, quack(rng), at, 0.18)
+            _call(out, "duck", rng, at, 0.22)
         elif kind == "hoot":
-            place(out, reverb(hoot(rng), rng, 1.2, 3, 0.4), at, 0.2)
+            _call(out, "owl", rng, at, 0.28)
         elif kind == "bird":
-            place(out, reverb(bird_call(rng), rng, 0.8, 4, 0.3), at, 0.1)
+            pass  # flying birds are covered by the birdsong bed
     return out
 
 
@@ -396,19 +427,18 @@ def sfx(dur, seed, mood, activity, type_end):
     indoor = mood.startswith("room")
     night = mood in ("night", "room_night")
     if not indoor:
-        out += wind(rng, n, {"snow": 0.9, "foggy": 0.7, "rain": 0.5, "autumn": 0.7}.get(mood, 0.4)) * 0.12
-        if mood in ("golden", "spring", "autumn", "foggy", "snow") or activity == "birdwatch":
-            for _ in range(int(dur * (0.8 if activity == "birdwatch" else 0.35))):
-                place(out, reverb(bird_call(rng), rng, 0.8, 4, 0.3), rng.uniform(0, dur - 1), rng.uniform(0.05, 0.14))
+        out += wind(rng, n, {"snow": 0.9, "winter_night": 0.8, "foggy": 0.7, "rain": 0.5, "autumn": 0.7}.get(mood, 0.4)) * 0.12
+        if mood in ("golden", "spring", "autumn", "foggy", "snow", "summer", "monsoon") or activity == "birdwatch":
+            _bed(out, "birdsong", rng, 0.12 if mood != "snow" else 0.06)
         if night or mood == "sunset":
-            out += crickets(rng, n) * (0.06 if night else 0.03)
+            _bed(out, "crickets", rng, 0.12 if night else 0.06)
         if mood == "rain":
             out += rain(rng, n) * 0.25
         if activity in ("feed_ducks", "water"):
             out += water(rng, n) * 0.12
         if activity == "feed_ducks":
             for _ in range(int(rng.integers(3, 7))):
-                place(out, quack(rng), rng.uniform(0.5, dur - 0.5), rng.uniform(0.12, 0.25))
+                _call(out, "duck", rng, rng.uniform(0.5, dur - 0.5), rng.uniform(0.15, 0.25))
         if activity == "walk":
             k = 0
             step = 1 / (2 * WALK_HZ)
@@ -421,9 +451,9 @@ def sfx(dur, seed, mood, activity, type_end):
         if mood == "room_night" or rng.random() < 0.4:
             out += rain(rng, n) * 0.06  # rain against the window
     if activity == "pet_cat":
-        out += purr(rng, n) * 0.18
+        _bed(out, "purr", rng, 0.18)
         for at in sorted(rng.uniform(0.8, dur - 1.2, int(rng.integers(1, 3)))):
-            place(out, reverb(meow(rng), rng, 0.6, 5, 0.25), at, 0.3)
+            _call(out, "meow", rng, at, 0.3)
     if activity in ("drink", "bench_drink", "window_drink"):
         tt = 0.0
         while tt < dur - 1:

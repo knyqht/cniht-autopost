@@ -6,14 +6,16 @@ from __future__ import annotations
 
 import subprocess
 import tempfile
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import imageio_ffmpeg
 import numpy as np
 from PIL import Image
 
 from . import audio, overlay
-from .art import SCALE, Scene, upscale
+from .art import SCALE, SEASONS, Scene, upscale
 from .living import Life
 from .ps2 import cinematic_grade, weather
 from .room2d import Room
@@ -41,18 +43,49 @@ LIFE = {
 }
 
 
+# Indian seasons by month (the account's time zone is India); half the reels follow the real season.
+MONTH_SEASON = {12: "winter", 1: "winter", 2: "winter", 3: "spring", 4: "summer", 5: "summer", 6: "summer",
+                7: "monsoon", 8: "monsoon", 9: "monsoon", 10: "autumn", 11: "autumn"}
+NOT_IN = {  # life that doesn't belong in a season
+    "winter": {"butterflies", "fireflies", "blossom", "rainbow", "lightning"},
+    "autumn": {"blossom", "fireflies"},
+    "monsoon": {"butterflies", "blossom"},
+    "summer": {"blossom"},
+    "spring": set(),
+}
+SCENERY = ["house", "cabin", "fox_fence", "fox", "lighthouse", "boat", "windmill", "bridge", "pier", "tent",
+           "train", "bench", "none", "none"]
+
+
+def pick_season(rng, mood: str) -> str:
+    if mood == "autumn":
+        return "autumn"
+    if rng.random() < 0.5:
+        return MONTH_SEASON[datetime.now(ZoneInfo("Asia/Kolkata")).month]
+    return str(rng.choice(SEASONS))
+
+
 def make_scene(quote: dict, seed: int, height: int):
     rng = np.random.default_rng(seed)
-    if rng.random() < ROOM_CHANCE:
-        sc = Room(seed, height)
-        sc.life = None
-        return sc
     mood = str(rng.choice(quote.get("moods") or ["golden"]))
+    season = pick_season(rng, mood)
+    if rng.random() < ROOM_CHANCE:
+        sc = Room(seed, height, season)
+        sc.life, sc.season = None, season
+        return sc
     subjects = [s for s in (quote.get("subjects") or []) if s not in ("figure", "tree_figure")]
-    subject = str(rng.choice(subjects)) if subjects and rng.random() < 0.5 else \
-        str(rng.choice(["house", "cabin", "fox_fence", "fox", "lighthouse", "boat", "none", "none", "none"]))
-    sc = Scene(seed, height, mood=mood, subject=subject)
+    subject = str(rng.choice(subjects)) if subjects and rng.random() < 0.4 else str(rng.choice(SCENERY))
+    sc = Scene(seed, height, mood=mood, subject=subject, season=season)
     animals, small, events = LIFE.get(mood, LIFE["golden"])
+    banned = NOT_IN[season]
+    small = [k for k in small if k not in banned] or ["birds"]
+    events = [e for e in events if e not in banned]
+    if season == "spring":
+        events = events + ["blossom"]
+    if season == "monsoon" and mood in ("overcast", "dusk", "night", "sunset"):
+        events = events + ["lightning"]
+    if subject == "tent":
+        events = ["campfire"]
     kinds = []
     if sc.shore is not None and rng.random() < 0.6:
         kinds.append("ducks")
@@ -60,17 +93,28 @@ def make_scene(quote: dict, seed: int, height: int):
         kinds.append(str(rng.choice(animals)))
     if rng.random() < 0.75:
         kinds.append(str(rng.choice(small)))
-    ev = rng.choice(events)
+    ev = rng.choice(events) if events else None
     if ev:
         kinds.append(str(ev))
-    sc.weather = {"overcast": rng.choice(["rain", "snow", None]), "autumn": "leaves"}.get(mood)
+    if season == "winter":
+        sc.weather = "snow" if rng.random() < (0.8 if mood == "overcast" else 0.5) else None
+    elif season == "monsoon":
+        sc.weather = "rain" if rng.random() < (0.9 if mood == "overcast" else 0.55) else None
+    elif season == "autumn":
+        sc.weather = "leaves" if rng.random() < 0.75 else None
+    else:
+        sc.weather = "rain" if mood == "overcast" and rng.random() < 0.45 else None
     if "lightning" in kinds:
         sc.weather = "rain"
     if "rainbow" in kinds and sc.weather in ("rain", "snow"):
         sc.weather = None
-    if mood == "night" and sc.weather is None and "aurora" not in kinds and rng.random() < 0.2:
-        sc.weather = "snow"
+    if sc.weather == "rain":
+        kinds = [k for k in kinds if k not in ("butterflies", "fireflies", "shooting_stars", "aurora", "campfire")] or ["birds"]
     sc.life = Life(sc, rng, kinds)
+    if season == "monsoon" and (mood in ("dusk", "night", "overcast") or sc.weather == "rain"):
+        sc.life.events.append((None, "frogs"))
+    if subject == "train":
+        sc.life.events.append((None, "train"))
     return sc
 
 
@@ -96,16 +140,25 @@ def render_post(quote: dict, seed: int, out: Path, handle: str) -> Path:
     return out
 
 
+TYPE_START, CPS, HOLD, FADE = 0.25, 18.0, 3.2, 0.5
+
+
 def reel_duration(text: str) -> float:
-    return float(np.clip(2.5 + len(text) / 16 + 4.0, 9, 16))
+    """Short reels get watched to the end and replayed: text starts at once, then a short hold to read it."""
+    return float(np.clip(TYPE_START + len(text) / CPS + HOLD + FADE, 7, 15))
 
 
 def _sound(sc):
     if isinstance(sc, Room):
         return "room_night", "none", [(None, "rain")] if sc.raining else []
     smood = SOUND_MOOD.get(sc.mood, "golden")
+    night = sc.mood in ("night", "dusk")
+    if sc.season == "winter":
+        smood = "winter_night" if night else "snow"
+    elif not night and sc.mood != "sunset":
+        smood = {"spring": "spring", "summer": smood, "monsoon": "monsoon", "autumn": "autumn"}[sc.season]
     if sc.weather in ("rain", "snow"):
-        smood = sc.weather
+        smood = sc.weather if not (night and sc.weather == "snow") else "winter_night"
     events = [e for e in sc.life.events if not (e == (None, "rain") and smood == "rain")]
     water = sc.shore is not None and "ducks" not in sc.life.kinds
     return smood, "water" if water else "none", events
@@ -117,7 +170,7 @@ def render_reel(quote: dict, seed: int, out: Path, handle: str, library_chance: 
     text = quote["text"]
     dur = reel_duration(text)
     frames = int(dur * FPS)
-    type_start, cps = 0.8, 17.0
+    type_start, cps = TYPE_START, CPS
     wm = overlay.watermark_layer(handle, W, H, True)
     smood, act, events = _sound(sc)
     with tempfile.TemporaryDirectory() as tmp:
@@ -137,6 +190,11 @@ def render_reel(quote: dict, seed: int, out: Path, handle: str, library_chance: 
             if n != last_n:
                 txt = overlay.text_layer(text, W, H, True, visible=n) if n else None
                 last_n = n
+            fade = float(np.clip((dur - t) / FADE, 0, 1))  # text fades out so the loop restarts cleanly
+            if txt is not None and fade < 1:
+                txt = txt.copy()
+                txt.putalpha(txt.getchannel("A").point(lambda v, k=fade: int(v * k)))
+                last_n = -1
             base = finish(sc, sc.render(t), t, seed)
             p.stdin.write(overlay.compose(base, [wm] + ([txt] if txt else [])).tobytes())
         p.stdin.close()

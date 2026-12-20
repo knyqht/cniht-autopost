@@ -32,11 +32,12 @@ PROGRESSIONS = {
 }
 MOOD_FEEL = {"golden": "warm", "autumn": "wistful", "dawn": "calm", "overcast": "wistful",
              "sunset": "wistful", "dusk": "night", "night": "night", "foggy": "wistful", "snow": "calm",
-             "spring": "warm", "rain": "night", "monsoon": "wistful", "winter_night": "night", "summer": "warm", "room_day": "warm", "room_night": "night"}
+             "spring": "warm", "rain": "night", "monsoon": "wistful", "dungeon": "night", "battle": "wistful", "realm": "calm", "winter_night": "night", "summer": "warm", "room_day": "warm", "room_night": "night"}
 MOOD_STYLES = {"golden": ["lofi", "piano"], "spring": ["lofi", "piano"], "sunset": ["piano", "lofi", "dramatic"],
                "autumn": ["piano", "lofi"], "foggy": ["dramatic", "ambient"], "night": ["dramatic", "piano", "ambient"],
                "snow": ["piano", "ambient"], "rain": ["dramatic", "piano"], "monsoon": ["piano", "lofi", "ambient"],
-               "winter_night": ["piano", "ambient", "dramatic"], "summer": ["lofi", "piano"], "room_day": ["lofi"],
+               "winter_night": ["piano", "ambient", "dramatic"], "dungeon": ["dramatic", "ambient"],
+               "battle": ["dramatic"], "realm": ["ambient", "piano", "dramatic"], "summer": ["lofi", "piano"], "room_day": ["lofi"],
                "room_night": ["lofi", "dramatic"]}
 
 
@@ -46,6 +47,7 @@ LIBRARY_FITS = {
     "sunset": ("piano", "cinematic", "lofi"), "autumn": ("piano", "lofi", "ambient"),
     "foggy": ("ambient", "cinematic", "piano"), "night": ("cinematic", "ambient", "piano"),
     "snow": ("piano", "ambient"), "rain": ("rain", "cinematic", "piano"),
+    "dungeon": ("cinematic", "ambient"), "battle": ("cinematic",), "realm": ("ambient", "cinematic", "piano"),
     "monsoon": ("rain", "piano", "lofi"), "winter_night": ("piano", "ambient", "cinematic"), "summer": ("lofi", "piano", "ambient"),
     "room_day": ("lofi", "piano"), "room_night": ("lofi", "rain", "cinematic"),
 }
@@ -351,6 +353,64 @@ def crackle(rng, n):
     return out
 
 
+def clang(rng):
+    """Steel on steel: inharmonic ringing partials over a short bright hit."""
+    L = int(1.6 * SR)
+    t = _t(L)
+    f0 = rng.uniform(480, 720)
+    x = sum(np.sin(2 * np.pi * f0 * r * t + rng.uniform(0, 6)) * a * np.exp(-t * d)
+            for r, a, d in ((1, 1, 3.5), (2.32, 0.7, 5), (3.87, 0.5, 7), (5.41, 0.35, 9), (6.93, 0.25, 12), (8.6, 0.2, 15)))
+    hit = shaped_noise(rng, L, 1500, 9000) * np.exp(-t * 60) * 1.4
+    return reverb((x * 0.6 + hit) * np.minimum(1, t / 0.001), rng, 1.0, 3.5, 0.3)
+
+
+def whoosh(rng):
+    L = int(0.4 * SR)
+    t = _t(L)
+    env = np.sin(np.pi * t / t[-1]) ** 2
+    return shaped_noise(rng, L, 300, 2600, 0.5) * env
+
+
+def step(rng):
+    L = int(0.18 * SR)
+    return shaped_noise(rng, L, 80, 900, 1.0) * adsr(L, 0.004, 0.05)
+
+
+def drip(rng):
+    """A water drop in a stone hall."""
+    L = int(0.12 * SR)
+    t = _t(L)
+    f = np.linspace(rng.uniform(900, 1300), rng.uniform(1700, 2400), L)
+    x = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 45)
+    return reverb(np.concatenate([x, np.zeros(int(1.5 * SR))]), rng, 1.8, 2.0, 0.55)
+
+
+def chime(rng):
+    L = int(3 * SR)
+    t = _t(L)
+    f0 = _hz(int(rng.choice([72, 74, 76, 79, 81, 84, 86])))
+    x = sum(np.sin(2 * np.pi * f0 * r * t) * a * np.exp(-t * d) for r, a, d in ((1, 1, 1.2), (2.76, 0.4, 2.5), (5.4, 0.2, 4)))
+    return reverb(x * np.minimum(1, t / 0.002), rng, 2.5, 1.6, 0.5)
+
+
+def drone(rng, n):
+    t = _t(n)
+    f = rng.uniform(48, 62)
+    x = np.sin(2 * np.pi * f * t) + 0.6 * np.sin(2 * np.pi * f * 1.5 * t + 1) + 0.4 * np.sin(2 * np.pi * (f * 2 + 0.4) * t)
+    return x * (0.6 + 0.4 * smooth_env(rng, n, 0.2)) + shaped_noise(rng, n, 30, 200, 1.0) * 0.5
+
+
+def hum(rng, n):
+    """A magical hum: a slowly beating chord of sines."""
+    t = _t(n)
+    f = rng.uniform(110, 150)
+    return sum(np.sin(2 * np.pi * f * r * t + rng.uniform(0, 6)) * a for r, a in ((1, 1), (1.005, 0.8), (1.5, 0.5), (2.01, 0.3)))
+
+
+def waterfall(rng, n):
+    return shaped_noise(rng, n, 200, 6000, 0.8) * (0.85 + 0.15 * smooth_env(rng, n, 1.0))
+
+
 def life_sounds(out, dur, rng, events):
     """Sounds for the animals and natural events in a 2D scene: (time, kind) pairs, time None = all along."""
     n = len(out)
@@ -368,10 +428,26 @@ def life_sounds(out, dur, rng, events):
                 _bed(out, kind, rng, 0.16)
             elif kind == "rain":
                 out += rain(rng, n) * 0.22
-            elif kind == "hum":
+            elif kind == "computer":
                 out += computer(rng, n) * 0.08
+            elif kind == "hum":
+                out += hum(rng, n) * 0.035
+            elif kind == "drone":
+                out += drone(rng, n) * 0.05
+            elif kind == "waterfall":
+                out += waterfall(rng, n) * 0.07
         elif kind == "thunder":
             place(out, thunder(rng), at, 0.55)
+        elif kind == "clang":
+            place(out, clang(rng), at, 0.3)
+        elif kind == "whoosh":
+            place(out, whoosh(rng), at, 0.12)
+        elif kind == "step":
+            place(out, step(rng), at, 0.2)
+        elif kind == "drip":
+            place(out, drip(rng), at, 0.12)
+        elif kind == "chime":
+            place(out, chime(rng), at, 0.06)
         elif kind == "meow":
             _call(out, "meow", rng, at, 0.3)
         elif kind == "quack":
@@ -428,6 +504,9 @@ def sfx(dur, seed, mood, activity, type_end):
     rng = np.random.default_rng(seed + 99)
     n = int(SR * dur)
     out = np.zeros(n)
+    if mood in ("dungeon", "realm", "battle"):  # game worlds: only their own sounds, plus air
+        return wind(rng, n, {"dungeon": 0.35, "realm": 0.3, "battle": 0.7}[mood]) * \
+            {"dungeon": 0.06, "realm": 0.05, "battle": 0.12}[mood]
     indoor = mood.startswith("room")
     night = mood in ("night", "room_night")
     if not indoor:

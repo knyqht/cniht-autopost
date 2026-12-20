@@ -167,7 +167,7 @@ FIGURE = [
 ]
 
 SUBJECTS = ["house", "cabin", "fox_fence", "fox", "lighthouse", "boat", "tree_figure", "figure", "none",
-            "windmill", "bridge", "pier", "tent", "train", "bench"]
+            "windmill", "bridge", "pier", "tent", "train", "bench", "castle", "sword_stone"]
 WATER_SUBJECTS = {"lighthouse", "boat", "bridge", "pier"}
 
 
@@ -612,6 +612,10 @@ class Scene:
             self._train()
         elif s == "bench":
             self._bench(max(20, min(x, W - 40)), gy + 12)
+        elif s == "castle":
+            self._castle(int(W * rng.uniform(0.3, 0.7)), self.horizon + int(rng.integers(6, 14)))
+        elif s == "sword_stone":
+            self._sword_stone(max(20, min(x, W - 20)), gy + 14)
 
     # ----------------------------------------------------------------- newer scenes
     def _peaks(self, hz, cols):
@@ -788,6 +792,82 @@ class Scene:
                         if ox * ox + oy * oy <= r * r:
                             self._px(f, px + ox, py + oy, smoke, a)
             self._px(f, cx, yt - 7, roof)
+        self.anims.append(draw)
+
+    def _castle(self, cx, yb):
+        """A castle on the far hills: curtain wall, towers, a keep, flags in the wind, lit windows at night."""
+        rng, t = self.rng, self.tint
+        stone, stone_d = rgb("#9a94a4") * t, rgb("#6a6476") * t
+        roof = rgb(self.hx("#eef2f6")) if self.season == "winter" else rgb(str(rng.choice(["#5a2a3a", "#2a3a5a", "#3a3046"]))) * t
+        haze = rgb(self.m["sky"][-1])
+        stone, stone_d = stone * 0.8 + haze * 0.2, stone_d * 0.8 + haze * 0.2
+
+        def block(x0, x1, top, bot, merlons=True):
+            self._rect(x0, top, x1, bot, stone)
+            self._rect(x1 - max(1, (x1 - x0) // 3), top, x1, bot, stone_d)
+            if merlons:
+                for mx in range(x0, x1, 3):
+                    self._rect(mx, top - 2, mx + 2, top, stone)
+
+        def window(x, y):
+            if self._lit() and rng.random() < 0.7:
+                self._rect(x, y, x + 1, y + 2, rgb("#ffcf6a"))
+            else:
+                self._rect(x, y, x + 1, y + 2, rgb("#2a2430") * t)
+
+        w = int(rng.integers(44, 62))
+        x0, x1 = cx - w // 2, cx + w // 2
+        block(x0, x1, yb - 12, yb)
+        self._rect(cx - 3, yb - 7, cx + 3, yb, rgb("#1e1a22") * t)  # gate
+        self._rect(cx - 2, yb - 8, cx + 2, yb - 7, rgb("#1e1a22") * t)
+        kw = int(rng.integers(12, 18))
+        block(cx - kw // 2, cx + kw // 2, yb - 30, yb - 12)
+        for k in range(3):
+            window(cx - kw // 2 + 3 + k * 4, yb - 24)
+        self.flags = []
+        for tx in (x0 - 2, x1 - 7):
+            th = int(rng.integers(22, 30))
+            block(tx, tx + 9, yb - th, yb, merlons=False)
+            for k in range(6):  # pointed roof
+                self._rect(tx - 1 + k, yb - th - k, tx + 10 - k, yb - th - k + 1, roof)
+            window(tx + 4, yb - th + 6)
+            self._rect(tx + 4, yb - th - 11, tx + 5, yb - th - 5, rgb("#2a2024") * t)
+            self.flags.append((tx + 5, yb - th - 11))
+        self._rect(cx, yb - 40, cx + 1, yb - 30, rgb("#2a2024") * t)
+        self.flags.append((cx + 1, yb - 40))
+        flag = rgb(str(rng.choice(["#c0302a", "#e0c040", "#2a5ac0"])))
+        self.focus = (cx, yb - 20)
+
+        def draw(f, tt):
+            for k, (fx, fy) in enumerate(self.flags):
+                for i in range(5):
+                    for j in range(3):
+                        wave = math.sin(tt * 6 + i * 0.9 + k) * (i / 5) * 1.2
+                        self._px(f, fx + i, fy + j + wave, flag * (0.85 if j == 2 else 1))
+        self.anims.append(draw)
+
+    def _sword_stone(self, x, gy):
+        """A sword stuck in a stone, with light running down the blade."""
+        t = self.tint
+        rock, rock_d, rock_l = rgb("#7a7680") * t, rgb("#54505c") * t, rgb("#9a96a2") * t
+        for k in range(12):
+            half = 9 + k * 0.9 - (3 - k) * 0.8 if k < 3 else 9 + k * 0.9
+            self._rect(int(x - half), gy - 12 + k, int(x + half), gy - 11 + k, rock if k < 6 else rock_d)
+        self._rect(x - 8, gy - 12, x + 6, gy - 11, rock_l)
+        if self.season == "winter":
+            self._rect(x - 9, gy - 13, x + 9, gy - 11, rgb(self.hx("#f4f7fa")))
+        self._rect(x - 1, gy - 36, x + 1, gy - 12, rgb("#d8dce8"))
+        self._rect(x, gy - 36, x + 1, gy - 12, rgb("#a8acb8"))
+        self._rect(x - 5, gy - 38, x + 5, gy - 36, rgb("#c8a040"))
+        self._rect(x - 1, gy - 44, x + 1, gy - 38, rgb("#5a3a22"))
+        self._rect(x - 2, gy - 46, x + 2, gy - 44, rgb("#d8b040"))
+        self.focus = (x, gy - 24)
+
+        def draw(f, tt):
+            gy0 = gy - 36 + ((tt * 0.45) % 1.6) * 24
+            for j in range(-2, 3):
+                if gy0 + j < gy - 12:
+                    self._px(f, x, gy0 + j, np.array([255, 255, 255], np.float32), 0.9 - abs(j) * 0.3)
         self.anims.append(draw)
 
     def _bench(self, x, gy):

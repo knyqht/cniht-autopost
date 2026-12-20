@@ -66,6 +66,27 @@ def text_layer(text: str, W: int, H: int, reel: bool, visible: int | None = None
     return small.resize((W, H), Image.NEAREST)
 
 
+AUTHOR = (232, 196, 120, 255)
+
+
+def author_layer(text: str, author: str, W: int, H: int, reel: bool, alpha: float = 1.0) -> Image.Image:
+    """'— Author' in warm gold, right under the last line of the quote."""
+    f, size, lines, lh, x0, y0 = layout(text, W, H, reel)
+    small = Image.new("RGBA", (W // PIX, H // PIX), (0, 0, 0, 0))
+    a = max(0.0, min(1.0, alpha))
+    if a > 0 and author:
+        d = ImageDraw.Draw(small)
+        d.fontmode = "1"
+        fa = font(max(9, int(size * 0.9)))
+        label = "— " + author
+        pad = int(size * 0.32)
+        y = y0 + len(lines) * lh + int(lh * 0.45)
+        bw = int(fa.getlength(label)) + 2 * pad
+        d.rounded_rectangle((x0, y, x0 + bw, y + lh), radius=3, fill=BOX[:3] + (int(BOX[3] * a),))
+        d.text((x0 + pad, y + (lh - size) // 2 - 1), label, font=fa, fill=AUTHOR[:3] + (int(255 * a),))
+    return small.resize((W, H), Image.NEAREST)
+
+
 HOOK_FONTS = [
     os.environ.get("HOOK_FONT", ""),
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",

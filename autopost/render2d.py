@@ -1,7 +1,7 @@
-"""2D pixel-art posts and reels (no people): pixel landscapes that always carry some life (an animal,
-birds, fireflies...) and often an expressive natural event (shooting stars, aurora, lightning, a
-rainbow, sun rays, a campfire), or now and then a cozy room at night with a window and a desktop.
-Weather, a film-style grade, mood-matched music and ambient sound."""
+"""2D pixel-art posts and reels: pixel landscapes that always carry some life (an animal, birds,
+fireflies...) and often an expressive natural event (shooting stars, aurora, lightning, a rainbow, sun
+rays, a campfire); a cozy room at night; or game-like worlds (a torch-lit dungeon, knights duelling,
+abstract realms). Background effects, weather, a film-style grade, mood-matched music and sound."""
 from __future__ import annotations
 
 import subprocess
@@ -16,18 +16,21 @@ from PIL import Image
 
 from . import audio, overlay
 from .art import SCALE, SEASONS, Scene, upscale
+from .effects import Effects
 from .living import Life
 from .ps2 import cinematic_grade, weather
+from .realms import Duel, Dungeon, Realm, World
 from .room2d import Room
 
 POST_SIZE = (1080, 1350)
 REEL_SIZE = (1080, 1920)
 FPS = 24
-ROOM_CHANCE = 0.22
+# how often each kind of world comes up when the quote doesn't ask for one (the rest are landscapes)
+WORLD_ODDS = {"room": 0.12, "dungeon": 0.13, "duel": 0.13, "realm": 0.13, "castle": 0.07}
 
 SOUND_MOOD = {"golden": "golden", "sunset": "sunset", "dusk": "sunset", "night": "night", "dawn": "spring",
               "overcast": "foggy", "autumn": "autumn"}
-GRADE = {"golden": (1.06, 1.0, 0.9), "sunset": (1.08, 0.97, 0.9), "dusk": (1.02, 0.97, 1.02),
+GRADE = {"dungeon": (1.06, 0.98, 0.92), "realm": (1.0, 0.98, 1.05), "golden": (1.06, 1.0, 0.9), "sunset": (1.08, 0.97, 0.9), "dusk": (1.02, 0.97, 1.02),
          "night": (0.95, 0.98, 1.08), "dawn": (1.04, 0.99, 0.96), "overcast": (0.98, 1.0, 1.03),
          "autumn": (1.06, 0.99, 0.9)}
 
@@ -54,7 +57,7 @@ NOT_IN = {  # life that doesn't belong in a season
     "spring": set(),
 }
 SCENERY = ["house", "cabin", "fox_fence", "fox", "lighthouse", "boat", "windmill", "bridge", "pier", "tent",
-           "train", "bench", "none", "none"]
+           "train", "bench", "castle", "sword_stone", "none", "none"]
 
 
 def pick_season(rng, mood: str) -> str:
@@ -65,16 +68,52 @@ def pick_season(rng, mood: str) -> str:
     return str(rng.choice(SEASONS))
 
 
+def pick_world(rng, quote: dict) -> str:
+    hints = quote.get("worlds") or []
+    if hints and rng.random() < 0.6:
+        return str(rng.choice(hints))
+    r = rng.random()
+    for world, p in WORLD_ODDS.items():
+        if r < p:
+            return world
+        r -= p
+    return "land"
+
+
 def make_scene(quote: dict, seed: int, height: int):
+    sc = _make_scene(quote, seed, height)
+    if not isinstance(sc, Room):
+        sc.effects = Effects(sc.fx, height, 216, seed, sc.tint) if sc.fx else None
+    return sc
+
+
+def _make_scene(quote: dict, seed: int, height: int):
     rng = np.random.default_rng(seed)
     mood = str(rng.choice(quote.get("moods") or ["golden"]))
     season = pick_season(rng, mood)
-    if rng.random() < ROOM_CHANCE:
+    world = pick_world(rng, quote)
+    if world == "room":
         sc = Room(seed, height, season)
         sc.life, sc.season = None, season
         return sc
+    if world == "dungeon":
+        return Dungeon(seed, height)
+    if world == "realm":
+        return Realm(seed, height)
+    if world == "duel":
+        sc = Duel(seed, height, "golden" if mood == "autumn" else mood, season)
+        if season == "winter" and rng.random() < 0.6:
+            sc.weather = "snow"
+        elif season == "autumn" and rng.random() < 0.6:
+            sc.weather = "leaves"
+        elif season == "monsoon" and rng.random() < 0.4:
+            sc.weather = "rain"
+        return sc
     subjects = [s for s in (quote.get("subjects") or []) if s not in ("figure", "tree_figure")]
-    subject = str(rng.choice(subjects)) if subjects and rng.random() < 0.4 else str(rng.choice(SCENERY))
+    if world == "castle":
+        subject = str(rng.choice(["castle", "castle", "sword_stone"]))
+    else:
+        subject = str(rng.choice(subjects)) if subjects and rng.random() < 0.4 else str(rng.choice(SCENERY))
     sc = Scene(seed, height, mood=mood, subject=subject, season=season)
     animals, small, events = LIFE.get(mood, LIFE["golden"])
     banned = NOT_IN[season]
@@ -115,6 +154,16 @@ def make_scene(quote: dict, seed: int, height: int):
         sc.life.events.append((None, "frogs"))
     if subject == "train":
         sc.life.events.append((None, "train"))
+    sc.fx = []
+    r = rng.random()
+    if mood in ("dawn", "overcast") and r < 0.4:
+        sc.fx.append("fog")
+    elif mood in ("golden", "dawn", "autumn") and r < 0.5 and sc.weather is None:
+        sc.fx.append("rays" if r < 0.25 else "motes")
+    elif mood in ("night", "dusk") and r < 0.3 and sc.weather is None:
+        sc.fx.append("sparkles")
+    if "campfire" in kinds or subject == "tent":
+        sc.fx.append("embers")
     return sc
 
 
@@ -123,6 +172,8 @@ def finish(scene, low, t, seed):
     f = low.astype(np.float32) / 255
     if scene.life:
         f = scene.life.draw(f, t)
+    if getattr(scene, "effects", None):
+        f = scene.effects.draw(f, t)
     if scene.weather:
         f = weather(f, scene.weather, t, seed)
     f = cinematic_grade(f, GRADE.get(scene.mood), f.shape[1], bloom=0.3)
@@ -135,22 +186,28 @@ def render_post(quote: dict, seed: int, out: Path, handle: str) -> Path:
     img = overlay.compose(finish(sc, sc.render(1.0), 1.0, seed), [
         overlay.watermark_layer(handle, W, H, False),
         overlay.text_layer(quote["text"], W, H, False),
+        overlay.author_layer(quote["text"], quote["author"], W, H, False),
     ])
     Image.fromarray(img).save(out, "JPEG", quality=94, subsampling=0)
     return out
 
 
-TYPE_START, CPS, HOLD, FADE = 0.25, 18.0, 3.2, 0.5
+TYPE_START, CPS, HOLD, FADE = 0.25, 18.0, 13.2, 0.5
 
 
 def reel_duration(text: str) -> float:
-    """Short reels get watched to the end and replayed: text starts at once, then a short hold to read it."""
-    return float(np.clip(TYPE_START + len(text) / CPS + HOLD + FADE, 7, 15))
+    """Text starts at once, then a long hold so the quote and the scene can breathe (17 to 25 s)."""
+    return float(np.clip(TYPE_START + len(text) / CPS + HOLD + FADE, 17, 25))
 
 
 def _sound(sc):
     if isinstance(sc, Room):
         return "room_night", "none", [(None, "rain")] if sc.raining else []
+    if isinstance(sc, World):
+        events = list(sc.events)
+        if sc.weather == "rain":
+            events.append((None, "rain"))
+        return sc.sound, "none", events
     smood = SOUND_MOOD.get(sc.mood, "golden")
     night = sc.mood in ("night", "dusk")
     if sc.season == "winter":
@@ -184,6 +241,8 @@ def render_reel(quote: dict, seed: int, out: Path, handle: str, library_chance: 
                "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", str(out)]
         p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
         last_n, txt = -1, None
+        author_at = type_start + len(text) / cps + 0.3
+        author_full = overlay.author_layer(text, quote.get("author", ""), W, H, True)
         for i in range(frames):
             t = i / FPS
             n = min(int(max(0, t - type_start) * cps), len(text))
@@ -195,8 +254,11 @@ def render_reel(quote: dict, seed: int, out: Path, handle: str, library_chance: 
                 txt = txt.copy()
                 txt.putalpha(txt.getchannel("A").point(lambda v, k=fade: int(v * k)))
                 last_n = -1
+            a = float(np.clip((t - author_at) / 0.6, 0, 1)) * fade  # the author fades in once the quote is typed
+            auth = None if a <= 0 else author_full if a >= 1 else \
+                overlay.author_layer(text, quote.get("author", ""), W, H, True, a)
             base = finish(sc, sc.render(t), t, seed)
-            p.stdin.write(overlay.compose(base, [wm] + ([txt] if txt else [])).tobytes())
+            p.stdin.write(overlay.compose(base, [wm] + ([txt] if txt else []) + ([auth] if auth else [])).tobytes())
         p.stdin.close()
         if p.wait() != 0:
             raise RuntimeError("ffmpeg failed")

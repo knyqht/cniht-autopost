@@ -40,15 +40,21 @@ owl, duck, meow, purr, ducks, train). If there is no recording for an animal, it
 ## Scenes and seasons
 
 Scenes: house, cabin, fox, fox at a fence, lighthouse, boat, windmill, stone bridge, pier, tent with a campfire,
-a little train, an empty bench under a tree, sometimes snowy mountains, or a cozy room at night.
+a little train, an empty bench under a tree, a castle, a sword in a stone, sometimes snowy mountains, or a cozy
+room at night. About 4 in 10 reels are game-like worlds (`autopost/realms.py`): a torch-lit dungeon (portal,
+treasure or dark stairs; a sword in a stone, a chest or a knight on guard), two knights duelling with sparks
+(or a lone knight) before a castle, or an abstract realm (floating islands, a portal among ruins, a neon grid).
+Quotes can suggest worlds with an optional `worlds` field (dungeon, duel, realm, castle).
+Background effects (`autopost/effects.py`): embers, sparkles, dust motes, fog, light rays.
 Seasons: spring (blossom), summer, monsoon (rain, frogs), autumn (red and gold leaves), winter (snow).
 Half the reels follow the real Indian season for the month; the rest pick any season.
 
 ## Reach
 
 Instagram ranks reels mainly on watch time, sends (DM shares) and likes, and favours original content.
-So reels are short (7 to 15 s), the quote starts typing in the first second, the text fades at the end so the
-loop restarts cleanly, and captions ask for a send and a comment. Instagram allows at most 5 hashtags:
+The quote starts typing in the first second and the author's name fades in under it; reels run 17 to 25 s so
+the quote and scene can breathe; the text fades at the end so the loop restarts cleanly; captions ask for a
+send and a comment. Instagram allows at most 5 hashtags:
 4 from `config.toml` plus the author.
 
 ## Local preview
@@ -63,6 +69,8 @@ Files land in `previews/` with their captions.
 ## Quotes
 
 `data/quotes.json`. Only use public-domain translations (pre-1929 in the US).
+Nietzsche's English quotes use the Common, Zimmern, Ludovici and Kennedy translations (1907 to 1911);
+Kierkegaard's use L. M. Hollander's *Selections* (1923), the only pre-1929 English translation.
 Fields: `id`, `text`, `author`, `work`, `translator`, `moods`
 (golden, sunset, dusk, night, dawn, overcast, autumn), and optional `subjects`
 (house, cabin, fox, fox_fence, lighthouse, boat, tree_figure, figure, none).

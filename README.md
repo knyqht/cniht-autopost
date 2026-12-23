@@ -36,6 +36,8 @@ Every reel also gets sound that matches the scene. Wind, rain, thunder, water, c
 computer are generated. Animal voices (birdsong, crickets, frogs, owl, ducks, a cat's meow and purr) and the train
 only ever come from real recordings in `audio/sfx/`, named `<kind>-NN.ogg` (kinds: birdsong, crickets, frogs,
 owl, duck, meow, purr, ducks, train). If there is no recording for an animal, it stays silent rather than fake.
+Swords, voices, breathing, falls, water and fire are real recordings too (steel, effort, pain, cry, dying, breath, sigh, splash...;
+a kind ending in `b` is the rival's voice). Each sound is timed to the move on screen.
 
 ## Scenes and seasons
 
@@ -44,10 +46,16 @@ a little train, an empty bench under a tree, a castle, a sword in a stone, somet
 room at night. About 4 in 10 reels are game-like worlds (`autopost/realms.py`): a torch-lit dungeon (portal,
 treasure or dark stairs; a sword in a stone, a chest or a knight on guard), the knight's own scenes, or an abstract realm (floating islands,
 a portal among ruins, a neon grid).
-The knight (`autopost/knight.py`, `autopost/knight_scenes.py`) has a jointed body in blackish armour, helmet on.
-He duels a rival in lighter armour (every fight is different and has a winner), lies in the grass, opens his arms
-to a huge sky with a sword through his heart, or spends an evening at his computer. No crosses or religious signs.
-Quotes can suggest worlds with an optional `worlds` field (dungeon, duel, realm, castle).
+The knight (`autopost/knight.py`) has a jointed body in blackish armour and a plain helmet that always hides his face.
+No crosses or religious signs. His scenes:
+- Fights (`knight_scenes.py`), different every time, with wounds, dripping blades and one of five endings: `mercy`, `win`,
+  `rise` (cut down, he gets up and walks on), `fists` (both swords lost), `slain`.
+- `stream` (he drowns), `farewell` (he dies with his cat in his lap), `vista` (a sword through his heart, a huge sky).
+- Calm: `lapcat`, `fishing`, `campfire`, `rest`, `knight_room` (at his computer).
+
+Each quote's `knight` list in `data/quotes.json` names the scenes that suit what it says; a new quote should get one.
+Quotes can also suggest worlds with an optional `worlds` field (dungeon, knight, realm, castle).
+The camera and the blood are in `autopost/stagecraft.py`.
 Background effects (`autopost/effects.py`): embers, sparkles, dust motes, fog, light rays.
 Seasons: spring (blossom), summer, monsoon (rain, frogs), autumn (red and gold leaves), winter (snow).
 Half the reels follow the real Indian season for the month; the rest pick any season.

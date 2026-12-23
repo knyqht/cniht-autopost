@@ -23,3 +23,19 @@ Animal voices in reels only ever come from these files (never synthesized).
 | purr-01.mp3 | Cat is purring | tosha73 | https://pixabay.com/sound-effects/nature-cat-is-purring-27823/ |
 | purr-02.mp3 | Cat purring | Islabonita | https://pixabay.com/sound-effects/nature-cat-purring-74746/ |
 | train-01.mp3 | Train Passing | Fission9 | https://pixabay.com/sound-effects/city-train-passing-65882/ |
+
+## Fighting, voices, water and fire (added 2026-12-23)
+
+All CC0 (public domain, no credit required), from OpenGameArt. Cut into single short takes and levelled.
+Human voices and blades in reels only ever come from these files.
+
+| Files | Recording | Recorded by | Source |
+|---|---|---|---|
+| steel-01 to 18, scrape-01 to 03 | Medieval sound effects: weapon impacts (real swords) | Ben Jaszczak & Brian Nelson (Still North Media) | https://opengameart.org/content/medieval-sound-effects-weapon-impacts |
+| effort, effortb, pain, painb, cry, cryb | Male Grunt/Yelling sounds | HaelDB | https://opengameart.org/content/male-gruntyelling-sounds |
+| dying-01 to 08 | grunts of male death and pain | thebardofblasphemy | https://opengameart.org/content/grunts-male-death-and-pain |
+| breath, breathslow, sigh, gasp, sip, plate, fall, step, cloth, punch-02, punch-03 | Sound Effects Pack | OwlishMedia | https://opengameart.org/content/sound-effects-pack |
+| splash, stream, bubbles-02, cut-02 to 04 | 40 CC0 water / splash / slime SFX | rubberduck | https://opengameart.org/content/40-cc0-water-splash-slime-sfx |
+| bubbles-01 | Bubble Sound Effects | BMacZero | https://opengameart.org/content/bubble-sound-effects |
+| fire-01 | Fireplace Sound loop | PagDev | https://opengameart.org/content/fireplace-sound-loop |
+| punch-01, cut-01 | Impact | qubodup | https://opengameart.org/content/impact |

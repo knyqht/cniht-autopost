@@ -1,8 +1,9 @@
 """Scenes acted out by the jointed knights in knight.py (same interface as art.Scene: render(t) -> uint8 frame).
 
   Duel        a fight that is different every time: cuts, thrusts, parries, dodges, a bind where they push
-              against each other, one driven to his knee and back up, and always an ending: disarmed and
-              spared, or beaten to the ground while the winner stands over him.
+              against each other. Blows get through: blood, a fall, getting up again. It always ends in one of
+              these (ENDINGS): mercy, win, rise (cut down, he stands and walks on), fists (both swords lost)
+              or slain (he is run through and dies).
   Rest        he sits down by his sword and lies back in the grass to look at the sky.
   Vista       a sword through his heart, he walks to the edge of a cliff and opens his arms to a huge sky.
   KnightRoom  an evening off: in his chair at the computer, typing, stretching, sipping from a mug.
@@ -16,6 +17,7 @@ import numpy as np
 from .art import W, Scene, bayer, noise, rgb
 from .knight import BLADE, LOOKS, RIVALS, Knight, ell, loose, sword
 from .realms import Dungeon, World, _gradient, _px, _rect
+from .stagecraft import Blood, Camera
 
 RIM = {"golden": "#fff0c0", "autumn": "#ffe0a8", "sunset": "#ffb070", "dusk": "#e8a0b8", "night": "#8aa8e8",
        "dawn": "#ffe0c8", "overcast": "#d8e0e8", "dungeon": "#ffb868"}
@@ -53,8 +55,15 @@ CUTS = {
 }
 
 
+FISTS = dict(hand=(14.0, -3.0), off=(11.0, -5.0), two=0.0, lean=0.12, crouch=5.0, twist=1.0, head=0.1)
+ENDINGS = {"mercy": 10.0, "win": 10.4, "rise": 11.6, "fists": 10.6, "slain": 10.2}  # seconds each needs
+PAIN = dict(eye=0.0, shake=0.8)   # eyes shut, trembling
+GRIM = dict(eye=1.0, shake=0.0)
+WOUNDS = [(3.6, 13.5), (0.6, 7.0), (-1.0, 17.0)]
+
+
 class Duel(World):
-    def __init__(self, seed: int, height: int, mood: str, season: str = "summer", dur: float = 20.0):
+    def __init__(self, seed: int, height: int, mood: str, season: str = "summer", dur: float = 20.0, how: str | None = None):
         super().__init__(seed, height, mood)
         rng = self.rng
         self.season, self.sound, self.dur = season, "battle", dur
@@ -80,13 +89,28 @@ class Duel(World):
         self.hits = []       # (time, x, y, strength)
         self.puffs = []      # dust (time, x, size)
         self.events = []
-        self.lost = None     # the beaten knight's sword in the air: (t0, t1, x0, y0, a0, x1, a1)
+        self.lost = []       # swords out of hand: (t0, t1, x0, y0, a0, x1, a1, height of the arc, whose)
+        self.hero = self.A if i is hero else self.B
+        self.foe = self.B if self.hero is self.A else self.A
+        self.how = how or str(rng.choice(list(ENDINGS)))
+        self.blood, self.cam = Blood(self.fy, seed), Camera(height, 0.70)
+        self.first = None    # who is drawn behind, when it matters
+        self.bleeds = []     # (what, when, ...) worked out once the bodies have been moved
         self._plan()
         for k in (self.A, self.B):
             k.bake(dur)
             for tt, x in k.steps:
                 self.events.append((tt, "step"))
                 self.puffs.append((tt, x, 0.5))
+        for kind, t, k, arg in self.bleeds:
+            if kind == "blade":
+                self.blood.blade(k, t, dur)
+            elif kind == "burst":
+                self.blood.burst(t, *k.body_point(t, arg), -k.d)
+            elif kind == "drip":
+                self.blood.drip(t, dur, lambda u, k=k, p=arg: k.body_point(u, p), 0.45, 0.12)
+            else:  # a pool under him
+                self.blood.pools.append((t, k.body_point(t + 0.6, (0, 10))[0], self.fy + 2, arg))
         self.events.sort(key=lambda e: e[0])
 
     # ------------------------------------------------------------ choreography
@@ -112,9 +136,18 @@ class Duel(World):
 
     def _clash(self, t, P, power=1.0):
         self.hits.append((t, P[0], P[1], power))
-        self.events += [(t, "clang"), (t - 0.17, "whoosh")]
+        self.events += [(t, "clang" if power > 0.5 else "scrape"), (t - 0.17, "whoosh")]
         self.A.quiet.append(t)
         self.B.quiet.append(t)
+
+    def _voice(self, k, t, what):
+        """effort, pain or cry, in his own voice (the rival's recordings end in b)."""
+        self.events.append((t, what if k is self.hero else what + "b"))
+
+    def _look(self, t0, t1, z, k=None, dx=0.0, up=48.0):
+        """Push the camera in on a knight, or back out."""
+        x = W / 2 if k is None else self.mid - k.d * self.gap / 2 + dx
+        self.cam.to(t0, t1, z, x, self.fy - up)
 
     def _strike(self, a, d, t, kind="high", wind=0.36, push=6.0, settle=True):
         """a cuts at d, who parries. Returns the moment of contact."""
@@ -126,6 +159,8 @@ class Duel(World):
         self._aim(a, t + wind, tc, P, aa, "i", 0.24 if kind != "thrust" else 0.32, 7.0 if kind != "low" else 10.0, twist=3.5)
         self._aim(d, tc - 0.24, tc, P, da, "o", -0.05, 6.0 if kind != "low" else 8.0, twist=1.5)
         self._clash(tc, P)
+        if self.rng.random() < 0.5:
+            self._voice(a, tc - 0.2, "effort")
         # the blades bounce apart, his body gives with the blow
         a.to(tc, tc + 0.12, "o", hand=a.get("hand", tc) + np.array([-3.0, 1.5]), sang=aa + 0.35)
         d.to(tc, tc + 0.12, "o", hand=d.get("hand", tc) + np.array([-4.0, 0.0]), sang=da + 0.3, lean=-0.12)
@@ -214,22 +249,80 @@ class Duel(World):
         self._place(t + L * 0.5, t + L, 76, self.mid + r.uniform(-9, 9))
         return t + L
 
+    def _hurt(self, k, t):
+        """He has been cut: blood, a cry, and it shows on him."""
+        p = WOUNDS[len(k.wounds) % len(WOUNDS)]
+        k.wounds.append((t, p, 1.0))
+        self.bleeds += [("burst", t, k, p), ("drip", t + 0.5, k, p)]
+        self.events.append((t, "cut"))
+        self._voice(k, t + 0.06, "pain")
+        if k is self.hero:
+            k.to(t + 0.02, t + 0.2, "o", **PAIN)
+
+    def _through(self, a, d, t, thrust=False):
+        """a's blade gets past the guard and into him. Returns the moment it lands."""
+        a.to(t, t + 0.36, "s", two=1.0, fore=1.0, **CUTS["thrust" if thrust else "side"][0])
+        self._voice(a, t + 0.3, "cry" if thrust else "effort")
+        tc = t + 0.52
+        self._place(t + 0.12, tc, 56, self.mid + a.d * 5)
+        d.to(t + 0.2, tc, "o", hand=(8.0, 2.0), sang=1.9, lean=-0.06)  # his parry goes the wrong way
+        px, py = self.gap - 3.0, 45.0 if thrust else 47.0  # the height of the wound
+        ang, reach, lean = (0.04, 25.0, 0.34) if thrust else (0.12, 34.0, 0.24)
+        sx, sy = a.shoulder(tc, lean=lean, crouch=7.0, hipx=0.0)
+        a.to(t + 0.36, tc, "i", hand=(px - math.cos(ang) * reach - sx, py - math.sin(ang) * reach - sy), sang=ang, lean=lean,
+             crouch=7.0, twist=4.0)
+        self.events.append((tc - 0.16, "whoosh"))
+        a.quiet.append(tc)
+        self.bleeds.append(("blade", tc, a, None))
+        if not thrust:  # the cut carries on, down and through
+            a.to(tc, tc + 0.2, "o", hand=(13.0, -17.0), sang=-0.85, lean=0.3)
+            a.to(tc + 0.35, tc + 0.9, "s", hand=(8.0, -17.0), sang=-0.55, two=0.0, off=(0.0, -23.0), lean=0.06, crouch=3.0, twist=0.0)
+        return tc
+
+    def _wound(self, a, d, t):
+        """Cut open, he goes down on one knee, holds the wound, then pushes himself back up on his sword."""
+        t = self._through(a, d, t)
+        self._hurt(d, t)
+        d.to(t, t + 0.25, "o", lean=-0.38, hand=(9.0, -4.0), sang=0.9, two=0.0, off=(9.0, -2.0), head=-0.25, twist=-2.0)
+        self._place(t + 0.05, t + 0.7, 84, self.mid + a.d * 10, "o")
+        d.to(t + 0.55, t + 1.05, "i", crouch=19.5, lean=0.42, head=0.5, twist=0.0)
+        d.to(t + 0.55, t + 1.0, "s", fw=1.0, fN=(10.0, 0.0), fF=(-15.0, 1.5), hand=(14.0, -10.0), sang=-1.32, off=(5.0, -8.0), puff=3.2, shake=0.5)
+        self.events += [(t + 1.0, "thud"), (t + 1.2, "breath", 1.6)]
+        self.puffs.append((t + 1.0, self.mid + a.d * self.gap / 2, 0.8))
+        if d is self.hero:
+            self._look(t + 0.1, t + 1.1, 1.75, d)
+        d.to(t + 1.5, t + 1.9, "s", head=-0.12, lean=0.3)  # he looks up at the man who did it
+        d.to(t + 1.9, t + 2.1, "s", **GRIM)
+        self._voice(d, t + 2.15, "effort")
+        d.to(t + 2.1, t + 2.9, "s", crouch=5.0, lean=0.12, fw=0.0, shake=0.0, off=(5.0, -9.0))
+        self._look(t + 2.2, t + 3.0, 1.0)
+        self._guard(a, t + 2.5, t + 3.0)
+        self._guard(d, t + 2.95, t + 3.4, PLOW)
+        self._place(t + 2.7, t + 3.3, 78, W / 2)
+        return t + 3.4
+
     def _plan(self):
         r = self.rng
-        win = self.A if r.random() < 0.5 else self.B
-        lose = self.B if win is self.A else self.A
-        how = str(r.choice(["mercy", "fall", "fall"]))
-        end = self.dur - (10.0 if how == "mercy" else 8.8)  # the ending needs this long
-        takes = dict(exchange=1.3, flurry=2.2, dodge=1.9, duck=1.9, bind=3.1, knee=3.2)
+        hero, foe, how = self.hero, self.foe, self.how
+        win, lose = (foe, hero) if how == "slain" else (hero, foe)
+        end = self.dur - ENDINGS[how]
+        takes = dict(exchange=1.3, flurry=2.2, dodge=1.9, duck=1.9, bind=3.1, knee=3.2, wound=3.95)
         t = self._circle(0.0, 0.7)
         att = lose if r.random() < 0.5 else win
-        bag, last, tries = [], None, 0
+        bag, last, tries, cut = [], None, 0, False
         while t < end - 1.3 and tries < 60:
             tries += 1
             if not bag:
                 bag = ["exchange", "flurry", "dodge", "duck", "bind", "knee"]
                 r.shuffle(bag)
-            mv = bag.pop()
+            room = end - t - takes["wound"]
+            fits = [m for m in bag if takes[m] + 0.2 <= room]
+            if not cut and room >= 0 and (last or not fits):  # nobody comes out of it unhurt
+                mv, cut = "wound", True
+                if how in ("win", "mercy", "fists"):
+                    att = foe  # the one who wins has bled for it
+            else:
+                mv = bag.pop(bag.index(fits[-1])) if not cut and fits else bag.pop()
             if mv == last or t + takes[mv] > end:
                 continue
             last = mv
@@ -241,105 +334,287 @@ class Duel(World):
             tired = 1 + 1.6 * t / end
             self.A.to(t - 0.3, t, puff=tired)
             self.B.to(t - 0.3, t, puff=tired)
-            if r.random() < 0.55 and t + 1.0 < end:
+            if r.random() < 0.55 and t + 1.0 + (0 if cut else takes["wound"]) < end:
                 t = self._circle(t, float(r.uniform(0.6, 1.0)))
             if r.random() < 0.7:
                 att = other
-        self._finale(win, lose, t, how)
+        self.end_at = t
+        self._place(t, t + 0.5, 78, W / 2 - win.d * 14)  # room behind the loser for his retreat
+        self.done = getattr(self, "_end_" + how)(win, lose, t)
+        self.events.append((self.done - 3.0, "hush"))
 
-    def _finale(self, w, l, t, how):
+    # ------------------------------------------------------------ endings
+    def _loses_sword(self, l, t, x1, arc=46.0, flight=0.96, flat=False):
+        """The sword leaves his hand at t and lands at x1, point down in the earth, or flat."""
+        l.sword_until = t
+        d = 1 if x1 > self.mid else -1
+        a1 = (0.04 if d > 0 else math.pi - 0.04) if flat else -math.pi / 2 - 0.22 * d
+        x0 = self.mid - l.d * (self.gap / 2 - 22)
+        self.lost.append((t, t + flight, x0, self.fy - (40 if flat else 62), math.pi / 2 + 0.6 * d, x1, a1, arc, l))
+        self.events += [(t + flight, "plate" if flat else "stick")]
+
+    def _disarm(self, w, l, t):
+        """Three quick cuts; the last takes the sword from his hand."""
         d = w.d
-        self.how = how
-        # room behind the loser for his retreat
-        self._place(t, t + 0.5, 78, W / 2 - d * 16)
         t = self._strike(l, w, t + 0.35, "high", push=2.0, settle=False) + 0.14
         t = self._strike(w, l, t, "low", wind=0.24, push=5.0, settle=False) + 0.12
-        t = self._strike(w, l, t, "high", wind=0.3, push=6.0, settle=False)  # this one takes the sword from his hand
+        t = self._strike(w, l, t, "high", wind=0.3, push=6.0, settle=False)
         self.hits.append((t + 0.02, *self.hits[-1][1:3], 1.4))
-        l.sword_until = t + 0.02
-        land = W / 2 - d * 90  # it sails over the winner and lands behind him, out of reach
-        self.lost = (t + 0.02, t + 0.98, self.mid + d * 6, self.fy - 62, math.pi / 2 - 0.6 * d, land, -math.pi / 2 + 0.22 * d)
-        self.events += [(t + 0.98, "thud")]
+        self._loses_sword(l, t + 0.02, W / 2 - d * 90)  # over the winner's head, out of reach
         # a shove with the hilt; he reels back, arms out
         self._place(t + 0.12, t + 0.42, 44, self.mid + d * 5)
         w.to(t + 0.14, t + 0.36, "i", hand=(17.0, -3.0), sang=1.9, lean=0.36, crouch=8.0, twist=4.0)
         hit = t + 0.38
-        self.events.append((hit, "thud"))
+        self.events += [(hit, "punch"), (hit, "plate")]
+        self._voice(l, hit + 0.05, "pain")
         l.to(t + 0.05, hit, "o", hand=(9.0, 6.0), off=(12.0, 0.0), two=0.0, lean=-0.1)
         l.to(hit, hit + 0.22, "o", lean=-0.42, hand=(14.0, 9.0), off=(15.0, 1.0), head=0.45, twist=-3.0, crouch=6.0)
         self._place(hit, hit + 0.75, 74, self.mid + d * 14, "o")
         w.to(hit + 0.15, hit + 0.75, "s", lean=0.06, crouch=3.0, puff=2.6, **{k: PLOW[k] for k in ("hand", "sang", "twist")})
-        t = hit + 0.62
-        # knees give way
+        return hit + 0.62
+
+    def _knees(self, l, t):
         l.to(t, t + 0.55, "i", crouch=19.5, lean=0.34, hipx=0.0, head=0.5, twist=0.0)
         l.to(t, t + 0.45, "s", fw=1.0, fN=(9.0, 0.0), fF=(-15.0, 1.5))
-        l.to(t, t + 0.6, "s", hand=(9.0, -15.0), off=(3.0, -21.0), puff=3.2)
+        l.to(t, t + 0.6, "s", hand=(9.0, -15.0), off=(3.0, -21.0), two=0.0, puff=3.2)
         self.events.append((t + 0.5, "thud"))
-        self.puffs.append((t + 0.5, self.mid + d * self.gap / 2, 1.0))
-        t += 0.75
-        if how == "mercy":
-            # the point at his throat, a long moment, then it drops and a hand comes out instead
-            self._place(t - 0.3, t + 0.3, 66)
-            w.to(t - 0.2, t + 0.35, "s", hand=(12.0, -9.0), sang=-0.12, two=0.0, off=(-3.0, -20.0), lean=0.08, crouch=2.0, head=0.2)
-            l.to(t, t + 0.5, "s", head=-0.3, lean=0.12)
-            t += 1.5
-            w.to(t, t + 0.8, "s", hand=(-3.0, -22.0), sang=-1.9, puff=1.4)
-            self._place(t + 0.3, t + 1.1, 47)
-            w.to(t + 0.9, t + 1.6, "s", off=(20.0, -11.0), lean=0.3, crouch=6.0)
-            l.to(t + 1.1, t + 1.8, "s", hand=(18.0, 5.0), head=-0.35)
-            t += 1.95
-            l.to(t, t + 0.9, "s", crouch=3.0, lean=0.05, fw=0.0, head=0.0, hand=(20.0, -7.0), off=(1.0, -22.0), puff=1.6)
-            w.to(t, t + 0.9, "s", lean=-0.06, crouch=3.0, off=(20.0, -7.0))
-            t += 1.4
-            w.to(t, t + 0.7, "s", lean=0.03, off=(3.0, -22.0))
-            l.to(t, t + 0.7, "s", hand=(5.0, -21.0), head=0.45)  # a bow of the head
-        else:
-            # he tries to rise, cannot, and goes down on his back
-            l.to(t, t + 0.55, "s", crouch=14.0, lean=0.5, hand=(9.0, -19.0), head=0.1)
-            t += 0.75
-            l.to(t, t + 0.5, "i", crouch=26.0, lean=-0.45, hipx=-4.0, hand=(9.0, 3.0), off=(10.0, -4.0), head=0.1, twist=0.0)
-            l.to(t, t + 0.5, "s", fN=(14.0, 0.0), fF=(9.0, 0.0))
-            l.to(t + 0.5, t + 0.8, "i", crouch=31.5, lean=-1.50, hipx=-7.0, head=-1.05)
-            l.to(t + 0.5, t + 1.1, "s", hand=(2.0, 9.0), off=(-14.0, -3.0), fN=(15.0, 0.0), fF=(24.0, 0.0))
-            self.events.append((t + 0.76, "thud"))
-            self.puffs += [(t + 0.76, self.mid + d * (self.gap / 2 + 20), 1.6)]
-            l.to(t + 1.1, t + 1.6, "i", hand=(9.0, -1.5))
-            l.to(t + 1.3, t + 2.6, "s", fN=(24.0, 0.0), puff=2.2)
-            # the winner lowers his sword, looks down at him, then up at the sky
-            w.to(t + 0.4, t + 1.3, "s", hand=(5.0, -21.0), sang=-0.95, two=0.0, off=(0.0, -23.0), lean=0.05, crouch=2.0, head=0.4)
-            w.to(t + 2.3, t + 3.3, "s", head=-0.42, lean=-0.07, puff=2.0)
+        self.puffs.append((t + 0.5, self.mid - l.d * self.gap / 2, 1.0))
+        return t + 0.75
+
+    def _down(self, l, t):
+        """Over onto his back. He hits the ground 0.76 s after t."""
+        l.to(t, t + 0.5, "i", crouch=26.0, lean=-0.45, hipx=-4.0, hand=(9.0, 3.0), off=(10.0, -4.0), two=0.0, head=0.1, twist=0.0)
+        l.to(t, t + 0.5, "s", fw=1.0, fN=(14.0, 0.0), fF=(9.0, 0.0))
+        l.to(t + 0.5, t + 0.8, "i", crouch=31.5, lean=-1.50, hipx=-7.0, head=-1.05)
+        l.to(t + 0.5, t + 1.1, "s", hand=(2.0, 9.0), off=(-14.0, -3.0), fN=(15.0, 0.0), fF=(24.0, 0.0), sang=0.1)
+        self.events.append((t + 0.76, "thud"))
+        self.puffs.append((t + 0.76, self.mid - l.d * (self.gap / 2 + 20), 1.6))
+        l.to(t + 1.1, t + 1.6, "i", hand=(9.0, -1.5))
+        return t + 1.1
+
+    def _end_mercy(self, w, l, t):
+        t = self._knees(l, self._disarm(w, l, t))
+        # the point at his throat, a long moment, then it drops and a hand comes out instead
+        self._place(t - 0.3, t + 0.3, 66)
+        w.to(t - 0.2, t + 0.35, "s", hand=(12.0, -9.0), sang=-0.12, two=0.0, off=(-3.0, -20.0), lean=0.08, crouch=2.0, head=0.2)
+        l.to(t, t + 0.5, "s", head=-0.3, lean=0.12)
+        self._look(t, t + 1.0, 1.45, w, w.d * 26)
+        self.events.append((t + 0.1, "breath", 2.2))
+        t += 1.5
+        w.to(t - 1.0, t - 0.7, "s", shake=0.9)  # the arm trembles: he could
+        w.to(t, t + 0.8, "s", hand=(-3.0, -22.0), sang=-1.9, puff=1.4, shake=0.0)
+        self._place(t + 0.3, t + 1.1, 47)
+        w.to(t + 0.9, t + 1.6, "s", off=(20.0, -11.0), lean=0.3, crouch=6.0)
+        l.to(t + 1.1, t + 1.8, "s", hand=(18.0, 5.0), head=-0.35)
+        t += 1.95
+        self.events += [(t - 0.15, "plate"), (t + 0.2, "peace", self.mood), (t + 0.9, "sigh")]
+        l.to(t, t + 0.9, "s", crouch=3.0, lean=0.05, fw=0.0, head=0.0, hand=(20.0, -7.0), off=(1.0, -22.0), puff=1.6)
+        w.to(t, t + 0.9, "s", lean=-0.06, crouch=3.0, off=(20.0, -7.0))
+        t += 1.4
+        w.to(t, t + 0.7, "s", lean=0.03, off=(3.0, -22.0))
+        l.to(t, t + 0.7, "s", hand=(5.0, -21.0), head=0.45)  # a bow of the head
+        return t + 1.0
+
+    def _end_win(self, w, l, t):
+        """The other falls. The winner stands over him, and what it cost him comes out: he sinks to his knee."""
+        t = self._through(w, l, self._disarm(w, l, t) - 0.2)
+        self._hurt(l, t)
+        self._place(t + 0.05, t + 0.5, 74, None, "o")
+        t = self._knees(l, t + 0.15)
+        l.to(t, t + 0.55, "s", crouch=14.0, lean=0.5, hand=(9.0, -19.0), head=0.1)  # he tries to rise and cannot
+        t += 0.65
+        self._down(l, t)
+        self.bleeds.append(("pool", t + 0.9, l, 18))
+        l.to(t + 1.3, t + 2.6, "s", fN=(24.0, 0.0), puff=2.2)
+        w.to(t + 0.4, t + 1.2, "s", hand=(6.0, -20.0), sang=-0.95, two=0.0, off=(4.0, -9.0), lean=0.16, crouch=4.0, head=0.4)
+        w.to(t + 1.0, t + 1.3, "s", eye=1.0)
+        self._look(t + 0.9, t + 2.0, 1.8, w)
+        self.events += [(t + 1.0, "breath", 2.6), (t + 2.3, "peace", self.mood)]
+        t += 2.0
+        w.to(t, t + 0.7, "i", crouch=19.5, lean=0.36, hand=(15.0, -8.0), sang=-1.36, head=0.45, eye=0.0, puff=3.0)
+        w.to(t, t + 0.55, "s", fw=1.0, fN=(10.0, 0.0), fF=(-15.0, 1.5))
+        self.events += [(t + 0.62, "thud"), (t + 2.0, "sigh")]
+        self._look(t, t + 0.9, 1.9, w, 0, 36)
+        w.to(t + 1.4, t + 2.4, "s", head=-0.32, lean=0.16, eye=1.0, puff=1.8)  # then up at the sky
+        return t + 2.6
+
+    def _end_rise(self, w, l, t):
+        """Struck down flat. He gets up, bleeding, and walks; now it is the other who gives ground."""
+        d = w.d
+        t = self._through(l, w, t + 0.2)
+        self._hurt(w, t)
+        w.to(t, t + 0.25, "o", lean=-0.40, hand=(8.0, 0.0), two=0.0, head=-0.2, twist=-2.0)
+        self._place(t + 0.05, t + 0.7, 82, W / 2 - d * 8, "o")
+        self._down(w, t + 0.25)
+        self.bleeds.append(("pool", t + 1.3, w, 15))
+        self._look(t + 0.5, t + 1.5, 1.7, w, -d * 14, 26)
+        w.to(t + 1.3, t + 1.8, "s", eye=0.0, puff=3.0)
+        self.events += [(t + 1.3, "heart", 2.0), (t + 1.3, "breath", 2.4)]
+        t += 2.2
+        w.to(t - 0.1, t + 0.1, "s", **GRIM)
+        self._voice(w, t + 0.1, "effort")
+        w.to(t, t + 0.6, "s", crouch=30.0, lean=-0.10, head=0.2, hand=(6.0, -16.0), sang=-0.5, off=(-9.0, -17.0), fN=(14.0, 0.0), fF=(6.0, 0.0))
+        w.to(t + 0.6, t + 1.15, "s", crouch=19.5, lean=0.42, hipx=0.0, hand=(14.0, -10.0), sang=-1.3, off=(5.0, -8.0), fN=(10.0, 0.0), fF=(-15.0, 1.5))
+        self._voice(w, t + 1.3, "effort")
+        w.to(t + 1.25, t + 2.0, "s", crouch=4.5, lean=0.2, fw=0.0, hand=(6.0, -21.0), sang=-0.8, head=0.0)
+        l.to(t + 1.0, t + 1.6, "s", hand=(9.0, -8.0), sang=0.9, two=1.0, lean=-0.08, head=-0.1)
+        self._look(t + 1.5, t + 2.6, 1.25, w, d * 24)
+        t += 2.05
+        for i in range(3):  # step by step, a bad leg, the blade hanging; the other backs away
+            self._place(t, t + 0.55, 80 - 4 * i, self.mid + d * 9)
+            w.to(t, t + 0.3, "s", lean=0.28, crouch=7.0)
+            w.to(t + 0.3, t + 0.6, "s", lean=0.16, crouch=4.0)
+            t += 0.6
+        self._voice(w, t + 0.2, "cry")
+        t = self._strike(w, l, t, "high", wind=0.32, push=6.0, settle=False)
+        self.hits.append((t + 0.02, *self.hits[-1][1:3], 1.4))
+        self._loses_sword(l, t + 0.02, W / 2 - d * 88)
+        l.to(t + 0.05, t + 0.35, "o", lean=-0.35, hand=(13.0, 7.0), off=(13.0, 0.0), two=0.0, crouch=6.0)
+        self._place(t + 0.05, t + 0.6, 66, None, "o")
+        t = self._knees(l, t + 0.5)
+        self.events += [(t, "breath", 2.4), (t + 0.8, "peace", self.mood)]
+        w.to(t - 0.6, t + 0.2, "s", hand=(5.0, -21.0), sang=-0.9, two=0.0, off=(4.0, -9.0), lean=0.08, crouch=2.5, head=0.15, puff=3.0, twist=0.0)
+        self._look(t - 0.2, t + 0.9, 1.8, w)
+        w.to(t + 0.9, t + 1.7, "s", head=-0.3, lean=-0.06, puff=2.0)
+        return t + 2.0
+
+    def _punch(self, a, d, t, power=1.0, wind=0.24):
+        """A bare fist (gauntlet) to the head. Returns the moment it lands."""
+        near = self.rng.random() < 0.65
+        fist = "hand" if near else "off"
+        a.to(t, t + wind, "s", **{**FISTS, fist: (-5.0, -5.0), "twist": -3.5 if near else 3.0, "lean": -0.02})
+        tc = t + wind + 0.12
+        self._place(t + 0.06, tc, 40, self.mid + a.d * 5 * power)
+        a.to(t + wind, tc, "i", **{fist: (24.0, 5.0)}, twist=4.0 if near else -3.0, lean=0.36, crouch=7.0)
+        self._voice(a, tc - 0.14, "effort")
+        self.events += [(tc, "punch"), (tc + 0.01, "plate")]
+        a.quiet.append(tc)
+        d.to(tc, tc + 0.14, "o", head=-0.55, lean=-0.30 * power, hand=(9.0, -8.0), off=(8.0, -10.0), twist=-3.0)
+        x = self.mid + a.d * (self.gap / 2 - 9)
+        for _ in range(int(5 * power)):
+            self.blood.drop(tc, x, self.fy - 62, a.d * self.rng.uniform(5, 50), self.rng.uniform(-60, 0))
+        if d is self.hero:
+            d.to(tc, tc + 0.1, "o", **PAIN)
+            d.to(tc + 0.5, tc + 0.7, "s", **GRIM)
+        a.to(tc + 0.08, tc + 0.38, "s", **FISTS)
+        return tc
+
+    def _end_fists(self, w, l, t):
+        """Both swords go. What is left is fists, holding on, and who stays up longer."""
+        d = w.d
+        t = self._strike(l, w, t + 0.1, "high", push=3.0, settle=False)
+        self.hits.append((t + 0.02, *self.hits[-1][1:3], 1.4))
+        self._loses_sword(l, t + 0.02, W / 2 - d * 92)
+        self._loses_sword(w, t + 0.04, W / 2 + d * 92, 38.0, 0.9)
+        self._place(t + 0.05, t + 0.5, 72, W / 2, "o")
+        for k in (w, l):
+            k.to(t + 0.05, t + 0.3, "o", lean=-0.25, hand=(12.0, 3.0), off=(13.0, -2.0), two=0.0)
+            k.to(t + 0.4, t + 0.85, "s", **FISTS)
+        t += 0.95
+        for a, b in ((l, w), (w, l), (l, w)):
+            t = self._punch(a, b, t) + 0.34
+            b.to(t - 0.12, t + 0.16, "s", **FISTS)
+        # they hold on to each other, too tired to let go
+        self._place(t, t + 0.35, 31, W / 2)
+        self._look(t, t + 1.0, 1.6)
+        for k in (w, l):
+            k.to(t, t + 0.35, "s", hand=(19.0, 2.0), off=(18.0, -5.0), lean=0.36, crouch=9.0, head=0.25, shake=0.8, puff=3.2, twist=0.0)
+        self.events += [(t + 0.3, "plate"), (t + 0.35, "breath", 1.5), (t + 0.4, "cloth")]
+        for i in range(3):
+            self._place(t + 0.4 + i * 0.4, t + 0.8 + i * 0.4, 31, W / 2 + (6, -6, 5)[i] * d)
+        t += 1.65
+        self._voice(w, t, "cry")
+        w.to(t, t + 0.2, "o", hand=(24.0, 0.0), off=(23.0, -4.0), shake=0.0)
+        l.to(t, t + 0.25, "o", lean=-0.25, hand=(10.0, -5.0), off=(9.0, -8.0), shake=0.0)
+        self._place(t + 0.02, t + 0.35, 46, None, "o")
+        self._look(t + 0.1, t + 0.8, 1.0)
+        t = self._punch(w, l, t + 0.3, 1.5, 0.34)
+        self._place(t + 0.05, t + 0.5, 62, self.mid + d * 5, "o")
+        self._down(l, t + 0.1)
+        self._voice(l, t + 0.1, "pain")
+        # nobody cheers: he stands swaying, then his own legs go
+        w.to(t + 0.4, t + 1.1, "s", hand=(5.0, -22.0), off=(3.0, -23.0), lean=0.22, crouch=6.0, head=0.4, twist=0.0)
+        w.to(t + 0.6, t + 0.9, "s", eye=1.0)
+        self.events += [(t + 0.9, "breath", 3.0), (t + 1.9, "peace", self.mood), (t + 3.0, "sigh")]
+        self._look(t + 0.8, t + 1.9, 1.7, w, 0, 40)
+        t += 1.5
+        w.to(t, t + 0.65, "i", crouch=19.5, lean=0.30, hand=(9.0, -15.0), off=(6.0, -18.0))
+        w.to(t, t + 0.5, "s", fw=1.0, fN=(9.0, 0.0), fF=(-15.0, 1.5))
+        self.events.append((t + 0.58, "thud"))
+        w.to(t + 1.0, t + 1.9, "s", lean=0.10, head=-0.30, eye=0.0, puff=2.0)
+        return t + 2.2
+
+    def _end_slain(self, w, l, t):
+        """Run through. A long moment face to face, the blade comes out, and he goes down for good."""
+        d = w.d
+        t = self._strike(l, w, t + 0.3, "side", push=3.0, settle=False) + 0.1
+        t = self._through(w, l, t, thrust=True)
+        self.first = w  # drawn first, so the blade goes in at the front and comes out behind him
+        self._hurt(l, t)
+        l.to(t, t + 0.18, "o", lean=0.16, head=0.45, hand=(14.0, -6.0), sang=-0.3, two=0.0, off=(12.0, -9.0), crouch=5.0, twist=0.0, shake=0.7, puff=0.5)
+        self._loses_sword(l, t + 0.55, self.mid + d * 8, 2.0, 0.36, flat=True)
+        self._look(t + 0.1, t + 0.9, 1.9, l)
+        l.to(t + 0.7, t + 1.2, "s", head=-0.05)  # he looks the other in the eye
+        self.events += [(t + 0.1, "gasp"), (t + 0.5, "heart", 6.0)]
+        out = t + 1.35
+        w.to(out - 0.1, out + 0.35, "s", hand=(-2.0, -13.0), sang=0.0, lean=-0.04, twist=-1.0, crouch=4.0)
+        self._place(out, out + 0.6, 78, self.mid + d * 5, "o")
+        self.events.append((out, "cut"))
+        self.bleeds += [("burst", out, l, WOUNDS[0])]
+        l.to(out, out + 0.3, "o", lean=-0.14, off=(5.0, -7.0), hand=(8.0, -10.0), head=0.35, shake=0.2)
+        w.to(out + 0.6, out + 1.4, "s", hand=(5.0, -21.0), sang=-0.95, two=0.0, off=(0.0, -23.0), lean=0.05, crouch=2.0, head=0.3)
+        t = self._knees(l, out + 0.75)
+        l.to(t - 0.7, t, "s", off=(5.0, -8.0))
+        self._look(t - 0.8, t + 0.4, 1.9, l, 0, 38)
+        self.events += [(t + 0.1, "breath", 1.5), (t + 1.75, "dying"), (t + 3.4, "peace", self.mood)]
+        l.to(t + 0.3, t + 1.3, "s", head=-0.42, lean=0.04, puff=2.2)  # the sky, once more
+        t += 1.75
+        l.to(t, t + 0.4, "s", eye=0.0)
+        self._down(l, t + 0.15)
+        self.bleeds.append(("pool", t + 1.0, l, 24))
+        self._look(t + 0.2, t + 1.5, 1.7, l, d * 14, 24)
+        l.to(t + 1.2, t + 3.0, "s", puff=0.0, shake=0.0, off=(-12.0, -2.0))  # the breath stops
+        w.to(t + 1.0, t + 1.9, "s", head=0.6, lean=0.12)
+        return t + 3.0
 
     # ------------------------------------------------------------ frame
-    def _dust(self, f, t):
+    def _dust(self, f, t, cam):
         col = np.array([190, 170, 140], np.float32) * self.tint
+        z, ox, oy = cam
         for t0, x, s in self.puffs:
             u = (t - t0) / (0.35 + 0.3 * s)
             if 0 <= u < 1:
                 r = np.random.default_rng(int(t0 * 97 + x))
                 for _ in range(int(5 + 9 * s)):
                     a = r.uniform(-1, 1)
-                    _px(f, x + a * (5 + 13 * s * u), self.fy - r.uniform(0, 5) * s * math.sin(u * 2.4), col, 0.45 * (1 - u))
+                    _px(f, (x + a * (5 + 13 * s * u)) * z + ox, (self.fy - r.uniform(0, 5) * s * math.sin(u * 2.4)) * z + oy, col, 0.45 * (1 - u))
 
     def render(self, t: float = 0.0) -> np.ndarray:
-        f = self.bg.render(t).astype(np.float32)
-        if self.lost and t >= self.lost[0]:
-            t0, t1, x0, y0, a0, x1, a1 = self.lost
-            u = min((t - t0) / (t1 - t0), 1.0)
-            y1 = self.fy + 1 - (BLADE - 6) * math.sin(-a1)
-            spin = a0 + (a1 + 2 * math.pi * (-1 if x1 > x0 else 1) - a0) * u
+        cam = z, ox, oy = self.cam.at(t)
+        f = self.cam.view(self.bg.render(t).astype(np.float32), cam)
+        self.blood.draw(f, t, cam)
+        for t0, t1, x0, y0, a0, x1, a1, arc, whose in self.lost:
+            if t < t0:
+                continue
+            u, flat = min((t - t0) / (t1 - t0), 1.0), math.sin(a1) > -0.5
+            y1 = self.fy + 1 - (0 if flat else (BLADE - 6) * math.sin(-a1))
+            spin = a0 + (a1 + (0 if flat else 2 * math.pi * (-1 if x1 > x0 else 1)) - a0) * u
             x = x0 + (x1 - x0) * u
-            y = y0 + (y1 - y0) * u * u - 46 * 4 * u * (1 - u)
-            c = self.A.c
+            y = y0 + (y1 - y0) * u * u - arc * 4 * u * (1 - u)
             if u >= 1:
-                spin = a1 + 0.10 * math.exp(-(t - t1) * 5) * math.sin((t - t1) * 38)  # it quivers where it lands
-                ell(f, x1 + 4, self.fy + 1, 7, 2, 0.4)
-            loose(f, [(x, y, 1.0, lambda k: sword(k, (0, 0), spin, 1.0, c, buried=9.0 if u >= 1 else 0.0))], rim=self.A.rim)
-        for k in (self.A, self.B):
-            k.draw(f, t)
-        self._dust(f, t)
+                spin = a1 if flat else a1 + 0.10 * math.exp(-(t - t1) * 5) * math.sin((t - t1) * 38)  # it quivers where it lands
+                ell(f, (x1 + 4) * z + ox, (self.fy + 1) * z + oy, 7 * z, 2 * z, 0.4)
+            red = whose.blood_on_blade(t)
+            loose(f, [(x * z + ox, y * z + oy, z, lambda k: sword(k, (0, 0), spin, 1.0, whose.c, buried=9.0 if u >= 1 and not flat else 0.0, blood=red))],
+                  rim=self.A.rim)
+        order = (self.A, self.B) if self.first is None else (self.first, self.B if self.first is self.A else self.A)
+        for k in order:
+            k.draw(f, t, cam=cam)
+        self.blood.draw(f, t, cam, marks=False)
+        self._dust(f, t, cam)
         flash = 0.0
         for t0, x, y, p in self.hits:  # sparks where the blades meet
-            dt = t - t0
+            dt, x, y = t - t0, x * z + ox, y * z + oy
             if 0 <= dt < 0.5:
                 r = np.random.default_rng(int(t0 * 1000))
                 for _ in range(int(18 * p) + 3):
@@ -386,16 +661,15 @@ class Rest(World):
         k.to(4.2, 5.0, "s", off=(16.0, -3.0), lean=-0.2, puff=1.8)          # a long breath out
         k.to(5.1, 6.7, "s", lean=-1.42, crouch=31.8, head=-1.0, hand=(-10.0, 1.5), off=(-12.0, 1.0), fN=(17.0, 0.0),
              fF=(23.0, 0.0), puff=1.3)
-        k.to(5.6, 6.6, "s", smile=0.5, brow=0.2)
-        k.to(7.2, 8.4, "s", fF=(26.0, 0.0), smile=0.7)
+        k.to(7.2, 8.4, "s", fF=(26.0, 0.0))
         if dur > 12:  # reaches for the sky, slowly closes his hand, and lets it rest on his chest
-            k.to(9.0, 10.6, "s", hand=(6.0, 24.0), smile=0.3, brow=0.6)
+            k.to(9.0, 10.6, "s", hand=(6.0, 24.0))
             k.to(11.6, 12.4, "s", hand=(5.0, 20.0))
-            k.to(12.8, 14.0, "s", hand=(11.0, 6.5), smile=0.9, brow=0.0)
+            k.to(12.8, 14.0, "s", hand=(11.0, 6.5))
             k.to(14.6, 15.6, "s", eye=0.0, puff=1.6)
             k.to(dur - 1.2, dur - 0.8, "s", eye=1.0)
         k.bake(dur)
-        self.events = [(tt, "step") for tt, _ in k.steps if tt < 3] + [(3.95, "thud")]
+        self.events = [(tt, "step") for tt, _ in k.steps if tt < 3] + [(3.95, "plate"), (4.3, "sigh"), (5.2, "cloth"), (6.6, "breathslow", dur - 7.5)]
         if mood in ("night", "dusk"):
             self.events.append((None, "crickets"))
         elif season != "winter":
@@ -479,8 +753,9 @@ class Vista(World):
         self.fx = ["sparkles"] if self.kind != "sun" else ["motes"]
         k = self.k = Knight(self.fy, 1, int(rng.integers(0, len(LOOKS))), self.K, sword=False, seed=0.9, wind=-1.1,
                             tint=self.tint, rim=v["rim"], light=(0.8, -0.6), x=26.0, stance=6.0, lean=0.30, head=0.5, crouch=5.0,
-                            hand=(7.0, -8.0), off=(6.0, -21.0), puff=2.0, smile=-0.5, brow=0.7, eye=1.0)
+                            hand=(7.0, -8.0), off=(6.0, -21.0), puff=2.0, eye=1.0)
         k.pierced = True
+        k.wounds.append((-4.0, (5.5, 15.5), 1.0))
         # tired steps, each with a pause
         x, t = 26.0, 0.25
         for step, lean in ((20, 0.36), (17, 0.30), (18, 0.38), (17, 0.26)):
@@ -488,20 +763,26 @@ class Vista(World):
             k.to(t + 0.75, t + 1.0, "s", lean=lean - 0.07, crouch=4.0)
             x += step
             t += 1.0
-        k.to(t - 0.5, t + 0.8, "s", head=-0.22, brow=0.9, smile=-0.1)                   # he sees it
+        k.to(t - 0.5, t + 0.8, "s", head=-0.22)                   # he sees it
         k.to(t + 0.5, t + 1.7, "s", lean=0.02, crouch=2.0, hand=(4.0, -20.0), off=(5.0, -22.0), puff=2.6)
         t += 1.7
         self.t_open = t
-        k.to(t, t + 1.9, "s", hand=(19.0, 10.0), off=(23.0, -2.0), lean=-0.20, head=-0.42, smile=0.6, twist=-2.0)  # opens his arms
-        k.to(t + 1.9, t + 3.4, "s", hand=(16.0, 15.0), off=(23.0, 3.0), lean=-0.25, eye=0.0, smile=1.0, brow=0.3)
+        k.to(t, t + 1.9, "s", hand=(19.0, 10.0), off=(23.0, -2.0), lean=-0.20, head=-0.42, twist=-2.0)  # opens his arms
+        k.to(t + 1.9, t + 3.4, "s", hand=(16.0, 15.0), off=(23.0, 3.0), lean=-0.25, eye=0.0)
         t += 3.6
         k.to(t, t + 1.3, "s", crouch=19.5, lean=-0.05, fw=1.0, fN=(9.0, 0.0), fF=(-15.0, 1.5), hand=(18.0, 6.0), off=(22.0, -5.0), eye=1.0)
         self.events = [(t + 1.15, "thud"), (self.t_open + 0.5, "chime"), (self.t_open + 2.2, "chime")]
         k.to(t + 1.6, t + 3.0, "s", hand=(20.0, 9.0), off=(23.0, 0.0), lean=-0.16, head=-0.45, puff=1.5)
         if dur > t + 5.5:
             k.to(t + 3.6, t + 5.0, "s", hand=(9.0, -12.0), off=(9.0, -14.0), lean=0.1, head=-0.15, eye=0.0, puff=1.0)
+        e = max(dur - 2.6, t + 3.2)  # and then the strength goes out of him, all at once
+        k.to(e, e + 0.7, "i", hand=(7.0, -20.0), off=(6.0, -21.0), head=0.62, lean=0.30, eye=0.0, puff=0.2)
         k.bake(dur)
+        self.blood = Blood(self.fy, seed)
+        self.blood.drip(0.2, dur, lambda u: k.body_point(u, (-24, 11)), 0.35, 0.04)
+        self.blood.drip(0.4, dur, lambda u: k.body_point(u, (6, 12)), 0.6, 0.04)
         self.events += [(tt, "step") for tt, _ in k.steps]
+        self.events += [(0.4, "breath", 4.5), (self.t_open + 0.3, "sigh"), (e - 4.0, "heart", 4.2), (e, "sigh"), (e + 0.4, "plate")]
         self.focus = (int(W * 0.5), self.fy - 40)
 
     def render(self, t: float = 0.0) -> np.ndarray:
@@ -531,6 +812,7 @@ class Vista(World):
             f[(self.yy >= r) & (self.yy < r + 2)] = np.minimum(col * 1.25 + 12, 255)
             f[(self.yy >= r + 9) & (bayer(H, W) < np.clip((self.yy - r - 9) / 30, 0, 0.8))] = col * 0.84
         f[self.cliff] = self.rock[self.cliff]
+        self.blood.draw(f, t)
         self.k.draw(f, t)
         # petals of light, carried off by the wind; some leave from his heart
         pc = rgb(v["petals"])
@@ -615,29 +897,29 @@ class KnightRoom(World):
     def _stretch(self, k, t, P):
         """Leans back and stretches, hands up and behind his head."""
         k.to(t, t + 0.9, "s", hand=(5.0, 21.0), off=(9.0, 21.0), lean=-0.16, head=-0.30, eye=0.0, puff=2.2)
-        k.to(t + 1.3, t + 2.0, "s", hand=(-9.0, 8.0), off=(-7.0, 8.5), lean=-0.24, head=-0.12, eye=1.0, smile=0.6)
-        k.to(t + 3.5, t + 4.2, "s", smile=0.0, puff=0.8, **P)
+        k.to(t + 1.3, t + 2.0, "s", hand=(-9.0, 8.0), off=(-7.0, 8.5), lean=-0.24, head=-0.12, eye=1.0)
+        k.to(t + 3.5, t + 4.2, "s", puff=0.8, **P)
         return t + 4.25
 
     def _lounge(self, k, t, P):
         """Slides down in the chair, legs out, tapping a foot, and watches the screen."""
         k.to(t, t + 0.9, "s", lean=-0.30, hipx=5.0, fN=(31.0, 0.0), fF=(27.0, 0.0), toe=0.3, hand=(8.0, -18.0), off=(9.0, -16.0),
-             head=0.05, smile=0.3)
+             head=0.05)
         for q in range(4):
             k.to(t + 1.2 + q * 0.3, t + 1.5 + q * 0.3, "s", toe=0.3 if q % 2 else 0.6)
-        k.to(t + 3.4, t + 4.2, "s", hipx=0.0, fN=(19.0, 0.0), fF=(14.0, 0.0), toe=0.0, smile=0.0, **P)
+        k.to(t + 3.4, t + 4.2, "s", hipx=0.0, fN=(19.0, 0.0), fF=(14.0, 0.0), toe=0.0, **P)
         return t + 4.25
 
     def _laugh(self, k, t, P):
         """Something on the screen is funny."""
-        k.to(t, t + 0.3, "s", lean=0.22, head=0.0, brow=0.8)
-        k.to(t + 0.6, t + 0.95, "s", lean=-0.10, head=-0.28, smile=1.0, eye=0.0, hand=(8.0, -13.0), off=(14.0, -14.0))
+        k.to(t, t + 0.3, "s", lean=0.22, head=0.0)
+        k.to(t + 0.6, t + 0.95, "s", lean=-0.10, head=-0.28, eye=0.0, hand=(8.0, -13.0), off=(14.0, -14.0))
         for q in range(6):
             s = t + 0.95 + q * 0.17
             k.to(s, s + 0.085, "s", lean=-0.10 + 0.07 * (1 - q / 7))
             k.to(s + 0.085, s + 0.17, "s", lean=-0.10)
-        k.to(t + 2.1, t + 2.5, "s", eye=1.0, head=0.18, smile=0.7)
-        k.to(t + 2.7, t + 3.3, "s", smile=0.0, brow=0.0, **P)
+        k.to(t + 2.1, t + 2.5, "s", eye=1.0, head=0.18)
+        k.to(t + 2.7, t + 3.3, "s", **P)
         return t + 3.35
 
     def _sip(self, k, t, P):
@@ -648,9 +930,9 @@ class KnightRoom(World):
         k.to(t + 1.6, t + 2.0, "s", hand=(11.0, 4.6), head=-0.30)
         k.to(t + 0.95, t + 1.35, "s", visor=1.0)  # lifts the visor to drink
         k.to(t + 2.75, t + 3.1, "s", visor=0.0)
-        k.to(t + 2.3, t + 2.7, "s", hand=(12.0, 1.0), head=0.05, eye=1.0, smile=0.6)
+        k.to(t + 2.3, t + 2.7, "s", hand=(12.0, 1.0), head=0.05, eye=1.0)
         k.to(t + 2.7, t + 3.3, "s", hand=(25.0, -11.5), lean=0.2)
-        k.to(t + 3.45, t + 4.0, "s", smile=0.0, **P)
+        k.to(t + 3.45, t + 4.0, "s", **P)
         return t + 4.05
 
     def _holding(self, t):

@@ -301,6 +301,48 @@ def real_call(kind, rng, max_len=3.0):
     return x
 
 
+_CLIPS: dict = {}
+_LAST: dict = {}
+
+
+def real_hit(kind, rng, bend=0.05):
+    """One short recorded sound (a blade, a grunt, a splash) whole, or None. Never the same take twice in a
+    row, and each time a touch higher or lower, so a long fight doesn't sound like a loop."""
+    files = recordings(kind)
+    if not files:
+        return None
+    if len(files) > 1 and _LAST.get(kind) in files:
+        files = [f for f in files if f != _LAST[kind]]
+    path = _LAST[kind] = files[int(rng.integers(0, len(files)))]
+    if path not in _CLIPS:
+        _CLIPS[path] = _decode(path)
+    x = _CLIPS[path]
+    k = 1 + rng.uniform(-bend, bend)
+    return np.interp(np.arange(0, len(x) - 1, k), np.arange(len(x)), x)
+
+
+def _hit(out, kind, rng, at, gain, bend=0.05):
+    x = real_hit(kind, rng, bend)
+    if x is None:
+        return False
+    place(out, x, max(at, 0.0), gain)
+    return True
+
+
+def _stretch(out, kind, rng, at, length, gain, fade=0.6):
+    """A longer recording (breathing, bubbles, purring) from at, for length seconds, fading in and out."""
+    i, n = int(max(at, 0) * SR), int(max(length, 0.5) * SR)
+    n = min(n, len(out) - i)
+    if n < SR // 4:
+        return
+    b = real_bed(kind, rng, n)
+    if b is not None:
+        k = min(int(fade * SR), n // 3)
+        b[:k] *= np.linspace(0, 1, k)
+        b[-k:] *= np.linspace(1, 0, k)
+        out[i:i + n] += b * gain
+
+
 def _bed(out, kind, rng, gain):
     b = real_bed(kind, rng, len(out))
     if b is not None:
@@ -436,15 +478,67 @@ def waterfall(rng, n):
     return shaped_noise(rng, n, 200, 6000, 0.8) * (0.85 + 0.15 * smooth_env(rng, n, 1.0))
 
 
+def heartbeat(rng, L):
+    """His own heart, felt more than heard: two low thumps, slower and weaker until it stops."""
+    n = int(L * SR)
+    out = np.zeros(n + SR)
+    t, gap = 0.0, 0.78
+    while t < L - 0.3:
+        fade = 1 - 0.65 * t / L
+        for d, a, f in ((0.0, 1.0, 52), (0.22, 0.7, 60)):
+            m = int(0.22 * SR)
+            u = _t(m)
+            place(out, np.sin(2 * np.pi * (f - 60 * u) * u) * np.minimum(1, u / 0.012) * np.exp(-u * 17), t + d, a * fade)
+        t += gap
+        gap *= 1.13
+    return out[:n]
+
+
+# Everything a fight is made of is a real recording (see audio/sfx/CREDITS.md): kind -> layers of (recording, loudness).
+# The voices ending in b are the other man's.
+STRUCK = {"clang": [("steel", 0.46)], "scrape": [("scrape", 0.16)], "step": [("step", 0.13)], "plate": [("plate", 0.10)],
+          "thud": [("fall", 0.34), ("plate", 0.13)], "stick": [("fall", 0.18), ("steel", 0.07)],
+          "cut": [("cut", 0.34)], "punch": [("punch", 0.42)], "cloth": [("cloth", 0.10)], "splash": [("splash", 0.26)],
+          "effort": [("effort", 0.17)], "effortb": [("effortb", 0.14)], "pain": [("pain", 0.32)], "painb": [("painb", 0.26)],
+          "cry": [("cry", 0.30)], "cryb": [("cryb", 0.26)], "dying": [("dying", 0.30)], "gasp": [("gasp", 0.28)],
+          "sigh": [("sigh", 0.20)], "sip": [("sip", 0.14)]}
+VOICES = {"effort", "effortb", "pain", "painb", "cry", "cryb", "dying", "gasp", "sigh"}
+STRETCHES = {"breath": 0.17, "breathslow": 0.09, "bubbles": 0.20, "purr": 0.22}
+FALLBACK = {"clang": lambda g: clang(g) * 0.3, "scrape": lambda g: scrape(g) * 0.09, "step": lambda g: step(g) * 0.2,
+            "thud": lambda g: thud(g) * 0.32, "stick": lambda g: thud(g) * 0.2, "sip": lambda g: sip(g) * 0.12}
+
+
 def life_sounds(out, dur, rng, events):
-    """Sounds for the animals and natural events in a 2D scene: (time, kind) pairs, time None = all along."""
+    """Sounds for the animals and natural events in a 2D scene: (time, kind) pairs, time None = all along.
+    Some last a while and carry a third value: how many seconds (or, for "peace", the mood)."""
     n = len(out)
-    for at, kind in events:
-        if at is None:
+    for at, kind, *more in events:
+        if at is not None and kind in STRUCK:
+            done = [_hit(out, k, rng, at, g * rng.uniform(0.8, 1.1), 0.02 if k in VOICES else 0.06) for k, g in STRUCK[kind]]
+            if kind == "thud":  # the weight of him, under the rattle
+                place(out, thud(rng), at, 0.14)
+            if not any(done) and kind in FALLBACK:
+                place(out, FALLBACK[kind](rng), at)
+        elif at is not None and kind in STRETCHES:
+            _stretch(out, kind, rng, at, more[0] if more else 3.0, STRETCHES[kind])
+        elif kind == "heart":
+            place(out, heartbeat(rng, more[0]), at, 0.42)
+        elif kind == "peace":  # the noise is over, and the world is still there
+            _stretch(out, "crickets" if more[0] in ("night", "dusk") else "birdsong", rng, at, dur - at, 0.0 if more[0] == "dungeon" else 0.15, 2.0)
+        elif kind in ("hush", "under"):
+            pass  # these change the whole mix: see soundtrack()
+        elif at is None:
             if kind == "water":
                 out += water(rng, n) * 0.12
+            elif kind == "stream":
+                _bed(out, "stream", rng, 0.12)
+            elif kind == "wind":
+                out += wind(rng, n, 0.8) * 0.12
             elif kind == "crackle":
-                out += crackle(rng, n) * 0.16
+                if recordings("fire"):
+                    _bed(out, "fire", rng, 0.22)
+                else:
+                    out += crackle(rng, n) * 0.16
             elif kind == "purr":
                 _bed(out, "purr", rng, 0.14)
             elif kind == "crickets":
@@ -463,20 +557,10 @@ def life_sounds(out, dur, rng, events):
                 out += waterfall(rng, n) * 0.07
         elif kind == "thunder":
             place(out, thunder(rng), at, 0.55)
-        elif kind == "clang":
-            place(out, clang(rng), at, 0.3)
         elif kind == "whoosh":
             place(out, whoosh(rng), at, 0.12)
-        elif kind == "step":
-            place(out, step(rng), at, 0.2)
-        elif kind == "thud":
-            place(out, thud(rng), at, 0.32)
-        elif kind == "scrape":
-            place(out, scrape(rng), at, 0.09)
         elif kind == "key":
             place(out, key(rng), at, 0.10)
-        elif kind == "sip":
-            place(out, sip(rng), at, 0.12)
         elif kind == "clink":
             place(out, clink(rng), at, 0.07)
         elif kind == "drip":
@@ -598,8 +682,15 @@ def soundtrack(path: Path, dur: float, seed: int, mood: str, activity: str, type
         src = f"generated:{style}"
     fx = sfx(dur, seed, mood, activity, type_end)
     life_sounds(fx, dur, rng, hook_fx)
-    mix = mus * 0.55 + fx
-    t = _t(len(mix))
+    t = _t(len(fx))
+    for at, kind, *_ in hook_fx:
+        if kind == "hush":  # the music steps back for what happens now
+            mus = mus * (1 - 0.45 * np.clip((t - at) / 1.5, 0, 1))
+    mix = mus * {"battle": 0.34, "vista": 0.42, "rest": 0.40}.get(mood, 0.55) + fx  # in his scenes the steel and the voices lead
+    for at, kind, *_ in hook_fx:
+        if kind == "under":  # his head goes below the water: everything turns dull and far away
+            g = np.clip((t - at) / 0.25, 0, 1)
+            mix = mix * (1 - g) + lowpass(mix, 480) * g * 1.5
     if hook_at is not None:  # a deep cinematic hit under the opening hook; music swells in under it
         mix *= np.clip(0.35 + 0.65 * (t - hook_at) / 2.4, 0.35, 1)
         b = boom(rng) * 0.9

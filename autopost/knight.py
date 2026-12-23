@@ -1,6 +1,7 @@
 """A jointed knight for the 2D scenes: a side-view body with real limbs (hips, knees, elbows, spine, head),
-moved by eased keyframes, feet that stay planted and take proper steps, breathing, and a cape and plume
-that swing with him. Drawn at 4x and reduced to crisp pixels, so motion stays smooth.
+moved by eased keyframes, feet that stay planted and take proper steps, breathing, and a cape that swings
+with him. He can be wounded (blood on armour and blade) but his face is never seen: what he feels shows in how he holds himself.
+Drawn at 4x and reduced to crisp pixels, so motion stays smooth.
 
 His gear is plain on purpose: no crosses or other religious signs. Sword guards sweep forward in a V,
 the emblem is a diamond.
@@ -24,24 +25,24 @@ THIGH, SHIN, UPPER, FORE = 18.0, 17.5, 13.0, 12.5
 HIP, SPINE, ANKLE = 37.0, 20.0, 2.6
 BLADE, GRIP = 36.0, 7.0
 
-# Our knight always wears the blackish suit, helmet on; only his cloth and plume change.
+# Our knight always wears the blackish suit, helmet on; only his cloth changes; the helmet is plain, no plume.
 LOOKS = [
-    dict(steel="#41434f", cloth="#8e2428", plume="#c8342e", emblem="#d8a848", hair="#2a1e1a"),
-    dict(steel="#3e4250", cloth="#28406e", plume="#3f6cc0", emblem="#c8ccd8", hair="#2a1e1a"),
-    dict(steel="#434148", cloth="#4c2a5c", plume="#8a4aa8", emblem="#d8a848", hair="#2a1e1a"),
-    dict(steel="#40424a", cloth="#2c2c36", plume="#b8242c", emblem="#b8bcc8", hair="#2a1e1a"),
+    dict(steel="#41434f", cloth="#8e2428", emblem="#d8a848"),
+    dict(steel="#3e4250", cloth="#28406e", emblem="#c8ccd8"),
+    dict(steel="#434148", cloth="#4c2a5c", emblem="#d8a848"),
+    dict(steel="#40424a", cloth="#2c2c36", emblem="#b8bcc8"),
 ]
 # the ones he fights: lighter armour, so the two are easy to tell apart
 RIVALS = [
-    dict(steel="#a9aebb", cloth="#2e7446", plume="#e8c848", emblem="#f4f0e0", hair="#26201e"),
-    dict(steel="#7f8c94", cloth="#7a4a22", plume="#e0a040", emblem="#f0e4c8", hair="#26201e"),
-    dict(steel="#8e98a8", cloth="#b8b0a0", plume="#e8e4dc", emblem="#5a6a8a", hair="#26201e"),
+    dict(steel="#a9aebb", cloth="#2e7446", emblem="#f4f0e0"),
+    dict(steel="#7f8c94", cloth="#7a4a22", emblem="#f0e4c8"),
+    dict(steel="#8e98a8", cloth="#b8b0a0", emblem="#5a6a8a"),
 ]
-SKIN, SKIN_D = rgb("#e0ac84"), rgb("#b47c5a")
+BLOOD, BLOOD_D = rgb("#c01c26"), rgb("#7c0e18")
 
 DEFAULT = dict(x=0.0, dy=0.0, crouch=2.0, hipx=0.0, lean=0.03, twist=0.0, head=0.0, hand=(6.0, -20.0), off=(2.0, -23.0),
                two=0.0, sang=-1.2, fore=1.0, stance=6.0, fN=(6.0, 0.0), fF=(-6.0, 0.0), fw=0.0, toe=0.0,
-               eye=1.0, smile=0.0, brow=0.0, puff=1.0, shake=0.0, visor=0.0)
+               eye=1.0, puff=1.0, shake=0.0, visor=0.0)
 
 
 def ease(u, kind="s"):
@@ -91,14 +92,14 @@ def _ik(a, b, l1, l2, side):
 class Knight:
     """One knight. Plan his moves with to(), call bake(dur) once, then draw(frame, t)."""
 
-    def __init__(self, ground, facing=1, look=0, scale=1.0, helmet=True, cape=True, sword=True, seed=0, wind=0.0,
+    def __init__(self, ground, facing=1, look=0, scale=1.0, cape=True, sword=True, seed=0, wind=0.0,
                  tint=(1, 1, 1), rim=None, light=(-0.5, -0.8), **pose):
         self.ground, self.d, self.K = float(ground), facing, scale
-        self.helmet, self.cape, self.wind, self.seed = helmet, cape, wind, seed
+        self.cape, self.wind, self.seed = cape, wind, seed
         lk = look if isinstance(look, dict) else LOOKS[look % len(LOOKS)]
         tint = np.maximum(np.asarray(tint, np.float32), 0.42)
         self.c = {k: rgb(v) * tint for k, v in lk.items()}
-        self.c.update(skin=SKIN * tint, skin_d=SKIN_D * tint, blade=rgb("#e6eaf4") * np.maximum(tint, 0.7),
+        self.c.update(blade=rgb("#e6eaf4") * np.maximum(tint, 0.7),
                       grip=rgb("#5a3a24") * tint, gold=rgb("#d0a448") * tint, dark=rgb("#17151c"))
         self.rim = None if rim is None else rgb(rim)
         n = math.hypot(*light)
@@ -107,6 +108,9 @@ class Knight:
         self.sword_until = 1e9 if sword else -1.0   # when the sword leaves his hand
         self.sword_from = -1.0
         self.pierced = False
+        self.wounds = []     # (time, (forward, up) on the torso from the hip, size)
+        self.bloody = 1e9    # when his blade gets blood on it
+        self.wiped = 1e9     # when that has dripped off
         self.quiet = []      # moments (blade contacts) where idle sway must be still
         self.steps = []      # (time, screen x) of every footfall, for sound and dust
         self.hold = None     # hold(draw, joints, t): draws something in his hand, under the near arm
@@ -166,7 +170,7 @@ class Knight:
         return dict(hip=hip, up=up, fw=fw, shN=shN, shF=shF, elN=elN, elF=elF, hN=hN, hF=hF, hipN=hipN, hipF=hipF,
                     knN=knN, knF=knF, anN=anN, anF=anF, neck=neck, hc=hc, ha=ha, sang=sang, fore=fore,
                     capeA=T(-4.6, SPINE + 2.0), capeB=T(2.0, SPINE + 3.4), breath=breath * puff, toe=g("toe"),
-                    eye=g("eye"), smile=g("smile"), brow=g("brow"), visor=g("visor"), feet=[tuple(f) for f in feet])
+                    eye=g("eye"), visor=g("visor"), feet=[tuple(f) for f in feet])
 
     def bake(self, dur):
         """Walk through the whole plan once: plant and step the feet, swing the cloth, note the footfalls."""
@@ -180,7 +184,6 @@ class Knight:
         ph = self.seed * 1.7
         self.frames, self.root = [], xs
         chain, vel = None, None
-        plume, pv = None, None
         for i in range(n):
             t = i * dt
             look = min(i + int(0.17 * HZ), n - 1)
@@ -220,9 +223,6 @@ class Knight:
             if chain is None:
                 chain = A + np.array([[-0.8 * q, -5.4 * q] for q in range(9)])
                 vel = np.zeros_like(chain)
-                P0 = np.array([j["hc"][0] + xs[i], j["hc"][1] + 7])
-                plume = P0 + np.array([[-2.2 * q, 0.5 * q] for q in range(6)])
-                pv = np.zeros_like(plume)
             gust = -self.wind * d * (0.75 + 0.35 * math.sin(t * 1.9 + self.seed) + 0.2 * math.sin(t * 4.3))
             for q in range(1, 9):
                 fl = math.sin(t * 7 - q * 0.8 + self.seed) * (0.3 + abs(gust) * 0.35) * q
@@ -241,20 +241,7 @@ class Knight:
                         chain[q][0] = min(chain[q][0], back - q * 0.25)
                     chain[q][1] = max(min(chain[q][1], A[1] + 1.0 - q * 0.5), 0.4)
             vel[1:] += (chain[1:] - old[1:]) / dt * 0.4
-            H0 = np.array([j["hc"][0] + xs[i] - 1.0 + math.sin(j["ha"]) * 7, j["hc"][1] + math.cos(j["ha"]) * 7])
-            pv = pv * 0.9 + np.array([gust * -20, -110]) * dt
-            plume[1:] += pv[1:] * dt
-            old = plume.copy()
-            plume[0] = H0
-            root = np.array([-math.cos(j["ha"]) - 0.1, 0.55])
-            for q in range(1, 6):
-                want = plume[q - 1] + root * 2.7 if q < 3 else plume[q]
-                plume[q] = plume[q] * 0.75 + want * 0.25
-                v = plume[q] - plume[q - 1]
-                plume[q] = plume[q - 1] + v * (2.7 / (np.hypot(*v) + 1e-6))
-            pv[1:] += (plume[1:] - old[1:]) / dt * 0.5
             j["cape"] = chain - [xs[i], 0]
-            j["plume"] = plume - [xs[i], 0]
             self.frames.append(j)
         self.steps.sort()
         return self
@@ -275,18 +262,30 @@ class Knight:
         c, s = math.cos(j["sang"]), math.sin(j["sang"])
         return self.screen(t, h), self.screen(t, (h[0] + c * (BLADE + 2.5) * j["fore"], h[1] + s * (BLADE + 2.5)))
 
-    def draw(self, f, t, shadow=True, unit=255.0, lit=1.0):
-        """Draw him onto float frame f (values 0..unit)."""
+    def blood_on_blade(self, t):
+        if t < self.bloody:
+            return 0.0
+        return min(1.0, max(0.35, 1 - 0.65 * (t - self.wiped) / 3)) if t > self.wiped else 1.0
+
+    def body_point(self, t, p):
+        """A point of his torso (forward, up from the hip) on the picture, however he leans or lies."""
+        j, _ = self.joints(t)
+        return self.screen(t, (j["hip"][0] + j["fw"][0] * p[0] + j["up"][0] * p[1], j["hip"][1] + j["fw"][1] * p[0] + j["up"][1] * p[1]))
+
+    def draw(self, f, t, shadow=True, unit=255.0, lit=1.0, cam=(1.0, 0.0, 0.0)):
+        """Draw him onto float frame f (values 0..unit). cam: zoom and offset, picture = point * zoom + offset."""
         j, x = self.joints(t)
-        K, d = self.K, self.d
-        cx = d * (x + j["hip"][0]) * K
-        gy = self.ground - float(self.tr["dy"].at(t)) * K
+        z, ox, oy = cam
+        K, d = self.K * z, self.d
+        ox += d * x * K
+        cx = ox + d * j["hip"][0] * K
+        gy = self.ground * z + oy - float(self.tr["dy"].at(t)) * K
         R = int(82 * K)
         x0, y0 = int(cx) - R, int(gy) - int(110 * K)
         w, h = 2 * R, int(110 * K) + int(8 * K)
         if shadow:
-            ell(f, cx, self.ground + 0.5, (13 + abs(j["up"][0]) * 14) * K, 2.6 * K, 0.42)
-        ink = Ink(w, h, lambda p: ((d * (x + p[0]) * K - x0) * SS, (gy - p[1] * K - y0) * SS), K * SS, self.light, d)
+            ell(f, cx, self.ground * z + oy + 0.5, (13 + abs(j["up"][0]) * 14) * K, 2.6 * K, 0.42)
+        ink = Ink(w, h, lambda p: ((ox + d * p[0] * K - x0) * SS, (gy - p[1] * K - y0) * SS), K * SS, self.light, d)
         self._paint(ink, j, t)
         ink.stamp(f, x0, y0, self.rim, unit, lit)
 
@@ -317,7 +316,7 @@ class Knight:
         # near leg and torso
         self._leg(k, j["hipN"], j["knN"], j["anN"], j, 0, st, cloth)
         br = 1 + 0.035 * j["breath"]
-        k.limb(T(0, 20), (j["neck"][0], j["neck"][1] + 1), 3.0, 2.7, stF if self.helmet else c["skin_d"])
+        k.limb(T(0, 20), (j["neck"][0], j["neck"][1] + 1), 3.0, 2.7, stF)
         body = [(-5.2, 0), (-5.6, 8), (-6.6 * br, 15), (-5.6, 21), (-2, 23.4), (3, 23), (6.0 * br, 19), (7.4 * br, 13), (6.2, 6), (5.2, 0)]
         k.poly([T(*p) for p in body], st * 0.80)
         k.poly([T(*p) for p in ((-3.6, 9), (-4.4, 15), (-3, 21), (2.5, 21.6), (5.2 * br, 18), (6.2 * br, 13), (4.6, 8))], st)
@@ -334,10 +333,20 @@ class Knight:
             k.path([T(17.4, 22.6), b, T(18.7, 14.9)], 1.9, c["gold"])
             k.path([b, T(23, 20.1)], 2.0, c["grip"])
             k.disc(T(23.6, 20.2), 1.8, c["gold"])
+        for t0, (wa, wb), size in self.wounds:  # blood spreads over the plates and runs down
+            if t >= t0:
+                u = min((t - t0) / 5, 1) ** 0.6
+                p = T(wa, wb)
+                k.disc(p, (0.9 + 1.7 * u) * size, BLOOD_D)
+                for q, ln in ((-1.3, 7), (0.3, 12), (1.5, 5)):
+                    s0 = T(wa + q * size * 0.8, wb)
+                    run = min(ln * u * size, max(s0[1] - 1.5, 0))
+                    k.path([s0, (s0[0] - 0.4, s0[1] - run)], 1.3, BLOOD if q == 0.3 else BLOOD_D)
+                k.disc(p, (0.5 + 0.9 * u) * size, BLOOD)
         self._head(k, j, t)
         # sword, then the near arm over it
         if has:
-            sword(k, j["hN"], j["sang"], j["fore"], c)
+            sword(k, j["hN"], j["sang"], j["fore"], c, blood=self.blood_on_blade(t))
         if self.hold:
             self.hold(k, j, t)
         k.limb(j["shN"], j["elN"], 3.3, 2.8, st * 0.94)
@@ -384,47 +393,19 @@ class Knight:
         o = j["hc"]
         P = lambda a, b: (o[0] + ca * a + sa * b, o[1] - sa * a + ca * b)  # noqa: E731
         st = c["steel"]
-        if self.helmet:
-            pl = [tuple(p) for p in j["plume"]]
-            for w, m in ((4.6, 0.7), (3.0, 1.0)):
-                k.taper(pl, w, w * 0.45, c["plume"] * m)
-            helmet(k, P, st, c, j["visor"])
-            return
-        hair, skin, sd = c["hair"], c["skin"], c["skin_d"]
-        k.disc(P(-1.2, 1.4), 6.6, hair * 0.8)
-        k.poly([P(*p) for p in ((-2.4, 5.6), (3.4, 6.2), (5.2, 4.0), (5.3, 1.9), (7.2, -0.7), (5.6, -1.5), (5.9, -2.9),
-                                (5.4, -3.7), (5.2, -5.6), (3.4, -6.7), (0.2, -5.4), (-2.6, -2))], skin)
-        k.poly([P(*p) for p in ((-2.6, 0), (0.6, -1.2), (2.0, -4.2), (4.8, -5.4), (3.4, -6.7), (0.2, -5.4), (-2.6, -2.4))], sd)
-        k.disc(P(-1.8, -0.4), 1.5, skin * 0.92)  # ear
-        fl = math.sin(t * 3 + self.seed) * 0.4 * min(self.wind + 0.3, 1.2)
-        k.poly([P(*p) for p in ((5.6, 4.0), (4.6, 7.0), (0.5, 8.8), (-4.4, 7.4), (-7.4 - fl, 3), (-7.6 - fl, -2.2),
-                                (-5.0, -4.4 + fl), (-3.4, -1.4), (-2.6, 2.2), (0.4, 3.6), (3.2, 3.4 + fl * 0.5))], hair)
-        k.path([P(-5, 5), P(-1, 7), P(3, 6.2)], 1.1, np.minimum(hair * 1.6 + 14, 255))
-        e = j["eye"]
         blink = (t + self.seed * 0.77) % 3.7 < 0.13
-        if e > 0.35 and not blink:
-            k.poly([P(2.5, 1.5), P(4.9, 1.6), P(4.9, 0.1), P(2.7, 0.1)], np.array([246, 242, 234], np.float32))
-            k.poly([P(3.6, 1.6), P(4.9, 1.6), P(4.9, 0.0), P(3.6, 0.0)], rgb("#22242e"))
-        else:
-            k.path([P(2.4, 0.5), P(3.7, 0.0), P(5.0, 0.5)], 0.9, rgb("#4a2c22"))
-        b = j["brow"]
-        k.path([P(2.0, 2.9 + b * 0.9), P(5.1, 2.8 - b * 0.4)], 1.1, hair * 0.7)
-        s = j["smile"]
-        k.path([P(2.7, -3.4 + s * 1.2), P(4.1, -3.7), P(5.7, -3.3)], 1.0, rgb("#7a3a30"))
-        if s > 0.4:
-            k.disc(P(2.3, -2.0), 0.9, skin * 0.9 + np.array([22, 0, 0]))
+        hurt = min((t - self.wounds[0][0]) / 3, 1) if self.wounds else 0
+        helmet(k, P, st, c, j["visor"], 0.0 if blink else j["eye"], hurt)
 
 
-def helmet(k, P, st, c, up=0.0):
-    """A plain visored helmet; P maps head space (forward, up) to body space."""
+def helmet(k, P, st, c, up=0.0, eye=1.0, hurt=0.0):
+    """A plain visored helmet; P maps head space (forward, up) to body space. His face is always hidden: only a glint
+    of the eyes in the slit (eye 0 = shut), and blood running out of it when he is hurt. up tips the visor to drink."""
     k.disc(P(-0.6, 1.2), 7.0, st * 0.82)
     k.poly([P(*p) for p in ((-7.2, 1.5), (-6.6, -4), (-3.4, -6.6), (3.0, -7.0), (6.6, -3.8), (7.7, 0.0), (6.2, 3.4), (0, 5))], st * 0.82)
     k.disc(P(0.2, 2.2), 5.2, st)
-    if up > 0.05:  # visor lifted: his face in the opening, the visor swung up on its pivot
-        k.poly([P(*p) for p in ((0.4, 4.0), (5.6, 3.6), (6.6, -0.4), (5.4, -4.4), (1.2, -4.8))], c["skin"] * 0.86)
-        k.poly([P(*p) for p in ((0.4, 4.0), (5.6, 3.6), (5.8, 2.4), (0.6, 2.4))], c["skin_d"] * 0.6)
-        k.path([P(3.2, 0.8), P(5.0, 0.8)], 1.1, c["dark"])
-        k.path([P(3.4, -3.0), P(5.4, -2.8)], 0.8, rgb("#7a3a30"))
+    if up > 0.05:  # tipped up on its pivot: only shadow inside
+        k.poly([P(*p) for p in ((0.2, 4.4), (5.8, 3.8), (6.6, -0.4), (5.6, -4.4), (1.2, -4.8))], c["dark"])
         r = up * 1.25
         cr, sr = math.cos(r), math.sin(r)
         base = P
@@ -433,12 +414,17 @@ def helmet(k, P, st, c, up=0.0):
     k.path([P(1.0, 6.4), P(-3.4, 6.2)], 1.6, np.minimum(st * 1.3, 255))
     k.path([P(0.4, 4.6), P(1.4, -4.8)], 0.9, st * 0.55)
     k.path([P(2.2, 1.7), P(7.2, 1.2)], 1.5, c["dark"])       # eye slit
+    if eye > 0.35 and up < 0.05:
+        k.path([P(4.7, 1.45), P(6.0, 1.3)], 0.85, rgb("#dcd8c8") * min(0.55 + 0.45 * eye, 1))
     for q in range(3):                                      # breath holes, a slanted row
         k.disc(P(3.2 + q * 1.5, -2.6 + q * 0.55), 0.5, st * 0.4)
     k.disc(P(-1.0, 0.4), 1.3, c["gold"])
+    if hurt > 0:
+        k.path([P(3.4, 1.0), P(3.5, 1.0 - 4.6 * hurt)], 0.8, BLOOD)
+        k.path([P(5.6, 0.6), P(5.4, 0.6 - 2.6 * hurt)], 0.7, BLOOD_D)
 
 
-def sword(k, h, a, fore, c, buried=0.0):
+def sword(k, h, a, fore, c, buried=0.0, blood=0.0):
     """A sword held at h pointing along a; the guard sweeps forward in a V so it never reads as a cross."""
     ca, sa = math.cos(a) * fore, math.sin(a)
     P = lambda u, v: (h[0] + ca * u - math.sin(a) * v, h[1] + sa * u + math.cos(a) * v)  # noqa: E731
@@ -447,6 +433,10 @@ def sword(k, h, a, fore, c, buried=0.0):
     tip = BLADE + 2.5 - buried
     k.poly([P(2.5, 1.35), P(tip - 5, 1.1), P(tip, 0), P(tip - 5, -1.1), P(2.5, -1.35)], c["blade"])
     k.poly([P(2.5, 0), P(tip - 4, 0), P(tip - 5, -1.1), P(2.5, -1.35)], c["blade"] * 0.72)
+    if blood > 0:  # red from the point up, in uneven runs
+        n = tip - 24 * blood
+        k.poly([P(n + 5, 1.3), P(tip - 5, 1.2), P(tip, 0), P(tip - 5, -1.2), P(n, -1.3), P(n + 7, 0)], BLOOD)
+        k.path([P(n + 9, -0.6), P(tip - 5, -0.6)], 0.8, BLOOD_D)
     k.path([P(6.2, 4.6), P(2.6, 0), P(6.2, -4.6)], 1.7, c["gold"])
 
 

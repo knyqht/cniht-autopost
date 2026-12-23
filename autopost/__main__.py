@@ -120,7 +120,16 @@ def notify(title, msg, tags="", click=""):
     try:
         requests.post(f"{server}/{topic}", data=msg.encode("utf8"), headers=h, timeout=20)
     except requests.RequestException as e:
-        print(f"ntfy failed: {e}", file=sys.stderr)
+        print(f"ntfy failed: {safe_error(e)}", file=sys.stderr)
+
+
+def safe_error(e) -> str:
+    """Error text without secrets: network errors quote the full URL, and state.json is public."""
+    msg = str(e)
+    for name in ("IG_ACCESS_TOKEN", "GITHUB_TOKEN", "NTFY_TOPIC"):
+        if os.environ.get(name):
+            msg = msg.replace(os.environ[name], "***")
+    return msg
 
 
 def permalink(media_id):
@@ -178,7 +187,8 @@ def cmd_run(dry=False, force=None):
         key = f"{today}:{slot}"
         try:
             media_id = publish(kind, q, path)
-        except Exception as e:  # keep the slot open for the next hourly run
+        except Exception as err:  # keep the slot open for the next hourly run
+            e = safe_error(err)
             st["attempts"][key] = st["attempts"].get(key, 0) + 1
             if st["attempts"][key] >= 3:
                 done[slot] = f"failed:{e}"[:300]

@@ -32,12 +32,12 @@ PROGRESSIONS = {
 }
 MOOD_FEEL = {"golden": "warm", "autumn": "wistful", "dawn": "calm", "overcast": "wistful",
              "sunset": "wistful", "dusk": "night", "night": "night", "foggy": "wistful", "snow": "calm",
-             "spring": "warm", "rain": "night", "monsoon": "wistful", "dungeon": "night", "battle": "wistful", "realm": "calm", "winter_night": "night", "summer": "warm", "room_day": "warm", "room_night": "night"}
+             "spring": "warm", "rain": "night", "monsoon": "wistful", "dungeon": "night", "battle": "wistful", "vista": "wistful", "rest": "calm", "realm": "calm", "winter_night": "night", "summer": "warm", "room_day": "warm", "room_night": "night"}
 MOOD_STYLES = {"golden": ["lofi", "piano"], "spring": ["lofi", "piano"], "sunset": ["piano", "lofi", "dramatic"],
                "autumn": ["piano", "lofi"], "foggy": ["dramatic", "ambient"], "night": ["dramatic", "piano", "ambient"],
                "snow": ["piano", "ambient"], "rain": ["dramatic", "piano"], "monsoon": ["piano", "lofi", "ambient"],
                "winter_night": ["piano", "ambient", "dramatic"], "dungeon": ["dramatic", "ambient"],
-               "battle": ["dramatic"], "realm": ["ambient", "piano", "dramatic"], "summer": ["lofi", "piano"], "room_day": ["lofi"],
+               "battle": ["dramatic"], "vista": ["dramatic", "piano"], "rest": ["piano", "lofi"], "realm": ["ambient", "piano", "dramatic"], "summer": ["lofi", "piano"], "room_day": ["lofi"],
                "room_night": ["lofi", "dramatic"]}
 
 
@@ -47,7 +47,7 @@ LIBRARY_FITS = {
     "sunset": ("piano", "cinematic", "lofi"), "autumn": ("piano", "lofi", "ambient"),
     "foggy": ("ambient", "cinematic", "piano"), "night": ("cinematic", "ambient", "piano"),
     "snow": ("piano", "ambient"), "rain": ("rain", "cinematic", "piano"),
-    "dungeon": ("cinematic", "ambient"), "battle": ("cinematic",), "realm": ("ambient", "cinematic", "piano"),
+    "dungeon": ("cinematic", "ambient"), "battle": ("cinematic",), "vista": ("cinematic", "piano"), "rest": ("lofi", "piano", "ambient"), "realm": ("ambient", "cinematic", "piano"),
     "monsoon": ("rain", "piano", "lofi"), "winter_night": ("piano", "ambient", "cinematic"), "summer": ("lofi", "piano", "ambient"),
     "room_day": ("lofi", "piano"), "room_night": ("lofi", "rain", "cinematic"),
 }
@@ -376,6 +376,31 @@ def step(rng):
     return shaped_noise(rng, L, 80, 900, 1.0) * adsr(L, 0.004, 0.05)
 
 
+def thud(rng):
+    """An armoured body or blade hitting earth: a dull blow and a short rattle of plates."""
+    L = int(0.5 * SR)
+    t = _t(L)
+    x = np.sin(2 * np.pi * (70 - 40 * t) * t) * np.exp(-t * 16) + shaped_noise(rng, L, 60, 700, 1.0) * np.exp(-t * 22)
+    for at in rng.uniform(0.0, 0.16, 5):
+        i = int(at * SR)
+        x[i:] += shaped_noise(rng, L - i, 1800, 6500) * np.exp(-t[:L - i] * 70) * rng.uniform(0.06, 0.16)
+    return x
+
+
+def scrape(rng):
+    """Two blades sliding along each other."""
+    L = int(1.0 * SR)
+    t = _t(L)
+    env = np.sin(np.pi * t / t[-1]) * (0.5 + 0.5 * smooth_env(rng, L, 9.0))
+    ring = sum(np.sin(2 * np.pi * f * (1 + 0.04 * t) * t) for f in (1830, 2710, 4120)) * 0.12
+    return (shaped_noise(rng, L, 2200, 7500) * 0.6 + ring) * env
+
+
+def key(rng):
+    L = int(0.014 * SR)
+    return shaped_noise(rng, L, 1500, 7000) * adsr(L, 0.0005, 0.005) * rng.uniform(0.5, 1.0)
+
+
 def drip(rng):
     """A water drop in a stone hall."""
     L = int(0.12 * SR)
@@ -444,6 +469,16 @@ def life_sounds(out, dur, rng, events):
             place(out, whoosh(rng), at, 0.12)
         elif kind == "step":
             place(out, step(rng), at, 0.2)
+        elif kind == "thud":
+            place(out, thud(rng), at, 0.32)
+        elif kind == "scrape":
+            place(out, scrape(rng), at, 0.09)
+        elif kind == "key":
+            place(out, key(rng), at, 0.10)
+        elif kind == "sip":
+            place(out, sip(rng), at, 0.12)
+        elif kind == "clink":
+            place(out, clink(rng), at, 0.07)
         elif kind == "drip":
             place(out, drip(rng), at, 0.12)
         elif kind == "chime":
@@ -504,9 +539,9 @@ def sfx(dur, seed, mood, activity, type_end):
     rng = np.random.default_rng(seed + 99)
     n = int(SR * dur)
     out = np.zeros(n)
-    if mood in ("dungeon", "realm", "battle"):  # game worlds: only their own sounds, plus air
-        return wind(rng, n, {"dungeon": 0.35, "realm": 0.3, "battle": 0.7}[mood]) * \
-            {"dungeon": 0.06, "realm": 0.05, "battle": 0.12}[mood]
+    if mood in ("dungeon", "realm", "battle", "vista", "rest"):  # game worlds: only their own sounds, plus air
+        return wind(rng, n, {"dungeon": 0.35, "realm": 0.3, "battle": 0.7, "vista": 0.9, "rest": 0.4}[mood]) * \
+            {"dungeon": 0.06, "realm": 0.05, "battle": 0.12, "vista": 0.16, "rest": 0.1}[mood]
     indoor = mood.startswith("room")
     night = mood in ("night", "room_night")
     if not indoor:

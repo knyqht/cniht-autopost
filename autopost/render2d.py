@@ -19,14 +19,17 @@ from .art import SCALE, SEASONS, Scene, upscale
 from .effects import Effects
 from .living import Life
 from .ps2 import cinematic_grade, weather
-from .realms import Duel, Dungeon, Realm, World
+from .knight_scenes import Duel, KnightRoom, Rest, Vista
+from .realms import Dungeon, Realm, World
 from .room2d import Room
 
 POST_SIZE = (1080, 1350)
 REEL_SIZE = (1080, 1920)
 FPS = 24
 # how often each kind of world comes up when the quote doesn't ask for one (the rest are landscapes)
-WORLD_ODDS = {"room": 0.12, "dungeon": 0.13, "duel": 0.13, "realm": 0.13, "castle": 0.07}
+WORLD_ODDS = {"room": 0.04, "knight_room": 0.09, "duel": 0.15, "vista": 0.07, "rest": 0.07, "dungeon": 0.07, "realm": 0.06,
+              "castle": 0.05}
+KNIGHT_MIX = {"duel": 0.55, "vista": 0.25, "rest": 0.2}  # a quote that asks for a duel gets one of the knight scenes
 
 SOUND_MOOD = {"golden": "golden", "sunset": "sunset", "dusk": "sunset", "night": "night", "dawn": "spring",
               "overcast": "foggy", "autumn": "autumn"}
@@ -71,7 +74,8 @@ def pick_season(rng, mood: str) -> str:
 def pick_world(rng, quote: dict) -> str:
     hints = quote.get("worlds") or []
     if hints and rng.random() < 0.6:
-        return str(rng.choice(hints))
+        w = str(rng.choice(hints))
+        return str(rng.choice(list(KNIGHT_MIX), p=list(KNIGHT_MIX.values()))) if w == "duel" else w
     r = rng.random()
     for world, p in WORLD_ODDS.items():
         if r < p:
@@ -91,17 +95,26 @@ def _make_scene(quote: dict, seed: int, height: int):
     rng = np.random.default_rng(seed)
     mood = str(rng.choice(quote.get("moods") or ["golden"]))
     season = pick_season(rng, mood)
-    world = pick_world(rng, quote)
+    world = quote.get("force_world") or pick_world(rng, quote)
+    dur = reel_duration(quote["text"]) + 0.2
     if world == "room":
         sc = Room(seed, height, season)
         sc.life, sc.season = None, season
         return sc
     if world == "dungeon":
-        return Dungeon(seed, height)
+        return Dungeon(seed, height, dur=dur)
+    if world == "vista":
+        return Vista(seed, height, dur)
+    if world == "knight_room":
+        return KnightRoom(seed, height, season, dur)
+    if world == "rest":
+        return Rest(seed, height, "golden" if mood == "overcast" else mood, "autumn" if season in ("winter", "monsoon") else season, dur)
     if world == "realm":
         return Realm(seed, height)
     if world == "duel":
-        sc = Duel(seed, height, "golden" if mood == "autumn" else mood, season)
+        if rng.random() < 0.25:
+            return Duel(seed, height, "dungeon", season, dur)
+        sc = Duel(seed, height, "golden" if mood == "autumn" else mood, season, dur)
         if season == "winter" and rng.random() < 0.6:
             sc.weather = "snow"
         elif season == "autumn" and rng.random() < 0.6:

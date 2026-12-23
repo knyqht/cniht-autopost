@@ -2,10 +2,10 @@
 
   Dungeon  a torch-lit stone hall in one-point perspective with an arched doorway (dark stairs, a swirling
            portal or treasure light), banners, chains, and a sword in a stone, a chest or a knight on guard.
-  Duel     two knights sword-fighting on a hill (silhouettes against a sunset or in colour), with clashes,
-           sparks and a castle behind; or a lone knight with his sword planted, cape in the wind.
   Realm    abstract other-worlds: floating islands under a ringed planet, a portal among ruined pillars,
            or a neon grid world with turning wireframe shapes.
+
+The knights' own scenes (duel, rest, vista, room) are in knight_scenes.py.
 
 Each world lists its sounds as (time, kind) events and picks a sound mood for the soundtrack.
 """
@@ -15,7 +15,8 @@ import math
 
 import numpy as np
 
-from .art import SEASONS, W, Scene, bayer, noise, rgb
+from .art import SEASONS, W, bayer, noise, rgb
+from .knight import LOOKS, Knight
 
 TAU = 2 * math.pi
 
@@ -76,95 +77,6 @@ class World:
         self.subject = type(self).__name__.lower()
 
 
-# =========================================================================== knights
-KNIGHT_COLS = [  # armour, armour dark, plume, shield, emblem
-    ("#b8bcc8", "#7c8090", "#c0302a", "#2a4a8a", "#e8c040"),
-    ("#a8a29a", "#6e685e", "#2a5ac0", "#8a2a2a", "#f0e0c0"),
-    ("#8a9098", "#585e68", "#e0c040", "#2a6a3a", "#f0f0f0"),
-    ("#3a3a44", "#22222a", "#8a1a1a", "#1a1a22", "#c0a040"),
-]
-
-
-def draw_knight(f, x, y, d, angle, cols, sil=None, t=0.0, lean=0.0, stride=0.0, cape=None, shield=True, scale=2):
-    """A knight standing at feet (x, y), facing d (+1 right, -1 left), drawn at 1x then scaled up so he
-    reads on a phone (about 60 px tall at scale 2). angle is the sword arm (0 = straight ahead,
-    negative = raised, +pi/2 = pointing down)."""
-    cw, ch, ox, oy = 72, 56, 36, 50
-    can = np.full((ch, cw, 3), -1.0, np.float32)  # -1 marks empty pixels
-    _knight(can, ox, oy, d, angle, cols, sil, t, lean, stride, cape, shield)
-    m = can[..., 0] >= 0
-    big = np.repeat(np.repeat(can, scale, 0), scale, 1)
-    mb = np.repeat(np.repeat(m, scale, 0), scale, 1)
-    gx, gy = int(round(x - ox * scale)), int(round(y - oy * scale))
-    H, Wf = f.shape[:2]
-    x0, y0 = max(0, gx), max(0, gy)
-    x1, y1 = min(Wf, gx + cw * scale), min(H, gy + ch * scale)
-    if x1 <= x0 or y1 <= y0:
-        return
-    sub_m = mb[y0 - gy:y1 - gy, x0 - gx:x1 - gx]
-    region = f[y0:y1, x0:x1]
-    region[sub_m] = big[y0 - gy:y1 - gy, x0 - gx:x1 - gx][sub_m]
-
-
-def _knight(f, x, y, d, angle, cols, sil=None, t=0.0, lean=0.0, stride=0.0, cape=None, shield=True):
-    """The knight itself, about 30 px tall at 1x."""
-    arm, arm_d, plume, shield_c, emblem = (rgb(c) for c in cols)
-    blade, hilt = rgb("#e8ecf4"), rgb("#6a4a2a")
-    cape_c = rgb(cape) if cape else None
-    if sil is not None:  # silhouette against a bright sky: one dark colour, the blade catches the light
-        arm = arm_d = plume = shield_c = emblem = hilt = sil
-        cape_c = sil if cape_c is not None else None
-        blade = blade * 0.55 + sil * 0.45
-    x = x + lean * d
-    X = lambda dx: x + dx * d  # noqa: E731 - mirror for facing
-    # cape flowing behind
-    if cape_c is not None:
-        for k in range(16):
-            yy = y - 19 + k
-            wave = math.sin(t * 3 + k * 0.4) * (k / 16) * 2.5
-            w = 2 + k // 4
-            for j in range(w):
-                _px(f, X(-3 - j - k * 0.15 + wave * -1), yy, cape_c * (0.85 if j else 1))
-    # legs
-    s = stride
-    for lx, c in ((-3 - s, arm_d), (1 + s, arm)):
-        xa, xb = sorted((X(lx), X(lx + 2.5)))
-        _rect(f, xa, y - 9, xb + 1, y + 1, c)
-    # torso
-    xa, xb = sorted((X(-4), X(5)))
-    _rect(f, xa, y - 20, xb, y - 9, arm)
-    xa, xb = sorted((X(-4), X(-1)))
-    _rect(f, xa, y - 20, xb, y - 9, arm_d)
-    xa, xb = sorted((X(-4), X(5)))
-    _rect(f, xa, y - 11, xb, y - 10, hilt * 0.8)  # belt
-    # helmet with a visor slit and a plume
-    xa, xb = sorted((X(-3), X(4)))
-    _rect(f, xa, y - 27, xb, y - 20, arm)
-    xa, xb = sorted((X(1), X(4)))
-    _rect(f, xa, y - 25, xb, y - 24, rgb("#101014") if sil is None else sil * 0.6)
-    for k in range(5):
-        _px(f, X(-k * 0.9) + math.sin(t * 4 + k) * 0.4 * k / 4 * -d, y - 28 - (2 - abs(k - 2)) * 0.6, plume)
-        _px(f, X(-k * 0.9), y - 27 - (2 - abs(k - 2)) * 0.6, plume)
-    # sword arm and sword
-    sx, sy = X(1), y - 18
-    ca, sa = math.cos(angle), math.sin(angle)
-    hx, hy = sx + ca * 6 * d, sy + sa * 6
-    _line(f, sx, sy, hx, hy, arm_d)
-    _line(f, hx - sa * 2 * d, hy + ca * 2, hx + sa * 2 * d, hy - ca * 2, hilt)  # crossguard
-    _line(f, hx, hy, hx + ca * 17 * d, hy + sa * 17, blade)
-    _px(f, hx - ca * 2 * d, hy - sa * 2, hilt)
-    # shield on the front
-    if shield:
-        for k in range(10):
-            half = 3 if k < 6 else 3 - (k - 5) * 0.7
-            xa, xb = sorted((X(4 - half), X(4 + half)))
-            _rect(f, xa, y - 20 + k, xb + 1, y - 19 + k, shield_c)
-        xa, xb = sorted((X(4), X(5)))
-        _rect(f, xa, y - 19, xb, y - 12, emblem)
-        xa, xb = sorted((X(2), X(7)))
-        _rect(f, xa, y - 17, xb, y - 16, emblem)
-
-
 # =========================================================================== dungeon
 DUNGEON_STYLES = {
     "crypt": dict(stone=("#4a4656", "#34313e", "#5e5a6c"), mortar="#1c1a22", floor=("#403c4a", "#2e2b36", "#524e5e"),
@@ -179,14 +91,15 @@ DUNGEON_STYLES = {
 
 
 class Dungeon(World):
-    def __init__(self, seed: int, height: int):
+    def __init__(self, seed: int, height: int, prop: str | None = None, dur: float = 25.0):
         super().__init__(seed, height, "dungeon")
         rng, H = self.rng, height
         self.sound = "dungeon"
         self.style = str(rng.choice(list(DUNGEON_STYLES)))
         st = DUNGEON_STYLES[self.style]
         self.door = str(rng.choice(["dark", "portal", "light", "portal"]))
-        self.prop = str(rng.choice(["sword_stone", "chest", "knight", "sword_stone", "none"]))
+        picked = str(rng.choice(["sword_stone", "chest", "knight", "knight", "none"]))
+        self.prop, self.dur, self.guard = prop or picked, dur, None
         self.bx0, self.bx1 = int(W * 0.3), int(W * 0.7)
         self.by0, self.by1 = int(H * 0.36), int(H * 0.66)
         self.ground_y = np.full(W, self.by1)
@@ -236,6 +149,8 @@ class Dungeon(World):
             [(float(t), "drip") for t in sorted(rng.uniform(0.5, 24, int(rng.integers(5, 10))))]
         if self.door == "portal":
             self.events.append((None, "hum"))
+        if self.guard:
+            self.events += self.steps
         self.ph = rng.uniform(0, 6.3, 4)
 
     # wall edges in perspective
@@ -313,8 +228,8 @@ class Dungeon(World):
             for k in range(4):  # swallowtail
                 a[y0 + 26 + k, x0:x0 + 5 - k] = ban
                 a[y0 + 26 + k, x0 + 6 + k:x0 + 11] = ban * 0.8
-            a[y0 + 8:y0 + 15, x0 + 5] = gold
-            a[y0 + 11, x0 + 2:x0 + 9] = gold
+            for k in range(-4, 5):  # a plain diamond
+                a[y0 + 13 + k, x0 + 5 - (4 - abs(k)) * 3 // 4:x0 + 6 + (4 - abs(k)) * 3 // 4] = gold
         # chains hanging from the vault
         for cx in rng.uniform(bx0 - 20, bx1 + 20, 3):
             ln = int(rng.integers(14, 40))
@@ -333,7 +248,8 @@ class Dungeon(World):
             a[fy - 11, cx - 10:cx + 10] = rgb("#8a8690")
             a[fy - 34:fy - 11, cx - 1:cx + 1] = rgb("#d8dce8")
             a[fy - 34:fy - 11, cx] = rgb("#a8acb8")
-            a[fy - 36:fy - 34, cx - 5:cx + 5] = rgb("#c8a040")
+            for k in range(6):  # guard swept down in a V
+                a[fy - 36 + k // 2:fy - 34 + k // 2, [cx - 1 - k, cx + k]] = rgb("#c8a040")
             a[fy - 42:fy - 36, cx - 1:cx + 1] = rgb("#5a3a22")
             a[fy - 44:fy - 42, cx - 2:cx + 2] = rgb("#d8b040")
             self.glint = (cx, fy - 34, fy - 11)
@@ -347,11 +263,20 @@ class Dungeon(World):
                 a[fy - 13 - k, cx - 13 + k // 3:cx + 13 - k // 3] = wood_d if k < 6 else band
             self.emit[fy - 14:fy - 11, cx - 11:cx + 11] = rgb("#ffd870") / 255 * 1.2
         elif self.prop == "knight":
-            f = a.copy()
-            draw_knight(f, cx, fy, int(rng.choice([-1, 1])), math.pi / 2, KNIGHT_COLS[int(rng.integers(0, 4))],
-                        cape="#5a1a1a" if rng.random() < 0.6 else None)
-            self.alb = f
-            return
+            # on watch: shifts his weight, looks one way and the other, breathing under the armour
+            d = int(rng.choice([-1, 1]))
+            k = self.guard = Knight(fy, d, int(rng.integers(0, len(LOOKS))), 1.1, seed=2.0, wind=0.1 * d, x=cx, stance=5.0,
+                                    tint=(0.95, 0.82, 0.76), rim=st["torch"], hand=(9.0, -14.0), off=(9.0, -16.0), two=0.0, sang=1.35)
+            t = 1.5
+            while t < self.dur:
+                k.to(t, t + 0.8, head=float(rng.choice([-0.12, 0.3, 0.1])), lean=float(rng.uniform(-0.03, 0.08)))
+                if rng.random() < 0.5:
+                    k.to(t + 0.6, t + 1.8, x=cx + float(rng.uniform(-14, 14)))
+                if rng.random() < 0.4:
+                    k.to(t + 0.4, t + 1.3, hand=(6.0, -19.0), sang=float(rng.choice([1.35, 2.2, 0.9])))
+                t += float(rng.uniform(2.2, 3.8))
+            k.bake(self.dur)
+            self.steps = [(tt, "step") for tt, _ in k.steps]
         self.alb = a
 
     def render(self, t: float = 0.0) -> np.ndarray:
@@ -381,107 +306,14 @@ class Dungeon(World):
                     u = j / max(h, 1)
                     c = np.array([1, 0.95, 0.7]) if u < 0.35 and abs(dx) < 1 else self.torch_col * (1.2 - u * 0.4)
                     _px(f, x + dx + math.sin(t * 9 + j) * 0.5 * u, y - j - 1, c)
+        if self.guard:
+            self.guard.draw(f, t, unit=1.0)
         if self.glint:  # light running down the blade
             gx, y0, y1 = self.glint
             gy = y0 + ((t * 0.5) % 1.6) * (y1 - y0)
             for j in range(-2, 3):
                 _px(f, gx, gy + j, np.array([1, 1, 1], np.float32), 0.9 - abs(j) * 0.3)
         return np.clip(f * 255, 0, 255).astype(np.uint8)
-
-
-# =========================================================================== duel
-class Duel(World):
-    def __init__(self, seed: int, height: int, mood: str, season: str = "summer"):
-        super().__init__(seed, height, mood)
-        rng = self.rng
-        self.season = season
-        self.sound = "battle"
-        backdrop = str(rng.choice(["castle", "castle", "none", "windmill"]))
-        self.bg = Scene(seed, height, mood=mood, subject=backdrop, season=season)
-        self.horizon, self.ground_y, self.shore = self.bg.horizon, self.bg.ground_y, None
-        self.tint = self.bg.tint
-        gy = int(np.median(self.bg.ground_y))
-        self.fy = gy + int((height - gy) * 0.55)
-        self.lone = rng.random() < 0.3
-        self.sil = rgb("#16121c") if mood in ("sunset", "dusk", "night") else None
-        i, j = rng.choice(len(KNIGHT_COLS), 2, replace=False)
-        self.cols = (KNIGHT_COLS[i], KNIGHT_COLS[j])
-        self.capes = (str(rng.choice(["#6a1a1a", "#1a2a5a", "#3a3a3a"])), None)
-        self.cx = int(W * rng.uniform(0.4, 0.6))
-        self.P = rng.uniform(3.2, 3.8)  # length of one exchange of blows
-        self.focus = (self.cx, self.fy - 30)
-        self.fx = ["embers"] if mood in ("sunset", "night", "dusk") and rng.random() < 0.6 else \
-            (["fog"] if mood in ("overcast", "dawn") else ["motes"])
-        if self.lone:
-            self.events = []
-            return
-        self.clashes, t = [], 0.0
-        while t < 26:
-            self.clashes.append(t + 0.38 * self.P)
-            self.clashes.append(t + 0.86 * self.P)
-            t += self.P
-        self.events = [(c, "clang") for c in self.clashes] + [(c - 0.16, "whoosh") for c in self.clashes] + \
-            [(c + 0.05, "step") for c in self.clashes]
-
-    def _pose(self, t):
-        """Sword angles, lunges and leans for both knights at time t."""
-        ph = (t % self.P) / self.P
-        guard = -0.75
-
-        def attack(p, start):  # wind-up, strike, recover
-            u = (p - start) / 0.3
-            if u < 0 or u > 1:
-                return guard, 0.0
-            if u < 0.55:
-                return guard + (-2.4 - guard) * _ease(u / 0.55), 0.0
-            if u < 0.7:
-                return -2.4 + (0.35 + 2.4) * _ease((u - 0.55) / 0.15), 3.0 * _ease((u - 0.55) / 0.15)
-            return 0.35 + (guard - 0.35) * _ease((u - 0.7) / 0.3), 3.0 * (1 - _ease((u - 0.7) / 0.3))
-
-        def block(p, start):
-            u = (p - start) / 0.3
-            if 0.4 < u < 0.85:
-                k = _ease(min(1, (u - 0.4) / 0.15)) * (1 - _ease(max(0, (u - 0.7) / 0.15)))
-                return guard + (-1.45 - guard) * k, -2.0 * k
-            return guard, 0.0
-
-        a1, l1 = attack(ph, 0.08)
-        b2, m2 = block(ph, 0.08)
-        a2, l2 = attack(ph, 0.56)
-        b1, m1 = block(ph, 0.56)
-        A = (a1 if 0.08 <= ph < 0.38 else b1, l1 + m1)
-        B = (a2 if 0.56 <= ph < 0.86 else b2, l2 + m2)
-        return A, B
-
-    def render(self, t: float = 0.0) -> np.ndarray:
-        f = self.bg.render(t).astype(np.float32)
-        bob = math.sin(t * 2.2) * 0.6
-        if self.lone:
-            d = 1 if self.cx < W / 2 else -1
-            draw_knight(f, self.cx, self.fy, d, math.pi / 2 - 0.1, self.cols[0], self.sil, t, cape=self.capes[0])
-            return np.clip(f, 0, 255).astype(np.uint8)
-        (aA, lA), (aB, lB) = self._pose(t)
-        sway = math.sin(t * TAU / (self.P * 2)) * 3
-        xA, xB = self.cx - 27 + sway * 2, self.cx + 27 + sway * 2
-        draw_knight(f, xA, self.fy + bob * 0.3, 1, aA, self.cols[0], self.sil, t, lean=lA, stride=1 + bob,
-                    cape=self.capes[0])
-        draw_knight(f, xB, self.fy - bob * 0.3, -1, aB, self.cols[1], self.sil, t + 1, lean=lB, stride=1 - bob)
-        for c in self.clashes:  # sparks and a flash where the blades meet
-            dt = t - c
-            if 0 <= dt < 0.45:
-                px, py = (xA + xB) / 2, self.fy - 50
-                rng = np.random.default_rng(int(c * 100))
-                for _ in range(16):
-                    ang, sp = rng.uniform(0, TAU), rng.uniform(14, 40)
-                    x = px + math.cos(ang) * sp * dt
-                    y = py + math.sin(ang) * sp * dt + 30 * dt * dt
-                    _px(f, x, y, np.array([255, 236, 160], np.float32), max(0.0, 1 - dt / 0.45))
-                if dt < 0.07:
-                    f = f * 0.85 + 255 * 0.15
-                    for k in range(-3, 4):
-                        _px(f, px + k, py, np.array([255, 255, 255], np.float32))
-                        _px(f, px, py + k, np.array([255, 255, 255], np.float32))
-        return np.clip(f, 0, 255).astype(np.uint8)
 
 
 # =========================================================================== realms
@@ -730,4 +562,4 @@ class Realm(World):
         return np.clip(f, 0, 255).astype(np.uint8)
 
 
-__all__ = ["Dungeon", "Duel", "Realm", "World", "draw_knight", "SEASONS"]
+__all__ = ["Dungeon", "Realm", "World", "SEASONS"]

@@ -858,7 +858,9 @@ class Scene:
             self._rect(x - 9, gy - 13, x + 9, gy - 11, rgb(self.hx("#f4f7fa")))
         self._rect(x - 1, gy - 36, x + 1, gy - 12, rgb("#d8dce8"))
         self._rect(x, gy - 36, x + 1, gy - 12, rgb("#a8acb8"))
-        self._rect(x - 5, gy - 38, x + 5, gy - 36, rgb("#c8a040"))
+        for k in range(6):  # guard swept down in a V, so it never reads as a cross
+            self._rect(x - 1 - k, gy - 38 + k // 2, x - k, gy - 36 + k // 2, rgb("#c8a040"))
+            self._rect(x + k, gy - 38 + k // 2, x + 1 + k, gy - 36 + k // 2, rgb("#c8a040"))
         self._rect(x - 1, gy - 44, x + 1, gy - 38, rgb("#5a3a22"))
         self._rect(x - 2, gy - 46, x + 2, gy - 44, rgb("#d8b040"))
         self.focus = (x, gy - 24)

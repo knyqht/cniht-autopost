@@ -1,6 +1,6 @@
 # Instagram philosophy auto-poster
 
-Six reels a day, one every 4 hours (times in `config.toml`). Each piece pairs a quote from a public-domain
+Three reels a day, 7 hours apart (times in `config.toml`). Each piece pairs a quote from a public-domain
 translation of a classic philosophy book with an original low-poly 3D scene in a PS2-era style. The same
 character appears in every piece: walking, sitting on a bench, drinking tea, petting a cat or fox, feeding
 ducks, bird watching, or at his computer or window indoors, across seasons and weather.
@@ -42,8 +42,11 @@ owl, duck, meow, purr, ducks, train). If there is no recording for an animal, it
 Scenes: house, cabin, fox, fox at a fence, lighthouse, boat, windmill, stone bridge, pier, tent with a campfire,
 a little train, an empty bench under a tree, a castle, a sword in a stone, sometimes snowy mountains, or a cozy
 room at night. About 4 in 10 reels are game-like worlds (`autopost/realms.py`): a torch-lit dungeon (portal,
-treasure or dark stairs; a sword in a stone, a chest or a knight on guard), two knights duelling with sparks
-(or a lone knight) before a castle, or an abstract realm (floating islands, a portal among ruins, a neon grid).
+treasure or dark stairs; a sword in a stone, a chest or a knight on guard), the knight's own scenes, or an abstract realm (floating islands,
+a portal among ruins, a neon grid).
+The knight (`autopost/knight.py`, `autopost/knight_scenes.py`) has a jointed body in blackish armour, helmet on.
+He duels a rival in lighter armour (every fight is different and has a winner), lies in the grass, opens his arms
+to a huge sky with a sword through his heart, or spends an evening at his computer. No crosses or religious signs.
 Quotes can suggest worlds with an optional `worlds` field (dungeon, duel, realm, castle).
 Background effects (`autopost/effects.py`): embers, sparkles, dust motes, fog, light rays.
 Seasons: spring (blossom), summer, monsoon (rain, frogs), autumn (red and gold leaves), winter (snow).

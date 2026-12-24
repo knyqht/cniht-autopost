@@ -82,8 +82,7 @@ def caption(q):
     if author_tag not in tags:
         tags.append(author_tag)
     tags = " ".join(tags[:5])  # Instagram allows at most 5
-    footer = CONFIG.get("caption_footer", "").strip()
-    return f"{q['text']}\n\n{src}\n\n{send}\n{ask}\n\n{footer}\n\n{tags}".strip()
+    return f"{q['text']}\n\n{src}\n\n{send}\n{ask}\n\n{tags}"
 
 
 def make(kind, q, seed, out_dir: Path) -> Path:

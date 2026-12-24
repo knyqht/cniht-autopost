@@ -21,8 +21,7 @@ max_late_hours = 2
 music_library_chance = 0.6
 
 # Captions end with a short line asking people to send the reel on (DM shares are a top ranking signal),
-# then a question (comments), then this footer.
-caption_footer = "Follow @cniht for old wisdom, four times a day."
+# then a question (comments), then the hashtags.
 # Instagram allows at most 5 hashtags. These 4 go on every reel; a 5th is the quote's author (e.g. #marcusaurelius).
 hashtags = "#philosophy #quotes #wisdom #pixelart"
 

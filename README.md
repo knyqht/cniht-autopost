@@ -1,6 +1,6 @@
 # Instagram philosophy auto-poster
 
-Three reels a day, 7 hours apart (times in `config.toml`). Each piece pairs a quote from a public-domain
+Four reels a day: 07:30, 13:30, 19:30 and one around midnight, India time (set in `config.toml`). Each piece pairs a quote from a public-domain
 translation of a classic philosophy book with an original low-poly 3D scene in a PS2-era style. The same
 character appears in every piece: walking, sitting on a bench, drinking tea, petting a cat or fox, feeding
 ducks, bird watching, or at his computer or window indoors, across seasons and weather.

@@ -8,10 +8,11 @@ renderer = "2d"
 # Local time zone for the posting slots (IANA name, e.g. "Asia/Kolkata", "Europe/London").
 timezone = "Asia/Kolkata"
 
-# Three reels a day, 7 hours apart. Times are HH:MM in the time zone above.
-# No slot between 22:00 and 00:30: the hourly run comes a little after a slot, and once past midnight it counts as the next day.
-slots   = ["07:30", "14:30", "21:30"]
-pattern = ["reel",  "reel",  "reel"]
+# Four reels: three across the day (6 hours apart), and one around midnight. Times are HH:MM in the time zone above.
+# The midnight one goes out with the first hourly run after 00:00, so its minute varies from night to night.
+# No slot between 22:00 and 23:59: a run that comes after midnight counts as the next day, so the slot would be missed.
+slots   = ["00:00", "07:30", "13:30", "19:30"]
+pattern = ["reel",  "reel",  "reel",  "reel"]
 
 # If GitHub's scheduler runs late, a slot more than this many hours overdue is skipped.
 max_late_hours = 2
@@ -21,7 +22,7 @@ music_library_chance = 0.6
 
 # Captions end with a short line asking people to send the reel on (DM shares are a top ranking signal),
 # then a question (comments), then this footer.
-caption_footer = "Follow @cniht for old wisdom, three times a day."
+caption_footer = "Follow @cniht for old wisdom, four times a day."
 # Instagram allows at most 5 hashtags. These 4 go on every reel; a 5th is the quote's author (e.g. #marcusaurelius).
 hashtags = "#philosophy #quotes #wisdom #pixelart"
 

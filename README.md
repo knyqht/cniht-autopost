@@ -80,6 +80,9 @@ Files land in `previews/` with their captions.
 ## Quotes
 
 `data/quotes.json`. Only use public-domain translations (pre-1929 in the US).
+Every quote is copied word for word from its book on Project Gutenberg. `python tools/check_quotes.py` compares
+each one with the book (plain texts kept outside git) and must pass before new quotes are pushed; the editions it
+allows are listed at its top. Your phone gets an alert when 40, 20 and 8 unused quotes are left.
 Nietzsche's English quotes use the Common, Zimmern, Ludovici and Kennedy translations (1907 to 1911);
 Kierkegaard's use L. M. Hollander's *Selections* (1923), the only pre-1929 English translation.
 Fields: `id`, `text`, `author`, `work`, `translator`, `moods`

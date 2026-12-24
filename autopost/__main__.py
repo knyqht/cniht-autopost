@@ -204,6 +204,9 @@ def cmd_run(dry=False, force=None):
     save_state(st)
     print(f"published {media_id}")
     notify(f"Posted {kind}", f"{q['text']}\n- {q['author']}", "white_check_mark", permalink(media_id))
+    left = sum(x["id"] not in st["used"] for x in QUOTES)
+    if left in (40, 20, 8):  # the weekly top-up should have come long before this
+        notify("Quotes are running low", f"{left} left, about {left // len(CONFIG['slots'])} days. Then they start to repeat.", "warning")
 
 
 def main():

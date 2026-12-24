@@ -511,7 +511,7 @@ class Nature:
     @staticmethod
     def _glow(f, x, y, r, col, a):
         """A soft round light."""
-        x0, x1, y0, y1 = max(int(x - r), 0), min(int(x + r) + 1, W), max(int(y - r), 0), min(int(y + r) + 1, f.shape[0])
+        x0, x1, y0, y1 = max(int(x - r), 0), min(int(x + r) + 1, f.shape[1]), max(int(y - r), 0), min(int(y + r) + 1, f.shape[0])
         if x1 > x0 and y1 > y0:
             yy, xx = np.mgrid[y0:y1, x0:x1]
             k = (np.clip(1 - np.hypot(xx - x, yy - y) / r, 0, 1) ** 2 * a)[..., None]

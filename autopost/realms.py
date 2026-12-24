@@ -3,7 +3,7 @@
   Realm    other-worlds: a castle on floating islands above the clouds, a whale of stars swimming over a
            still sea, or a ring of old stone on a hill with a galaxy turning inside it.
 
-The knights' own scenes are in knight_scenes.py, knight_tales.py and princess.py, the caves in caves.py.
+The knight's own scenes are in knight_scenes.py, knight_tales.py, princess.py, visions.py and vigils.py, the caves in caves.py.
 
 Each world lists its sounds as (time, kind) events and picks a sound mood for the soundtrack.
 """
@@ -14,7 +14,7 @@ import math
 import numpy as np
 
 from .art import W, bayer, noise, rgb
-from .pixels import shift
+from .pixels import FINE, fine, shift
 
 TAU = 2 * math.pi
 
@@ -27,7 +27,10 @@ def _ease(x):
 def _px(f, x, y, col, a=1.0):
     x, y = int(round(x)), int(round(y))
     if 0 <= x < f.shape[1] and 0 <= y < f.shape[0]:
-        f[y, x] = f[y, x] * (1 - a) + col * a
+        if f.shape[1] > W:  # on the fine grid a pixel of scenery is still a big one
+            f[y:y + FINE, x:x + FINE] = f[y:y + FINE, x:x + FINE] * (1 - a) + col * a
+        else:
+            f[y, x] = f[y, x] * (1 - a) + col * a
 
 
 def _rect(f, x0, y0, x1, y1, col, a=1.0):
@@ -531,7 +534,6 @@ class Realm(World):
             r = (1 - u) ** 0.8 * 112 + 8
             y = cy + math.sin(a) * r * 0.7
             _px(f, cx + math.cos(a) * r, y, c[2] if k % 3 else c[3], min(1.0, u * 4) * 0.8)
-        self.k.draw(f, t)
 
     # ------------------------------------------------------------ frame
     def render(self, t: float = 0.0) -> np.ndarray:
@@ -544,6 +546,9 @@ class Realm(World):
                     for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
                         _px(f, x + dx, y + dy, np.array([250, 246, 230], np.float32), v * 0.4)
         getattr(self, "_draw_" + self.kind)(f, t)
+        if self.kind == "ring":
+            f = fine(f)
+            self.k.draw(f, t, cam=(FINE, 0.0, 0.0))
         return np.clip(f, 0, 255).astype(np.uint8)
 
 

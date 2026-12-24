@@ -17,6 +17,7 @@ import numpy as np
 from .art import W, Scene, bayer, noise, rgb
 from .knight import BLADE, LOOKS, RIVALS, Knight, ell, loose, sword
 from .caves import Cave
+from .pixels import FINE, fine
 from .realms import World, _gradient, _px, _rect
 from .stagecraft import Blood, Camera
 
@@ -26,12 +27,13 @@ RIM = {"golden": "#fff0c0", "autumn": "#ffe0a8", "sunset": "#ffb070", "dusk": "#
 
 def _grass(f, x0, x1, y, col, rng, t, n, h=(3, 8)):
     """Blades of grass in front of him, swaying."""
+    s = f.shape[1] // W
     for _ in range(n):
         x, hh, ph = rng.uniform(x0, x1), rng.uniform(*h), rng.uniform(0, 6)
         c = col * rng.uniform(0.75, 1.25)
-        yy = y + rng.uniform(-1, 3)
+        yy = y + rng.uniform(-1, 3) * s
         for k in range(int(hh)):
-            _px(f, x + math.sin(t * 1.6 + ph + x * 0.05) * (k / hh) ** 2 * 2.2, yy - k, np.minimum(c, 255))
+            _px(f, (x + math.sin(t * 1.6 + ph + x * 0.05) * (k / hh) ** 2 * 2.2) * s, yy - k * s, np.minimum(c, 255))
 
 
 def _field(seed, height, mood, subject, season):
@@ -646,7 +648,7 @@ class Rest(World):
         self.bg = _field(seed, height, mood, str(rng.choice(["castle", "none"])), season)
         self.tint = np.maximum(self.bg.tint, 0.55)
         self.horizon, self.ground_y = self.bg.horizon, self.bg.ground_y
-        self.fy, self.K = int(height * 0.825), 1.25
+        self.fy, self.K = int(height * 0.825), 1.1
         self.look = int(rng.integers(0, len(LOOKS)))
         self.fx = ["sparkles"] if mood in ("night", "dusk") else ["motes"]
         d = int(rng.choice([-1, 1]))
@@ -683,9 +685,10 @@ class Rest(World):
         k, d, c = self.k, self.k.d, self.k.c
         ell(f, self.sx, self.fy - 5, 8, 2, 0.4)
         a = -math.pi / 2 + 0.16 * d
-        loose(f, [(self.sx, self.fy - 6 - 27 * self.K, self.K, lambda i: sword(i, (0, 0), a, 1.0, c, buried=11.0))], rim=k.rim)
-        k.draw(f, t)
-        _grass(f, 0, W, self.fy + 4, self.gcol, np.random.default_rng(self.seed + 5), t, 120)
+        f, n = fine(f), FINE
+        loose(f, [(self.sx * n, (self.fy - 6 - 27 * self.K) * n, self.K * n, lambda i: sword(i, (0, 0), a, 1.0, c, buried=11.0))], rim=k.rim)
+        k.draw(f, t, cam=(n, 0.0, 0.0))
+        _grass(f, 0, W, (self.fy + 4) * n, self.gcol, np.random.default_rng(self.seed + 5), t, 120)
         return np.clip(f, 0, 255).astype(np.uint8)
 
 
@@ -711,7 +714,7 @@ class Vista(World):
         v = self.v = VISTAS[self.kind]
         self.sound, self.dur, self.season = "vista", dur, "summer"
         self.tint = np.array(v["tint"], np.float32)
-        self.K, self.fy = 1.3, int(H * 0.80)
+        self.K, self.fy = 1.15, int(H * 0.80)
         self.sky = _gradient(H, v["sky"], 0, int(H * 0.72))
         yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
         self.yy, self.xx = yy, xx
@@ -813,18 +816,19 @@ class Vista(World):
             f[(self.yy >= r) & (self.yy < r + 2)] = np.minimum(col * 1.25 + 12, 255)
             f[(self.yy >= r + 9) & (bayer(H, W) < np.clip((self.yy - r - 9) / 30, 0, 0.8))] = col * 0.84
         f[self.cliff] = self.rock[self.cliff]
-        self.blood.draw(f, t)
-        self.k.draw(f, t)
+        f, n = fine(f), FINE
+        self.blood.draw(f, t, (n, 0.0, 0.0))
+        self.k.draw(f, t, cam=(n, 0.0, 0.0))
         # petals of light, carried off by the wind; some leave from his heart
         pc = rgb(v["petals"])
         for x, y, sp, ph in self.petals:
-            _px(f, (x - t * sp * 1.3) % W, (y + math.sin(t * 1.2 + ph) * 7 + t * sp * 0.35) % (H * 0.95), pc, 0.75)
+            _px(f, (x - t * sp * 1.3) % W * n, (y + math.sin(t * 1.2 + ph) * 7 + t * sp * 0.35) % (H * 0.95) * n, pc, 0.75)
         j, _ = self.k.joints(t)
         hx, hy = self.k.screen(t, (j["hip"][0] + j["up"][0] * 16, j["hip"][1] + j["up"][1] * 16))
         for i in range(16):
             if t * 0.24 + i / 16 > 1:
                 u = (t * 0.24 + i / 16) % 1
-                _px(f, hx - 12 - u * 80 + math.sin(u * 9 + i) * 5, hy - u * 46 + math.sin(u * 7 + i * 2) * 6, pc, (1 - u) * 0.95)
+                _px(f, (hx - 12 - u * 80 + math.sin(u * 9 + i) * 5) * n, (hy - u * 46 + math.sin(u * 7 + i * 2) * 6) * n, pc, (1 - u) * 0.95)
         return np.clip(f, 0, 255).astype(np.uint8)
 
 
@@ -1055,7 +1059,6 @@ class KnightRoom(World):
             for q in range(9):
                 u = (t * 0.35 + q / 9) % 1
                 _px(f, gx - 1 + math.sin(u * 7 + q) * 2, d - 10 - u * 17, np.array([235, 235, 235], np.float32), 0.35 * (1 - u))
-        self.k.draw(f, t, shadow=False)
         if self.cat:  # asleep on the rug, breathing
             cx, cy = 34, self.fy + 5
             br = 0.5 + 0.5 * math.sin(t * 1.5)
@@ -1070,6 +1073,8 @@ class KnightRoom(World):
             _rect(f, cx + 11, cy - 5, cx + 14, cy - 4, rgb("#3a2414"))
             tw = 2 if math.sin(t * 1.1) > 0.85 else 0
             _rect(f, cx - 17, cy - 3 - tw, cx - 11, cy - tw, dark)
+        f = fine(f)
+        self.k.draw(f, t, shadow=False, cam=(FINE, 0.0, 0.0))
         return np.clip(f, 0, 255).astype(np.uint8)
 
 

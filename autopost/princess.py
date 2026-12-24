@@ -19,19 +19,20 @@ from .knight_tales import Campfire, _Tale
 from .pixels import W, bayer, noise, rgb
 from .realms import _ease, _px
 
-GOWN, TRIM, SASH = rgb("#ece2d0"), rgb("#d8a848"), rgb("#b02c3c")
-HAIR, SKIN = rgb("#7c3618"), rgb("#ecc0a0")
-POSE = dict(x=0.0, lean=0.0, head=0.0, hand=(3.0, -17.0), off=(4.5, -16.0), eye=1.0, puff=1.0)
-HIPS, CHEST = 33.0, 18.5
+GOWN, TRIM, SASH = rgb("#f2e8d8"), rgb("#e0b050"), rgb("#b02c3c")
+HAIR, SKIN = rgb("#8a3c1a"), rgb("#f4ceb2")
+ROBES = ["#8a2444", "#1f5c70", "#5c3a86", "#2c6248"]      # velvet over the ivory gown: wine, sea, violet, forest
+CHEST = 18.5
+POSE = dict(x=0.0, lean=0.0, head=0.0, hand=(3.0, -17.0), off=(4.5, -16.0), eye=1.0, puff=1.0, hips=33.0)
 
 
 class Lady:
     """The princess, seen from the side: long hair and a gown that follow her and the wind. Plan with to(), then bake()."""
 
-    def __init__(self, ground, facing=1, scale=1.0, tint=(1, 1, 1), rim=None, wind=0.0, seed=0.0, **pose):
+    def __init__(self, ground, facing=1, scale=1.0, tint=(1, 1, 1), rim=None, wind=0.0, seed=0.0, robe=ROBES[0], **pose):
         self.ground, self.d, self.K, self.wind, self.seed = float(ground), facing, scale, wind, seed
         tint = np.maximum(np.asarray(tint, np.float32), 0.55)
-        self.c = {k: v * tint for k, v in dict(gown=GOWN, trim=TRIM, sash=SASH, hair=HAIR, skin=SKIN).items()}
+        self.c = {k: v * tint for k, v in dict(gown=GOWN, robe=rgb(robe), trim=TRIM, sash=SASH, hair=HAIR, skin=SKIN).items()}
         self.rim = None if rim is None else rgb(rim)
         self.tr = {k: Track(pose.get(k, v)) for k, v in POSE.items()}
         self.ribbon_until = 1e9  # the ribbon in her hair, until she gives it away
@@ -62,15 +63,19 @@ class Lady:
                 vel = np.zeros_like(chain)
             for q in range(1, links):
                 fl = math.sin(t * 5 - q * 0.7) * (0.4 + abs(gust)) * q
-                vel[q] = vel[q] * (1 - 3.2 * dt) + np.array([gust * 120 + fl * 8, -210 + fl * 6]) * dt
+                vel[q] = vel[q] * (1 - 5.0 * dt) + np.array([gust * 110 + fl * 7, -210]) * dt
             old = chain.copy()
             chain[1:] += vel[1:] * dt
             chain[0] = A
-            for _ in range(3):
+            for _ in range(10):          # each link pulls on the one above as well, so the ends have weight and never whip
                 for q in range(1, links):
                     w = chain[q] - chain[q - 1]
-                    chain[q] = chain[q - 1] + w * (3.5 / (np.hypot(*w) + 1e-6))
+                    w *= 1 - 3.5 / (np.hypot(*w) + 1e-6)
+                    if q > 1:
+                        chain[q - 1] += w * 0.5
+                    chain[q] -= w * (0.5 if q > 1 else 1.0)
                     chain[q][0] = min(chain[q][0], A[0] + (0.6 if gust <= 0 else 9.0) - q * 0.15)  # it falls down her back
+                    chain[q][1] = max(chain[q][1], 0.8)
             vel[1:] = (chain[1:] - old[1:]) / dt
             j["hair"], j["hem"], j["pace"] = chain - [xs[i] / K * d, 0], hem, min(abs(v) / 14, 1)
             self.frames.append(j)
@@ -82,7 +87,7 @@ class Lady:
         br = math.sin(t * 1.7 + self.seed) * g("puff")
         lean, step = g("lean") + 0.01 * math.sin(t * 0.9 + self.seed), math.sin(walked * 0.33)
         up, fw = (math.sin(lean), math.cos(lean)), (math.cos(lean), -math.sin(lean))
-        hip = (0.4 * math.sin(t * 0.8 + self.seed), HIPS + abs(step) * 0.5)
+        hip = (0.4 * math.sin(t * 0.8 + self.seed), g("hips") + abs(step) * 0.5)
         T = lambda a, b: (hip[0] + fw[0] * a + up[0] * b, hip[1] + fw[1] * a + up[1] * b)  # noqa: E731
         sh = T(0.4, CHEST + 0.3 * br)
         hand, off = self.tr["hand"].at(t), self.tr["off"].at(t)
@@ -106,81 +111,164 @@ class Lady:
         """The hand value (relative to the shoulder) that puts her hand on a point of the picture, at her pose of time t."""
         lean = float(self.tr["lean"].at(t))
         px, py = (x - float(self.tr["x"].at(t))) * self.d / self.K, (self.ground - y) / self.K
-        return px - 0.4 * math.cos(lean) - math.sin(lean) * CHEST, py - HIPS - math.cos(lean) * CHEST
+        return px - 0.4 * math.cos(lean) - math.sin(lean) * CHEST, py - float(self.tr["hips"].at(t)) - math.cos(lean) * CHEST
 
-    def draw(self, f, t, cam=(1.0, 0.0, 0.0), unit=255.0, shadow=True):
+    def draw(self, f, t, cam=(1.0, 0.0, 0.0), unit=255.0, shadow=True, arm=False):
         j, x = self.at(t)
         z, ox, oy = cam
         K, d = self.K * z, self.d
         X, Y = x * z + ox, self.ground * z + oy
-        if shadow:
+        if shadow and not arm:
             ell(f, X, Y + 0.5, 13 * K, 2.4 * K, 0.38)
         R, top = int(52 * K), int(84 * K)
         x0, y0 = int(X) - R, int(Y) - top
         from .knight import SS
         ink = Ink(2 * R, top + int(6 * K), lambda p: ((X + d * p[0] * K - x0) * SS, (Y - p[1] * K - y0) * SS), K * SS, d=d)
-        self._paint(ink, j, t)
+        if arm:
+            self._arm(ink, j)
+        else:
+            self._paint(ink, j, t)
         ink.stamp(f, x0, y0, self.rim, unit)
 
-    def _paint(self, k, j, t):
-        c = self.c
-        gown, gownF, hair, skin = c["gown"], c["gown"] * 0.74, c["hair"], c["skin"]
-        T = lambda a, b: (j["hip"][0] + j["fw"][0] * a + j["up"][0] * b, j["hip"][1] + j["fw"][1] * a + j["up"][1] * b)  # noqa: E731
-        ha, o = j["ha"], j["hc"]
-        ca, sa = math.cos(ha), math.sin(ha)
-        H = lambda a, b: (o[0] + ca * a + sa * b, o[1] - sa * a + ca * b)  # noqa: E731
-        # hair down her back
-        ch = [tuple(p) for p in j["hair"]]
-        k.taper([H(-1.5, 2.5)] + ch, 7.2, 2.4, hair * 0.72)
-        k.taper([H(-0.6, 2.5)] + [(p[0] + 1.0, p[1]) for p in ch[:-1]], 4.0, 1.4, hair)
-        k.path([(p[0] + 1.4, p[1]) for p in ch[1:6]], 0.8, np.minimum(hair * 1.4, 255))
-        # far arm
-        k.limb(j["sf"], j["eF"], 2.4, 2.0, gownF)
-        k.limb(j["eF"], j["hF"], 2.1, 1.6, gownF)
-        k.disc(j["hF"], 1.6, skin * 0.84)
-        # gown
+    def _drape(self, j, T):
+        """The front and back edge of her gown, waist to hem."""
         m, s, q = j["hem"], j["step"] * j["pace"], 1.2
         sway = lambda u: m * u * u  # noqa: E731
         front = [T(4.0, 0), (6.4 + sway(0.4), 22), (8.6 + sway(0.7) + s * 1.6, 11), (11.2 + sway(1) + s * 2.6, q)]
         back = [T(-4.6, 0), (-7.2 + sway(0.4) * 1.1, 22), (-10.6 + sway(0.7) * 1.2 - s * 0.8, 11), (-15.5 + sway(1) * 1.35 - s * 1.4, q)]
+        return front, back
+
+    def _paint(self, k, j, t):
+        c = self.c
+        gown, robe, gold, hair, skin = c["gown"], c["robe"], c["trim"], c["hair"], c["skin"]
+        up = lambda q, m: np.minimum(q * m, 255)  # noqa: E731
+        T = lambda a, b: (j["hip"][0] + j["fw"][0] * a + j["up"][0] * b, j["hip"][1] + j["fw"][1] * a + j["up"][1] * b)  # noqa: E731
+        ha, o = j["ha"], j["hc"]
+        ca, sa = math.cos(ha), math.sin(ha)
+        H = lambda a, b: (o[0] + ca * a + sa * b, o[1] - sa * a + ca * b)  # noqa: E731
+        # hair down her back, in soft waves
+        ch = [tuple(p) for p in j["hair"]]
+        wave = lambda off, w: [H(-1.6 + off * 0.3, 2.4)] + [(p[0] + off + w * math.sin(q * 1.15 + off + t * 0.9), p[1]) for q, p in enumerate(ch)]  # noqa: E731
+        k.taper(wave(0.0, 0.5), 7.2, 0.8, hair * 0.7)
+        k.taper(wave(0.9, 0.7)[:-1], 4.4, 1.3, hair * 0.92)
+        for off, w, m, thick in ((-1.7, 0.6, 0.84, 0.9), (0.2, 0.8, 1.34, 0.8), (1.7, 0.6, 1.16, 0.9), (1.0, 0.9, 0.66, 0.6)):
+            k.path(wave(off, w)[1:-1], thick, up(hair, m))
+        # far arm
+        k.limb(j["sf"], j["eF"], 2.1, 1.7, robe * 0.62)
+        e, h, m = j["eF"], j["hF"], j["hem"] * 0.12
+        k.poly([(e[0] - 0.6, e[1] + 0.6), (e[0] * 0.35 + h[0] * 0.65, e[1] * 0.35 + h[1] * 0.65), (e[0] * 0.45 + h[0] * 0.55 + m, e[1] * 0.45 + h[1] * 0.55 - 5.0),
+                (e[0] * 0.75 + h[0] * 0.25 + m * 1.5, e[1] * 0.75 + h[1] * 0.25 - 8.0), (e[0] - 1.0 + m, e[1] - 4.0)], robe * 0.5)
+        k.limb(e, h, 1.6, 1.2, gown * 0.74)
+        k.disc(j["hF"], 1.35, skin * 0.86)
+        # the skirt: velvet that opens at the front on an ivory gown, gold along every edge
+        front, back = self._drape(j, T)
+        at = lambda u: [(a[0] * (1 - u) + b[0] * u, a[1] * (1 - u) + b[1] * u) for a, b in zip(front, back)]  # noqa: E731
         if j["pace"] > 0.2:
-            k.disc((8.5 + s * 4 + sway(1), 1.4), 1.6, c["trim"] * 0.8)
-        k.poly(front + back[::-1], gown * 0.86)
-        for u, tone, w in ((0.16, 1.06, 2.6), (0.34, 0.70, 1.3), (0.52, 1.0, 2.4), (0.68, 0.66, 1.4), (0.85, 0.80, 1.8)):  # folds
-            k.path([(a[0] * (1 - u) + b[0] * u, a[1] * (1 - u) + b[1] * u) for a, b in zip(front, back)], w, np.minimum(gown * tone, 255))
-        k.path([(front[-1][0] * (1 - u) + back[-1][0] * u, q + 0.7 + 0.5 * math.sin(u * 9 + t)) for u in np.linspace(0, 1, 8)], 1.4, c["trim"])
-        # bodice
-        b = j["br"]
-        k.poly([T(-4.3, 0), T(-4.6, 6), T(-4.4, 12), T(-3.2, 18.4), T(0, 20.0), T(3.0, 18.8), T(4.9 + 0.12 * b, 13), T(3.9, 6), T(4.0, 0)], gown * 0.92)
-        k.poly([T(-1, 1), T(-1.4, 12), T(0.6, 18), T(4.0 + 0.12 * b, 13), T(3.0, 6), T(3.2, 1)], np.minimum(gown * 1.06, 255))
-        k.path([T(-4.2, 1.0), T(4.0, 1.0)], 2.2, c["sash"])
-        k.path([T(-3.6, 0.6), (-6.0 + sway(0.3), 24), (-8.0 + sway(0.55) * 1.3, 15)], 1.4, c["sash"] * 0.84)
-        k.poly([T(-1.6, 19.6), T(3.0, 18.4), T(1.4, 16.0)], skin * 0.95)
-        # neck and head, in profile
-        k.path([T(0.5, 18), (o[0] - 0.6, o[1] - 3)], 2.9, skin * 0.88)
-        k.disc(H(0.5, 0.0), 4.7, skin)
-        k.poly([H(4.4, 1.6), H(6.0, -0.9), H(4.9, -1.4), H(5.0, -2.8), H(3.4, -4.6), H(0.0, -4.4), H(1.0, 2)], skin)
-        k.disc(H(2.6, -1.7), 0.9, skin * np.array([1.0, 0.82, 0.8], np.float32))
-        k.path([H(4.2, -2.6), H(5.0, -2.5)], 0.6, rgb("#a84444"))
-        if j["eye"] > 0.4 and (t + self.seed) % 4.1 > 0.14:
-            k.path([H(3.5, 0.9), H(3.5, 0.0)], 0.9, rgb("#2a1a18"))
-        else:
-            k.path([H(2.6, 0.2), H(3.5, -0.1), H(4.4, 0.3)], 0.6, rgb("#2a1a18"))
-        k.path([H(2.6, 2.1), H(4.5, 2.2)], 0.5, hair * 0.8)
-        # hair over the crown of her head, and her circlet
-        k.poly([H(3.9, 3.9), H(2.0, 5.6), H(-1.8, 5.8), H(-5.2, 3.0), H(-5.6, -1.4), H(-3.8, -4.4), H(-2.2, -1.6), H(-0.6, 1.4), H(1.8, 3.1)], hair)
-        k.path([H(1.6, 4.7), H(-1.6, 4.9), H(-4.0, 2.6)], 0.9, np.minimum(hair * 1.45, 255))
-        k.path([H(4.2, 3.1), H(-0.2, 3.7), H(-5.2, 1.6)], 1.1, c["trim"])
-        k.disc(H(4.3, 3.2), 0.9, c["sash"])
+            k.disc((8.0 + j["step"] * j["pace"] * 4 + j["hem"], 1.2), 1.4, gold * 0.8)
+        cuts, tones = (0.26, 0.38, 0.50, 0.60, 0.72, 0.84, 1.0), (1.22, 0.92, 1.12, 0.74, 0.98, 0.62)
+        for a, b, m in zip(cuts, cuts[1:], tones):
+            k.poly(at(a) + at(b)[::-1], up(robe, m))
+        k.poly(at(0.0) + at(0.27)[::-1], gown * 0.94)
+        k.path(at(0.05)[1:], 1.0, up(gown, 1.1))
+        k.path(at(0.14)[1:], 0.9, gown * 0.76)
+        k.path(at(0.22)[1:], 0.8, gown * 0.66)
+        k.path(at(0.27), 1.0, gold)                      # the border of the velvet, and a row of small stitches on it
+        for a, b in zip(at(0.33), at(0.33)[1:]):
+            for q in (0.25, 0.75):
+                k.disc((a[0] * (1 - q) + b[0] * q, a[1] * (1 - q) + b[1] * q), 0.42, up(gold, 1.12))
+        hem = lambda u, y: (front[-1][0] * (1 - u) + back[-1][0] * u, front[-1][1] * (1 - u) + back[-1][1] * u + y + 0.45 * math.sin(u * 9 + t))  # noqa: E731
+        k.path([hem(u, 0.5) for u in np.linspace(0, 1, 10)], 1.1, gold)
+        k.path([hem(u, 2.6) for u in np.linspace(0.3, 0.98, 8)], 0.5, gold * 0.86)
+        # bodice, close to the waist, laced with gold over an ivory front
+        b = j["br"] * 0.12
+        k.poly([T(-3.7, 0), T(-3.9, 5), T(-4.3, 12), T(-3.4, 18.0), T(-0.6, 19.6), T(2.2, 18.9), T(4.5 + b, 13.4), T(3.4, 5.6), T(3.7, 0)], robe * 0.9)
+        k.poly([T(-2.2, 1), T(-2.6, 12), T(-1.4, 17.6), T(1.2, 17.6), T(1.6, 10), T(0.8, 1)], up(robe, 1.16))
+        k.poly([T(1.7, 1), T(1.9, 8), T(2.4, 14.8), T(3.6 + b, 15.2), T(4.4 + b, 13.2), T(3.3, 5.6), T(3.6, 1)], gown * 0.97)
+        k.path([T(1.6, 0.6), T(1.8, 8), T(2.3, 15.2)], 0.7, gold)
+        for q in (3.4, 6.2, 9.0, 11.8):
+            k.path([T(1.9, q), T(3.5 + 0.07 * q, q + 0.7)], 0.5, gold * 0.9)
+        k.poly([T(-2.6, 18.7), T(0.0, 19.8), T(2.4, 18.5), T(3.5 + b, 15.2), T(1.2, 16.0)], skin * 0.96)
+        k.path([T(-2.6, 18.3), T(0.8, 16.0), T(3.7 + b, 15.0)], 0.75, gold)
+        k.path([T(-3.9, 0.7), T(0, -0.5), T(3.9, 0.7)], 1.5, gold)      # a girdle with a red stone, its end hanging down
+        k.disc(T(2.7, 0.2), 1.0, c["sash"])
+        k.path([T(2.7, -0.6)] + [(p[0] + 0.5, p[1]) for p in at(0.30)[1:3]], 0.7, gold)
+        # neck, and a fine chain
+        k.path([T(0.4, 17.6), (o[0] - 0.7, o[1] - 3.2)], 2.3, skin * 0.84)
+        k.path([T(1.0, 17.8), (o[0] + 0.1, o[1] - 3.4)], 1.1, skin * 0.97)
+        k.path([T(-0.8, 18.8), T(1.6, 17.4), T(2.5, 16.6)], 0.45, gold)
+        k.disc(T(2.5, 16.4), 0.6, c["sash"])
+        self._face(k, H, t, j["eye"])
+        # hair over the crown of her head, a plait round it like a circlet, a loose lock at the cheek
+        k.poly([H(3.9, 3.0), H(3.3, 4.6), H(1.2, 5.9), H(-1.8, 6.0), H(-4.6, 4.2), H(-5.7, 0.9), H(-5.2, -2.6), H(-3.4, -4.8), H(-2.0, -3.4),
+                H(-1.3, -0.6), H(-0.1, 1.5), H(1.9, 2.9)], hair * 0.9)
+        for pts, m, w in (([(3.4, 3.6), (1.0, 4.5), (-1.6, 3.6), (-3.2, 0.4), (-3.4, -3.4)], 1.3, 0.8), ([(2.6, 4.7), (-0.4, 5.3), (-3.4, 3.9), (-4.7, 0.6)], 1.12, 0.8),
+                          ([(2.4, 3.2), (0.2, 2.8), (-1.9, 0.4), (-2.6, -3.0)], 0.66, 0.6), ([(0.4, 4.0), (-2.6, 2.4), (-4.2, -1.8)], 0.7, 0.55)):
+            k.path([H(*p) for p in pts], w, up(hair, m))
+        for q in range(9):
+            u = q / 8
+            a, b = 3.7 - 9.2 * u, 3.5 + 2.6 * math.sin(math.pi * (0.16 + 0.62 * u)) - 1.0 - 2.4 * u * u
+            k.disc(H(a, b), 1.05, up(hair, 1.42 if q % 2 else 0.98))
+        for q in (0.10, 0.36, 0.62):                    # pearls in it
+            a, b = 3.7 - 9.2 * q, 3.5 + 2.6 * math.sin(math.pi * (0.16 + 0.62 * q)) - 1.0 - 2.4 * q * q
+            k.disc(H(a, b + 0.3), 0.55, up(gown, 1.08))
+        k.disc(H(3.9, 3.1), 0.75, gold)
+        k.disc(H(4.0, 3.0), 0.42, c["sash"])
+        sw = 0.4 * math.sin(t * 1.7 + self.seed)
+        k.taper([H(1.5, 3.0), H(0.5, 1.2), H(0.3, -1.4), H(0.9 + sw, -4.2), H(0.4 + sw * 2, -7.2)], 1.3, 0.45, up(hair, 1.12))
+        k.disc(H(-0.7, -2.6), 0.55, gold)
         if t < self.ribbon_until:
-            r = ch[3]
-            k.path([(r[0] - 1.8, r[1] + 0.8), (r[0] + 1.6, r[1] - 0.4)], 1.7, c["sash"])
-        # near arm, with an open sleeve
-        k.limb(j["sh"], j["eN"], 2.7, 2.2, gown * 0.98)
-        k.limb(j["eN"], j["hN"], 2.3, 1.7, gown)
-        e, h = j["eN"], j["hN"]
-        k.poly([(e[0] * 0.5 + h[0] * 0.5, e[1] * 0.5 + h[1] * 0.5 + 1), (h[0], h[1] + 0.4), (h[0] * 0.75 + e[0] * 0.25 - 0.6, h[1] - 5.2)], gown * 0.82)
-        k.disc(h, 1.7, skin)
+            q = ch[3]
+            k.path([(q[0] - 1.8, q[1] + 0.8), (q[0] + 1.6, q[1] - 0.4)], 1.5, c["sash"])
+            k.path([(q[0] - 0.6, q[1]), (q[0] - 1.8, q[1] - 3.4)], 0.9, c["sash"] * 0.9)
+        self._arm(k, j)
+
+    def _face(self, k, H, t, eye):
+        """A fine profile: high forehead, a small straight nose, full lips, long lashes."""
+        skin = self.c["skin"]
+        P = lambda pts: [H(*p) for p in pts]  # noqa: E731
+        k.poly(P([(3.4, 3.8), (3.95, 2.6), (4.12, 1.6), (4.0, 0.85), (4.5, 0.1), (5.05, -0.72), (4.85, -1.1), (4.35, -1.3), (4.72, -1.82), (4.36, -2.2), (4.6, -2.66),
+                  (4.1, -3.1), (4.12, -3.75), (3.5, -4.4), (2.5, -4.35), (0.4, -3.2), (-1.4, -1.4), (-1.2, 2.8), (1.4, 4.2)]), skin)
+        k.poly(P([(2.6, -4.3), (0.4, -3.2), (-1.4, -1.4), (-1.0, 0.4), (0.4, -1.9), (2.0, -3.3)]), skin * 0.89)            # under the cheek
+        k.poly(P([(1.6, 3.4), (3.3, 3.3), (3.6, 1.9), (1.8, 2.2)]), np.minimum(skin * 1.05, 255))
+        k.disc(H(2.2, -1.25), 0.95, skin * np.array([1.0, 0.94, 0.925], np.float32))                                   # a little colour
+        lip = skin * np.array([0.84, 0.56, 0.56], np.float32)
+        k.poly(P([(3.75, -2.1), (4.7, -1.78), (4.4, -2.2)]), lip)
+        k.poly(P([(3.8, -2.2), (4.42, -2.2), (4.56, -2.55), (4.1, -2.72)]), np.minimum(lip * 1.16, 255))
+        dark = rgb("#33201c")
+        k.path(P([(1.9, 1.75), (2.8, 2.1), (3.7, 1.8)]), 0.42, self.c["hair"] * 0.72)
+        if eye > 0.4 and (t + self.seed) % 4.1 > 0.14:
+            k.poly(P([(2.05, 0.42), (2.8, 1.12), (3.7, 0.9), (3.55, -0.08), (2.7, -0.16)]), np.minimum(rgb("#fffaf4") * np.maximum(skin / SKIN, 0.7), 255))
+            k.disc(H(3.12, 0.46), 0.62, rgb("#3f7f6c") * np.maximum(skin / SKIN, 0.7))
+            k.disc(H(3.22, 0.44), 0.32, dark)
+            k.disc(H(2.95, 0.74), 0.17, rgb("#ffffff"))
+            k.path(P([(1.7, 0.75), (2.75, 1.26), (3.95, 1.02)]), 0.48, dark)
+        else:
+            k.path(P([(1.95, 0.55), (2.75, 0.08), (3.6, 0.28)]), 0.48, dark)
+            for a, b in ((2.2, 0.1), (2.85, -0.25), (3.5, 0.0)):
+                k.path(P([(a, b + 0.25), (a + 0.12, b - 0.2)]), 0.3, dark)
+
+    def _arm(self, k, j):
+        """Her near arm: a velvet sleeve that falls open from the elbow, ivory beneath, gold at the edge."""
+        gown, robe, gold, skin = self.c["gown"], self.c["robe"], self.c["trim"], self.c["skin"]
+        s, e, h = j["sh"], j["eN"], j["hN"]
+        L = lambda u: (e[0] * (1 - u) + h[0] * u, e[1] * (1 - u) + h[1] * u)  # noqa: E731
+        far, mid, m = L(0.74), L(0.36), j["hem"] * 0.12
+        fall = [(e[0] - 0.8, e[1] + 0.8), L(0.42), far, (far[0] - 0.6 + m, far[1] - 5.4), (mid[0] - 1.0 + m * 1.6, mid[1] - 9.4), (e[0] - 1.5 + m, e[1] - 4.6)]
+        k.poly(fall, robe * 0.72)
+        k.poly([fall[0], L(0.42), far, (far[0] - 1.2 + m, far[1] - 3.0), (mid[0] - 0.8 + m, mid[1] - 5.0), (e[0] - 1.2, e[1] - 3.0)], np.minimum(robe * 1.04, 255))
+        k.path(fall[2:5], 0.8, gold)
+        k.path([(mid[0] + 0.6, mid[1] - 1.4), (mid[0] - 0.2 + m, mid[1] - 7.4)], 0.8, robe * 0.55)
+        k.limb(e, h, 1.7, 1.15, gown)
+        k.disc(s, 2.9, np.minimum(robe * 1.05, 255))
+        k.limb(s, e, 2.45, 1.95, np.minimum(robe * 1.08, 255))
+        k.path([(e[0] - 1.6, e[1] + 1.0), (e[0] + 1.5, e[1] + 1.6)], 0.7, gold)
+        k.path([L(0.93), L(0.98)], 2.3, gold)
+        dx, dy = h[0] - e[0], h[1] - e[1]
+        n = math.hypot(dx, dy) or 1
+        ux, uy = dx / n, dy / n
+        k.disc((h[0] + ux * 0.4, h[1] + uy * 0.4), 1.25, skin)             # a slender hand
+        k.path([(h[0] + ux * 0.6 - uy * 0.3, h[1] + uy * 0.6 + ux * 0.3), (h[0] + ux * 2.7, h[1] + uy * 2.7)], 1.0, skin)
+        k.path([(h[0] + ux * 0.4, h[1] + uy * 0.4 + 0.5), (h[0] + ux * 1.5 - uy * 1.0, h[1] + uy * 1.5 + abs(ux) * 1.2)], 0.7, skin * 0.94)
 
 
 def ribbon(ink, pts, col):
@@ -191,7 +279,7 @@ def ribbon(ink, pts, col):
 
 class _Story(_Tale):
     """What the three share: the beacon, a knight who can turn round, and time that stretches with the quote."""
-    K = 1.12
+    K = 1.0
 
     def _oath(self, d):
         """The beacon: a small tower with a fire, on the skyline toward d."""
@@ -239,7 +327,8 @@ class _Story(_Tale):
         j, x = k.joints(t)
         z, ox, oy = cam
         X, Y = k.screen(t, (j["hip"][0] - 1.0, j["hip"][1] + 0.5))
-        a = (-math.pi / 2 - 0.55) if k.d > 0 else (-math.pi / 2 + 0.55)
+        tilt = 0.55 + min(max(float(k.get("crouch", t)) - 6, 0) / 14, 1) * 0.72    # when he kneels it lies back along his leg
+        a = -math.pi / 2 - tilt * k.d
         loose(f, [(X * z + ox, Y * z + oy, k.K * z, lambda i: sword(i, (0, 0), a, 1.0, {**k.c, "blade": rgb("#3a2a22") * 1.2}))], rim=k.rim)
 
     def _petals(self, f, t, cam, col, n=22):
@@ -271,7 +360,7 @@ class Parting(_Story):
         stop = fx + d * 72
         w = self._cast([(0, -d), (t_turn, d), (t_back, -d), (t_go, d)], x=near, stance=4.0, crouch=1.0)
         a, b, c, e = w
-        her = self.her = Lady(self.fy + 1, d, self.K * 0.97, tint=self.tint, rim=RIM.get(self.mood), wind=-0.5 * d, seed=1.0, x=fx - d * 12)
+        her = self.her = Lady(self.fy + 1, d, self.K * 0.97, tint=self.tint, rim=RIM.get(self.mood), wind=-0.5 * d, seed=1.0, robe=ROBES[seed % 4], x=fx - d * 12)
         mid = (fx + d * 2, self.fy - 43 * self.K)   # where their hands meet
 
         def hold(k, t, key, p):  # his hand on a point of the picture
@@ -355,8 +444,8 @@ class Balcony(_Story):
         far, gone = W / 2 + d * (W / 2 + 24), W / 2 + d * (W / 2 + 40)
         t_turn = T(12.4)
         a, b = self._cast([(0, -d), (t_turn, d)], x=far, stance=4.0, crouch=1.0)
-        her = self.her = Lady(self.by, d, self.K * 0.95, tint=np.maximum(self.tint, 0.74), rim="#ffc890", wind=-0.35 * d, seed=2.0,
-                              x=self.edge + d * 13, hand=(11.0, -9.0), off=(12.0, -9.0), lean=0.06, head=-0.16)
+        her = self.her = Lady(self.by, d, self.K * 0.95, tint=np.maximum(self.tint, 0.74), rim="#ffc890", wind=-0.35 * d, seed=2.0, robe=ROBES[seed % 4],
+                              x=self.edge + d * 13, hand=(9.5, -16.5), off=(10.5, -16.5), lean=0.06, head=-0.16)
         a.to(0.1, T(3.4), "l", x=here)
         a.to(T(3.3), T(4.2), "s", head=-0.52, lean=-0.08)                                           # he looks up
         her.to(T(3.4), T(4.2), "s", head=0.42, lean=0.16, hand=(6.0, -6.0))                            # and she has seen him
@@ -419,8 +508,8 @@ class Balcony(_Story):
         img[slab], img[corbel] = tones[3], tones[1]
         img[slab & (yy >= by + 4)] = tones[1]
         mask |= slab | corbel
-        self.rail = (e >= wide) & (e < wide + 26) & (((yy >= by - 17) & (yy < by - 14)) | ((yy >= by - 14) & (yy < by) & (((e - wide) % 6) < 2.4)))
-        self.rail_col = np.where((yy < by - 16)[..., None], tones[3] * 1.1, np.where((((e - wide) % 6) < 1.2)[..., None], tones[3], tones[1]))
+        self.rail = (e >= wide) & (e < wide + 26) & (((yy >= by - 30) & (yy < by - 27)) | ((yy >= by - 27) & (yy < by) & (((e - wide) % 6) < 2.4)))
+        self.rail_col = np.where((yy < by - 29)[..., None], tones[3] * 1.1, np.where((((e - wide) % 6) < 1.2)[..., None], tones[3], tones[1]))
         # doorway and window, full of warm light
         dx = wide - 15
         door = (np.abs(e - dx) < 10) & (yy >= by - 34) & (yy < by) | (np.hypot(e - dx, yy - by + 34) < 10) & (yy < by - 33)
@@ -477,11 +566,8 @@ class Balcony(_Story):
         f = self.cam.view(f, cam)
         self.her.draw(f, t, cam=cam, shadow=False)
         # the balustrade stands in front of her
-        if z < 1.004:
-            f[rail] = self.rail_col[rail]
-        else:
-            m = self.cam.view(np.where(rail[..., None], 255.0, 0.0).repeat(3, 2) if rail.ndim == 2 else rail, cam)[..., :1] > 110
-            f = np.where(m, self.cam.view(behind, cam), f)
+        m = self.cam.view(np.where(rail[..., None], 255.0, 0.0).repeat(3, 2), cam)[..., :1] > 110
+        f = np.where(m, self.cam.view(behind, cam), f)
         him = self._him(t)
         self._sheath(f, t, cam)
         him.draw(f, t, cam=cam)
@@ -503,7 +589,7 @@ class Balcony(_Story):
 # =========================================================================== memory
 class Memory(Campfire, _Story):
     """The campfire again, but he has her ribbon in his hand."""
-    K = 1.25
+    K = 1.1
 
     def _act(self, k, warm, dur):
         d = self.d
@@ -513,7 +599,7 @@ class Memory(Campfire, _Story):
         self.t_come, self.t_touch = T(3.4), T(11.4)
         k.to(0, 0.01, "l", hand=(13.0, -13.0), off=(12.0, -15.0), lean=0.22, head=0.40)          # looking at what he holds
         k.to(T(3.6), T(4.6), "s", head=0.0, lean=0.10)                                         # the sparks have a shape
-        her = self.her = Lady(self.fy + 1, -d, self.K * 0.95, tint=(1.12, 0.92, 0.66), rim="#fff0c0", wind=0.25 * d, seed=0.4,
+        her = self.her = Lady(self.fy + 1, -d, self.K * 0.95, tint=(1.12, 0.92, 0.66), rim="#fff0c0", wind=0.25 * d, seed=0.4, robe="#c89a6a",
                               x=self.fire + d * 40, hand=(4.0, -16.0), off=(5.0, -15.0), head=0.10)
         her.to(T(4.8), T(8.2), "s", x=self.fire + d * 4)
         her.to(T(5.0), T(6.4), "s", hand=(9.0, 2.0), off=(-4.0, -12.0), lean=-0.06, head=-0.14)     # a step of a dance

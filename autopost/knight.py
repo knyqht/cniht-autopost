@@ -1,7 +1,7 @@
 """A jointed knight for the 2D scenes: a side-view body with real limbs (hips, knees, elbows, spine, head),
 moved by eased keyframes, feet that stay planted and take proper steps, breathing, and a cape that swings
 with him. He can be wounded (blood on armour and blade) but his face is never seen: what he feels shows in how he holds himself.
-Drawn at 4x and reduced to crisp pixels, so motion stays smooth.
+Drawn larger and reduced to crisp pixels, finer than the scenery's (FINE), so motion stays smooth.
 
 His gear is plain on purpose: no crosses or other religious signs. Sword guards sweep forward in a V,
 the emblem is a diamond.
@@ -19,7 +19,7 @@ from PIL import Image, ImageDraw
 
 from .art import rgb
 
-SS = 4            # drawn this many times larger, then reduced
+SS = 3            # drawn this many times larger, then reduced
 HZ = 60           # steps per second of the body simulation
 THIGH, SHIN, UPPER, FORE = 18.0, 17.5, 13.0, 12.5
 HIP, SPINE, ANKLE = 37.0, 20.0, 2.6
@@ -272,8 +272,9 @@ class Knight:
         j, _ = self.joints(t)
         return self.screen(t, (j["hip"][0] + j["fw"][0] * p[0] + j["up"][0] * p[1], j["hip"][1] + j["fw"][1] * p[0] + j["up"][1] * p[1]))
 
-    def draw(self, f, t, shadow=True, unit=255.0, lit=1.0, cam=(1.0, 0.0, 0.0)):
-        """Draw him onto float frame f (values 0..unit). cam: zoom and offset, picture = point * zoom + offset."""
+    def draw(self, f, t, shadow=True, unit=255.0, lit=1.0, cam=(1.0, 0.0, 0.0), arm=False):
+        """Draw him onto float frame f (values 0..unit). cam: zoom and offset, picture = point * zoom + offset.
+        arm: only his near arm, to lay it over somebody he holds."""
         j, x = self.joints(t)
         z, ox, oy = cam
         K, d = self.K * z, self.d
@@ -282,11 +283,14 @@ class Knight:
         gy = self.ground * z + oy - float(self.tr["dy"].at(t)) * K
         R = int(82 * K)
         x0, y0 = int(cx) - R, int(gy) - int(110 * K)
-        w, h = 2 * R, int(110 * K) + int(8 * K)
-        if shadow:
+        w, h = 2 * R, int(110 * K) + int((8 + max(0.0, -min(q[1] for q in j["feet"]))) * K)      # a leg may hang over an edge
+        if shadow and not arm:
             ell(f, cx, self.ground * z + oy + 0.5, (13 + abs(j["up"][0]) * 14) * K, 2.6 * K, 0.42)
         ink = Ink(w, h, lambda p: ((ox + d * p[0] * K - x0) * SS, (gy - p[1] * K - y0) * SS), K * SS, self.light, d)
-        self._paint(ink, j, t)
+        if arm:
+            self._arm(ink, j)
+        else:
+            self._paint(ink, j, t)
         ink.stamp(f, x0, y0, self.rim, unit, lit)
 
     def _paint(self, k, j, t):
@@ -349,6 +353,10 @@ class Knight:
             sword(k, j["hN"], j["sang"], j["fore"], c, blood=self.blood_on_blade(t))
         if self.hold:
             self.hold(k, j, t)
+        self._arm(k, j)
+
+    def _arm(self, k, j):
+        st = self.c["steel"]
         k.limb(j["shN"], j["elN"], 3.3, 2.8, st * 0.94)
         k.limb(j["elN"], j["hN"], 3.0, 2.2, st)
         k.disc(j["elN"], 3.1, st * 1.1)
@@ -506,11 +514,20 @@ class Ink:
                   self.col(np.minimum(c * 1.25, 255)))
 
     def stamp(self, f, x0, y0, rim=None, unit=255.0, lit=1.0):
-        a = np.asarray(self.im, np.float32).reshape(self.h, SS, self.w, SS, 4)
+        box = self.im.getbbox()
+        if box is None:
+            return
+        l, u = box[0] // SS - 2, box[1] // SS - 2       # only the part that is drawn on, with room for the outline
+        w, h = -(-box[2] // SS) + 2 - l, -(-box[3] // SS) + 2 - u
+        x0, y0 = x0 + l, y0 + u
+        a = np.asarray(self.im.crop((l * SS, u * SS, (l + w) * SS, (u + h) * SS)), np.float32).reshape(h, SS, w, SS, 4)
         al = a[..., 3:] / 255
         cov = al.mean((1, 3))
         col = (a[..., :3] * al).mean((1, 3)) / np.maximum(cov, 1e-4)
         m = cov[..., 0] >= 0.42
+        on = m.astype(np.float32)[..., None]    # sharpen: every tone a little further from its neighbours
+        near = lambda q: sum(np.roll(np.roll(q, i, 0), j, 1) for i in (-1, 0, 1) for j in (-1, 0, 1))  # noqa: E731
+        col = np.clip(col + (col - near(col * on) / np.maximum(near(on), 1)) * 0.6 * on, 0, 255)
         if rim is not None:  # edge light from the sky
             sx, sy = int(np.sign(round(self.light[0] * 1.4))), int(np.sign(self.light[1]))
             edge = m & ~np.roll(np.roll(m, -sy, 0), -sx, 1)
@@ -520,12 +537,12 @@ class Ink:
             out |= np.roll(np.roll(m, dy, 0), dx, 1)
         out &= ~m
         H, W = f.shape[:2]
-        X0, Y0, X1, Y1 = max(x0, 0), max(y0, 0), min(x0 + self.w, W), min(y0 + self.h, H)
+        X0, Y0, X1, Y1 = max(x0, 0), max(y0, 0), min(x0 + w, W), min(y0 + h, H)
         if X1 <= X0 or Y1 <= Y0:
             return
         s = (slice(Y0 - y0, Y1 - y0), slice(X0 - x0, X1 - x0))
         reg = f[Y0:Y1, X0:X1]
-        reg[out[s]] *= 0.45
+        reg[out[s]] *= 0.32
         reg[m[s]] = np.clip(col[s][m[s]] * lit, 0, 255) * (unit / 255)
 
 

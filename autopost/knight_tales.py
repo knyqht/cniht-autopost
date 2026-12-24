@@ -16,7 +16,7 @@ from .art import W, bayer, noise, rgb
 from .knight import BLOOD, LOOKS, Knight, ell, loose, sword
 from .knight_scenes import GRIM, PAIN, RIM, _field, _grass
 from .realms import World, _line, _px
-from .stagecraft import Blood, Camera
+from .stagecraft import Blood, Camera, blocks
 
 FURS = [("#d08a44", "#9a5c2a"), ("#9a9aa4", "#666670"), ("#d8c8b0", "#a89478")]  # ones that show against black armour
 
@@ -91,7 +91,7 @@ class _Water:
 
     def _grid(self, f, cam):
         z, ox, oy = cam
-        yy, xx = np.mgrid[0:self.H, 0:W].astype(np.float32)
+        yy, xx, self.b = blocks(f)
         x, y = (xx - ox) / z, (yy - oy) / z
         k = self.tex[np.clip(y.astype(int), 0, self.H - 1), np.clip(x.astype(int), 0, W - 1)]
         edge = self.edge + np.clip(y - self.fy, 0, self.shelf) * self.slope + np.clip(y - self.fy - self.shelf, 0, None) * 0.12 + (k - 0.5) * 7
@@ -101,7 +101,7 @@ class _Water:
     def ground(self, f, cam, t):
         """The bank and the bed, and the water's own colour, behind him."""
         x, y, k, soil, open_ = self._grid(f, cam)
-        b = bayer(self.H, W)
+        b = self.b
         wet = open_ & (y >= self.top)
         u = np.clip((y - self.top) / self.depth + (b - 0.5) * 0.14, 0, 1)[..., None]
         f[wet] = (self.pale * (1 - u) + self.deep * u)[wet]
@@ -124,7 +124,7 @@ class _Water:
         a = (0.26 + 0.34 * u)[..., None]
         tinted = f * (1 - a) + (self.pale * 0.45 + self.deep * 0.55) * a + (ray * 26)[..., None]
         f[wet] = tinted[wet]
-        for q in range(int((self.edge + 2) * z + ox), W):
+        for q in range(int((self.edge + 2) * z + ox), f.shape[1]):
             if q < 0:
                 continue
             wx = (q - ox) / z
@@ -144,12 +144,12 @@ def _bubble(f, x, y, s, cam, a=0.8):
 
 class _Tale(World):
     """What these scenes share: an open landscape, one knight, a camera, blood if there is any."""
-    K, level = 1.25, 0.80
+    K, level = 1.1, 0.80
 
-    def _stage(self, seed, height, mood, season, dur, sound="rest"):
+    def _stage(self, seed, height, mood, season, dur, sound="rest", bg=None):
         World.__init__(self, seed, height, mood)
         self.season, self.sound, self.dur = season, sound, dur
-        self.bg = _field(seed, height, mood, str(self.rng.choice(["castle", "none", "none"])), season)
+        self.bg = bg or _field(seed, height, mood, str(self.rng.choice(["castle", "none", "none"])), season)
         self.tint = np.maximum(self.bg.tint, 0.55)
         self.horizon, self.ground_y = self.bg.horizon, self.bg.ground_y
         self.fy = int(height * self.level)

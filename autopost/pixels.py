@@ -6,6 +6,7 @@ from PIL import Image
 
 W = 216
 SCALE = 5
+FINE = 2      # people are drawn this many times finer than the scenery around them
 _BAYER = (np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]], np.float32) + 0.5) / 16
 
 
@@ -33,6 +34,11 @@ def noise(rng, w, h, cx, cy, octaves=4, persistence=0.5) -> np.ndarray:
     total /= norm
     lo, hi = np.percentile(total, 1), np.percentile(total, 99)
     return np.clip((total - lo) / (hi - lo + 1e-6), 0, 1)
+
+
+def fine(f):
+    """The picture on the finer grid that people are drawn on; the scenery keeps its big pixels."""
+    return np.repeat(np.repeat(f, FINE, 0), FINE, 1)
 
 
 def shift(a, dx=0, dy=0):

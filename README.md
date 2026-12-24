@@ -60,6 +60,12 @@ No crosses or religious signs. His scenes:
 - The princess (`princess.py`): he loves her but is sworn to something higher, shown as a beacon burning on a far mountain.
   `parting` (their hands slip apart and he goes), `balcony` (she lets her ribbon fall to him), `memory` (alone at his
   fire he sees her in the sparks).
+- Nights when she comes to him made of light (`visions.py`): `embrace`, `mist`, `shield` (a mother and child, the life
+  he gave up), `tomb`, and one evening when she is really there, `solace`.
+- Him alone (`vigils.py`): `butterfly` (it wakes him in a ruin), `flower` (held up to the moon), `farlight` (he waves a
+  burning branch at her window), `valley` (the village goes to sleep, light by light), `oak` (a year passes over him).
+
+People are drawn on a grid twice as fine as the scenery (`FINE` in `autopost/pixels.py`), so they stay sharp.
 
 Each quote's `knight` list in `data/quotes.json` names the scenes that suit what it says; a new quote should get one.
 Quotes can also suggest worlds with an optional `worlds` field (dungeon, knight, realm, castle).

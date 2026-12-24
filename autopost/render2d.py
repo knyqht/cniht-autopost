@@ -23,7 +23,10 @@ from .knight_scenes import ENDINGS, Duel, KnightRoom, Rest, Vista
 from .knight_tales import Campfire, Farewell, Fishing, LapCat, Stream
 from .caves import Cave
 from .princess import Balcony, Memory, Parting
+from .pixels import W as LOW, fine
 from .realms import Realm, World
+from .vigils import Butterfly, FarLight, Flower, Oak, Valley
+from .visions import Embrace, Mist, Shield, Solace, Tomb
 from .room2d import Room
 
 POST_SIZE = (1080, 1350)
@@ -34,7 +37,9 @@ WORLD_ODDS = {"room": 0.04, "knight": 0.38, "dungeon": 0.06, "realm": 0.06, "cas
 # The knight's scene comes from the quote: its "knight" list in quotes.json names the ones that fit what it says.
 # Fights by how they end (mercy, win, rise, fists, slain), then his other days, dark and calm.
 TALES = {"stream": Stream, "farewell": Farewell, "lapcat": LapCat, "fishing": Fishing, "campfire": Campfire, "rest": Rest,
-         "parting": Parting, "balcony": Balcony, "memory": Memory}   # the last three: the princess he loves and cannot stay with
+         "parting": Parting, "balcony": Balcony, "memory": Memory,   # the princess he loves and cannot stay with
+         "embrace": Embrace, "mist": Mist, "shield": Shield, "tomb": Tomb, "solace": Solace,   # nights when she is only light, and one when she is not
+         "butterfly": Butterfly, "flower": Flower, "farlight": FarLight, "valley": Valley, "oak": Oak}   # him alone
 KNIGHT = [*ENDINGS, *TALES, "vista", "knight_room"]
 
 SOUND_MOOD = {"golden": "golden", "sunset": "sunset", "dusk": "sunset", "night": "night", "dawn": "spring",
@@ -200,12 +205,16 @@ def _make_scene(quote: dict, seed: int, height: int):
 def finish(scene, low, t, seed):
     """Life, weather and grade on the low-res frame, then a crisp pixel upscale."""
     f = low.astype(np.float32) / 255
+    n = f.shape[1] // LOW
+    g0 = f[::n, ::n]                  # what falls or floats through the air keeps the scenery's big pixels
+    g = g0.copy()
     if scene.life:
-        f = scene.life.draw(f, t)
+        g = scene.life.draw(g, t)
     if getattr(scene, "effects", None):
-        f = scene.effects.draw(f, t)
+        g = scene.effects.draw(g, t)
     if scene.weather:
-        f = weather(f, scene.weather, t, seed)
+        g = weather(g, scene.weather, t, seed)
+    f = g if n == 1 else f + fine(g - g0)
     f = cinematic_grade(f, GRADE.get(scene.mood), f.shape[1], bloom=0.3)
     return upscale(np.clip(f * 255 + 0.5, 0, 255).astype(np.uint8))
 

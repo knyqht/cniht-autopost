@@ -263,7 +263,7 @@ class Scene(Nature):
     def _stars(self):
         rng, H = self.rng, self.H
         self.stars = []
-        if self.m["night"] and rng.random() < 0.6:  # the Milky Way, slanting across
+        if self.m["night"] and (getattr(self, "milky", False) or rng.random() < 0.6):  # the Milky Way, slanting across
             yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
             q = (yy - H * rng.uniform(0.1, 0.4)) - (xx - W / 2) * rng.uniform(0.5, 1.1) * rng.choice([-1, 1])
             n = noise(rng, W, H, 34, 26, 5)
@@ -808,4 +808,8 @@ class Scene(Nature):
 
 
 def upscale(low: np.ndarray) -> np.ndarray:
-    return np.repeat(np.repeat(low, SCALE, 0), SCALE, 1)
+    n = low.shape[1] // W             # 1, or FINE when there are people in the picture
+    if n == 1:
+        return np.repeat(np.repeat(low, SCALE, 0), SCALE, 1)
+    rows, cols = (np.arange(s * SCALE // n) * n // SCALE for s in low.shape[:2])
+    return low[rows][:, cols]

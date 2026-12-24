@@ -15,7 +15,7 @@ import math
 import numpy as np
 
 from .knight import LOOKS, Knight, ell, loose
-from .pixels import W, bayer, noise, rgb, shift
+from .pixels import FINE, W, bayer, fine, noise, rgb, shift
 from .realms import World, _ease, _px
 
 KINDS = {  # rock from dark to light, the air in the distance, light that is always there
@@ -595,7 +595,10 @@ class Cave(World):
                     for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
                         _px(f, x + dx, y + dy, c / 255, (v - 0.6) * 1.5)
         if self.k is not None:
+            big = fine(f)                # he is drawn finer than the cave
+            self.k.draw(big, t, unit=1.0, cam=(FINE, 0.0, 0.0))
             self.k.draw(f, t, unit=1.0)
+            behind = f.copy()
         if self.pool:  # still water in front, holding it all upside down
             y0, deep = self.pool
             for y in range(y0, self.H):
@@ -606,4 +609,6 @@ class Cave(World):
             f[y0] = f[y0] * 0.5 + 0.3
         for fn in self.front:
             fn(f, t)
+        if self.k is not None:           # what lies in front of him keeps its place
+            f = np.where(fine(np.abs(f - behind).max(-1, keepdims=True) > 1e-4), fine(f), big)
         return np.clip(f * 255, 0, 255).astype(np.uint8)

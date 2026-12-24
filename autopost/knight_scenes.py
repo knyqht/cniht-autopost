@@ -16,7 +16,8 @@ import numpy as np
 
 from .art import W, Scene, bayer, noise, rgb
 from .knight import BLADE, LOOKS, RIVALS, Knight, ell, loose, sword
-from .realms import Dungeon, World, _gradient, _px, _rect
+from .caves import Cave
+from .realms import World, _gradient, _px, _rect
 from .stagecraft import Blood, Camera
 
 RIM = {"golden": "#fff0c0", "autumn": "#ffe0a8", "sunset": "#ffb070", "dusk": "#e8a0b8", "night": "#8aa8e8",
@@ -69,7 +70,7 @@ class Duel(World):
         self.season, self.sound, self.dur = season, "battle", dur
         self.indoor = mood == "dungeon"
         if self.indoor:
-            self.bg = Dungeon(seed, height, prop="none")
+            self.bg = Cave(seed, height, dur, str(rng.choice(["gems", "gems", "mushrooms", "gate", "fire"])), visitor=False)
             self.tint = np.array([0.92, 0.8, 0.74], np.float32)
         else:
             self.bg = _field(seed, height, mood, str(rng.choice(["castle", "castle", "none"])), season)

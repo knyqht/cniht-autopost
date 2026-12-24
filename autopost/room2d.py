@@ -1,6 +1,6 @@
 """Cozy pixel room at night: a big window onto an animated night landscape (sometimes raining on the
-glass), a desk with a glowing desktop computer, keyboard, steaming mug, desk lamp, plant and books,
-and sometimes a cat asleep on the desk. Same interface as art.Scene (render(t) -> uint8 frame)."""
+glass), a shelf of books and small treasures, a string of little lights, a desk with a glowing desktop
+computer, keyboard, steaming mug, desk lamp, plant and books, and sometimes a cat asleep on the desk. Same interface as art.Scene (render(t) -> uint8 frame)."""
 from __future__ import annotations
 
 import math
@@ -24,7 +24,7 @@ class Room:
         self.view = Scene(seed + 7, H, mood=self.mood, subject=str(rng.choice(["house", "none", "lighthouse", "cabin", "bridge", "train"])), season=season)
         tall = H > 300
         self.wx0, self.wx1 = 34, W - 34
-        self.wy0, self.wy1 = int(H * (0.1 if tall else 0.08)), int(H * (0.5 if tall else 0.55))
+        self.wy0, self.wy1 = int(H * (0.1 if tall else 0.08)), int(H * (0.52 if tall else 0.55))
         self.desk = int(H * (0.72 if tall else 0.74))
         # lighting: warm lamp pool, cool monitor glow, moonlight from the window
         yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
@@ -33,9 +33,13 @@ class Room:
         lamp = np.clip(1 - np.hypot(xx - self.lamp_x, (yy - self.desk + 18) * 1.3) / 95, 0, 1) ** 1.6
         mon = np.clip(1 - np.hypot(xx - self.mon[0] - 18, yy - self.mon[1]) / 70, 0, 1) ** 2
         win = np.clip(1 - np.abs(xx - W / 2) / 120, 0, 1) * np.clip((yy - self.wy1) / 60 + 1, 0, 1) * (yy > self.wy1)
-        self.light = (0.34 + lamp[..., None] * np.array([1.0, 0.72, 0.42]) * 1.1
+        self.light = (0.44 + lamp[..., None] * np.array([1.0, 0.72, 0.42]) * 1.25
                       + mon[..., None] * np.array([0.35, 0.6, 0.9]) * 0.6
-                      + win[..., None] * np.array([0.35, 0.42, 0.65]) * 0.25).astype(np.float32)
+                      + win[..., None] * np.array([0.35, 0.42, 0.65]) * 0.55).astype(np.float32)
+        # a string of small lights hung over the window, each a little pool of warmth
+        self.bulbs = [(x, self.wy0 - 6 + 9 * math.sin(((x - 8) % 50) / 50 * math.pi), rng.uniform(0, 6.3)) for x in range(8, W - 4, 10)]
+        for x, y, _ in self.bulbs:
+            self.light += (np.clip(1 - np.hypot(xx - x, yy - y) / 24, 0, 1) ** 2)[..., None] * np.array([0.60, 0.42, 0.20], np.float32)
         self.base = self._paint()
         self.drops = [(rng.uniform(self.wx0, self.wx1), rng.uniform(self.wy0, self.wy1), rng.uniform(8, 20))
                       for _ in range(40)]
@@ -59,9 +63,21 @@ class Room:
         wood, wood_d, wood_l = rgb("#7a5234"), rgb("#4e3220"), rgb("#9a6c46")
         img[d:d + 3] = wood_l
         img[d + 3:d + 9] = wood
-        img[d + 9:] = wood_d * (0.9 + 0.1 * noise(rng, W, H - d - 9, 30, 3, octaves=2)[..., None])
-        for x in (18, W - 22):  # desk legs in shadow
-            img[d + 9:, x:x + 5] = wood_d * 0.7
+        grain = noise(rng, W, H - d - 9, 44, 2.4, octaves=4)
+        img[d + 9:] = wood_d * np.floor((0.70 + 0.62 * grain) * 7 + bayer(H - d - 9, W))[..., None] / 7
+        img[d:d + 9] *= 0.94 + 0.12 * noise(rng, W, 9, 40, 2, octaves=3)[..., None]
+        tall = min(int((H - d) * 0.36), 40)
+        for k in range(2):  # two rows of drawers
+            for x0, x1 in ((8, W // 2 - 4), (W // 2 + 4, W - 8)):
+                y0 = d + 15 + k * (tall + 6)
+                y1 = min(y0 + tall, H)
+                img[y0 - 1:y1 + 1, x0 - 1:x1 + 1] *= 0.55
+                img[y0:y1, x0:x1] = wood * (0.72 + 0.34 * noise(rng, x1 - x0, y1 - y0, 40, 2.4, octaves=4)[..., None])
+                img[y0:y0 + 1, x0:x1] = wood_l
+                if y0 + tall // 2 + 3 < H:
+                    cx, cy = (x0 + x1) // 2, y0 + tall // 2
+                    img[cy - 1:cy + 2, cx - 6:cx + 6] = rgb("#c89a48")
+                    img[cy + 2, cx - 6:cx + 6] = rgb("#3a2414")
         # window frame and sill
         fr = rgb("#d8cfc0")
         x0, x1, y0, y1 = self.wx0, self.wx1, self.wy0, self.wy1
@@ -75,12 +91,30 @@ class Room:
                 fold = 0.8 + 0.2 * math.sin((x - cx0) * 0.9)
                 img[y0 - 10:y1 + 26, x] = col * fold
         img[y0 - 12:y0 - 9, x0 - 26:x1 + 26] = rgb("#3a2a20")  # rod
-        # posters / frames on the wall
-        if rng.random() < 0.7:
-            px = int(rng.choice([4, W - 26]))
-            py = int(H * 0.2)
-            img[py:py + 26, px:px + 20] = rgb("#e8e0d0")
-            img[py + 2:py + 24, px + 2:px + 18] = rgb(str(rng.choice(["#4a7a9a", "#c87a4a", "#6a9a5a"])))
+        # a shelf above the desk: books, a candle jar, a small brass globe
+        self.shelf = sy = y1 + 27
+        if sy + 24 < d - 30 or H > 300:
+            for x in range(4, W - 4):
+                img[sy:sy + 3, x] = wood_l if x % 37 else wood
+                img[sy + 3, x] = wood_d * 0.8
+            x = 96
+            while x < W - 34:
+                w, h = int(rng.integers(3, 6)), int(rng.integers(9, 16))
+                col = rgb(str(rng.choice(["#8a3a3a", "#3a6a8a", "#c8a050", "#4a7a4a", "#6a4a7a", "#c87a4a", "#d8cdb4"])))
+                if rng.random() < 0.13:
+                    x += 5
+                    continue
+                img[sy - h:sy, x:x + w] = col
+                img[sy - h:sy, x + w - 1] = col * 0.65
+                img[sy - h + 2, x:x + w - 1] = np.minimum(col * 1.5, 255)
+                x += w
+            gx, gy = W - 20, sy - 9
+            for yy in range(-6, 7):
+                for xx in range(-6, 7):
+                    if xx * xx + yy * yy <= 38:
+                        sea = noise(np.random.default_rng(self.H + 3), 16, 16, 5, 5, 2)[yy + 8, xx + 8] > 0.5
+                        img[gy + yy, gx + xx] = (rgb("#4a8a9a") if sea else rgb("#b89a58")) * (1.1 - 0.05 * (xx + yy))
+            img[sy - 2:sy, gx - 4:gx + 5] = rgb("#a8803a")
         # monitor (CRT desktop): body, screen bezel, stand
         mx, my = self.mon
         body, body_d = rgb("#d6cfbe"), rgb("#a8a090")
@@ -132,7 +166,8 @@ class Room:
         view = self.view.render(t).astype(np.float32)
         hz = self.view.horizon
         top = max(0, hz - int((y1 - y0) * 0.72))
-        f[y0:y1, x0:x1] = view[top:top + (y1 - y0), x0:x1] * 0.92
+        out = view[top:top + (y1 - y0), x0:x1] * 0.96 + np.array([5, 7, 12], np.float32)   # moonlight, not the lamp, lights the view
+        f[y0:y1, x0:x1] = out / self.light[y0:y1, x0:x1]
         if self.raining:  # drops sliding down the glass
             for x, y, sp in self.drops:
                 yy = y0 + (y - y0 + sp * t) % (y1 - y0)
@@ -143,6 +178,14 @@ class Room:
         f[y0:y1, mid - 1:mid + 1] = rgb("#d8cfc0")
         f[(y0 + y1) // 2 - 1:(y0 + y1) // 2 + 1, x0:x1] = rgb("#d8cfc0")
         f = f * self.light
+        for i in range(len(self.bulbs) - 1):  # the wire between the little lights, then the lights
+            (xa, ya, _), (xb, yb, _) = self.bulbs[i], self.bulbs[i + 1]
+            for q in range(11):
+                f[int(ya + (yb - ya) * q / 10) - 1, int(xa + (xb - xa) * q / 10)] *= 0.45
+        for x, y, ph in self.bulbs:
+            v = 0.82 + 0.18 * math.sin(t * 1.7 + ph)
+            f[int(y):int(y) + 3, int(x):int(x) + 2] = np.array([255, 214, 130], np.float32) * v
+            f[int(y) + 1, int(x):int(x) + 2] = np.array([255, 246, 214], np.float32) * v
         # glowing screen with scrolling code and a blinking cursor (not lit by the room)
         mx, my = self.mon
         scr = np.array([24, 40, 46], np.float32)

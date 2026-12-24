@@ -539,6 +539,17 @@ class Campfire(_Tale):
         k = self.k = Knight(self.fy, d, self.look, self.K, sword=False, tint=self.tint * np.array([1.12, 0.96, 0.84], np.float32), rim="#ffb060",
                             light=(0.85 * d, -0.35), x=self.x, wind=-0.15 * d, seed=2.2, crouch=20.0, fw=1.0, fN=(17.0, 0.0), fF=(12.0, 0.0),
                             puff=0.9, **warm)
+        self._act(k, warm, dur)
+        k.bake(dur)
+        k.hold = self._mug
+        self.fx = ["embers"]
+        self.events += [(None, "crackle"), self.nature, (3.0, "breathslow", dur - 4)]
+        self.focus = (int(self.fire), self.fy - 6)
+        yy, xx = np.mgrid[0:height, 0:W].astype(np.float32)
+        self.glow = np.clip(1 - np.hypot(xx - self.fire, (yy - self.fy + 10) * 1.15) / 120, 0, 1) ** 1.7
+
+    def _act(self, k, warm, dur):
+        """What he does there: warms his hands, drinks, and looks up in time for a shooting star."""
         for q in np.arange(0.6, 5.4, 0.8):  # rubs his hands at the heat
             k.to(q, q + 0.4, "s", hand=(19.0, -11.5), off=(19.0, -12.0))
             k.to(q + 0.4, q + 0.8, "s", hand=(20.0, -10.0), off=(18.0, -13.0))
@@ -554,15 +565,14 @@ class Campfire(_Tale):
             self.events += [(s + 1.9, "sip"), (s + 4.9, "clink"), (s + 3.0, "sigh")]
         self.star = e = dur - 5.0
         k.to(e - 0.4, e + 0.6, "s", lean=-0.16, head=-0.45, hand=(9.0, -20.0), off=(8.0, -20.0), eye=1.0)
-        k.bake(dur)
-        k.hold = self._mug
-        self.fx = ["embers"]
         self.cam.to(5.0, 7.4, 1.4, (self.x + self.fire) / 2, self.fy - 30)
         self.cam.to(e - 1.0, e + 0.8, 1.0)
-        self.events += [(None, "crackle"), self.nature, (3.0, "breathslow", dur - 4)]
-        self.focus = (int(self.fire), self.fy - 6)
-        yy, xx = np.mgrid[0:height, 0:W].astype(np.float32)
-        self.glow = np.clip(1 - np.hypot(xx - self.fire, (yy - self.fy + 10) * 1.15) / 120, 0, 1) ** 1.7
+
+    def _back(self, f, t):
+        """Anything more in the distance (Memory adds the beacon)."""
+
+    def _over(self, f, t, cam):
+        """Anything more in front."""
 
     def _mug(self, ink, j, t):
         if any(a <= t < b for a, b in self.sips):
@@ -577,6 +587,7 @@ class Campfire(_Tale):
         k, d, fy = self.k, self.d, self.fy
         cam = z, ox, oy = self.cam.at(t)
         f = self.bg.render(t).astype(np.float32)
+        self._back(f, t)
         e = t - self.star - 0.9
         if 0 <= e < 0.9:  # a shooting star, as he looks up
             for q in range(26):
@@ -609,6 +620,7 @@ class Campfire(_Tale):
                 h = ht * z * (1 - u * u) * n
                 for v in range(int(h)):
                     _px(f, X + q + math.sin(t * 7 + v / z * 0.32) * v / z * 0.14, Y - 3 * z - v, c, a)
+        self._over(f, t, cam)
         _grass(f, 0, W, fy * z + oy + 9, self.gcol * (0.8 + 0.4 * fl), np.random.default_rng(self.seed + 5), t, 90)
         return np.clip(f, 0, 255).astype(np.uint8)
 

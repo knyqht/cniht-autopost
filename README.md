@@ -42,16 +42,24 @@ a kind ending in `b` is the rival's voice). Each sound is timed to the move on s
 ## Scenes and seasons
 
 Scenes: house, cabin, fox, fox at a fence, lighthouse, boat, windmill, stone bridge, pier, tent with a campfire,
-a little train, an empty bench under a tree, a castle, a sword in a stone, sometimes snowy mountains, or a cozy
-room at night. About 4 in 10 reels are game-like worlds (`autopost/realms.py`): a torch-lit dungeon (portal,
-treasure or dark stairs; a sword in a stone, a chest or a knight on guard), the knight's own scenes, or an abstract realm (floating islands,
-a portal among ruins, a neon grid).
+a little train, an empty bench under a tree, a castle, a sword in a stone, a waterfall, ruins, a great old tree,
+a field of flowers, a village, paper lanterns over a lake, or a cozy room at night. The land itself (forests, peaks,
+lakes with reflections, flowers, grass in the wind) is painted in `autopost/nature.py`. The rest are game-like worlds:
+- Caves (`autopost/caves.py`), kept a little rare: glowing gems, a dragon asleep on gold, giant mushrooms,
+  a gate whose runes light up, a river of lava. The knight walks through with a torch.
+- Other-worlds (`autopost/realms.py`): a castle on floating islands, a whale of stars over a still sea, a ring of
+  stone with a galaxy inside.
+- The knight's own scenes, the biggest share.
+
 The knight (`autopost/knight.py`) has a jointed body in blackish armour and a plain helmet that always hides his face.
 No crosses or religious signs. His scenes:
 - Fights (`knight_scenes.py`), different every time, with wounds, dripping blades and one of five endings: `mercy`, `win`,
   `rise` (cut down, he gets up and walks on), `fists` (both swords lost), `slain`.
 - `stream` (he drowns), `farewell` (he dies with his cat in his lap), `vista` (a sword through his heart, a huge sky).
 - Calm: `lapcat`, `fishing`, `campfire`, `rest`, `knight_room` (at his computer).
+- The princess (`princess.py`): he loves her but is sworn to something higher, shown as a beacon burning on a far mountain.
+  `parting` (their hands slip apart and he goes), `balcony` (she lets her ribbon fall to him), `memory` (alone at his
+  fire he sees her in the sparks).
 
 Each quote's `knight` list in `data/quotes.json` names the scenes that suit what it says; a new quote should get one.
 Quotes can also suggest worlds with an optional `worlds` field (dungeon, knight, realm, castle).

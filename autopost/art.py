@@ -9,38 +9,9 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from PIL import Image
 
-W = 216
-SCALE = 5
-_BAYER = (np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]], np.float32) + 0.5) / 16
-
-
-def rgb(h: str) -> np.ndarray:
-    h = h.lstrip("#")
-    return np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)], np.float32)
-
-
-def bayer(h: int, w: int) -> np.ndarray:
-    return np.tile(_BAYER, (h // 4 + 1, w // 4 + 1))[:h, :w]
-
-
-def noise(rng, w, h, cx, cy, octaves=4, persistence=0.5) -> np.ndarray:
-    """Fractal value noise in [0, 1], cell size cx by cy at the first octave."""
-    total = np.zeros((h, w), np.float32)
-    amp, norm = 1.0, 0.0
-    for o in range(octaves):
-        sx, sy = max(cx / 2 ** o, 1.0), max(cy / 2 ** o, 1.0)
-        gw, gh = int(w / sx) + 3, int(h / sy) + 3
-        g = rng.random((gh, gw)).astype(np.float32)
-        a = np.asarray(Image.fromarray(g, "F").resize((int(gw * sx), int(gh * sy)), Image.BICUBIC))[:h, :w]
-        total += amp * a
-        norm += amp
-        amp *= persistence
-    total /= norm
-    lo, hi = np.percentile(total, 1), np.percentile(total, 99)
-    return np.clip((total - lo) / (hi - lo + 1e-6), 0, 1)
-
+from .nature import AUTUMN_LEAVES, BLOSSOM, SNOW_TREE, Nature
+from .pixels import SCALE, W, bayer, noise, rgb
 
 # --------------------------------------------------------------------------- moods
 # hills: far -> near, each (base, dark, light). tint multiplies sprite colours.
@@ -111,10 +82,6 @@ SEASON_LAND = {
                           ("#dfe6ee", "#bcc8d6", "#f4f7fa"), ("#e8edf3", "#c2cddb", "#ffffff")],
                    ground=("#eef2f6", "#c8d2de", "#ffffff")),
 }
-AUTUMN_LEAVES = [("#d8803a", "#b05e26", "#f0a050"), ("#c0402a", "#902e1e", "#e0603a"), ("#e0b030", "#b08420", "#f4d060")]
-BLOSSOM = ("#f0b0c8", "#cf86a2", "#ffdce8")
-SNOW_PINE = ("#3c6650", "#284a3a", "#eef4f8")
-SNOW_TREE = ("#e8eef4", "#c4d0dc", "#ffffff")
 
 
 def _lum(c):
@@ -168,10 +135,10 @@ FIGURE = [
 
 SUBJECTS = ["house", "cabin", "fox_fence", "fox", "lighthouse", "boat", "tree_figure", "figure", "none",
             "windmill", "bridge", "pier", "tent", "train", "bench", "castle", "sword_stone"]
-WATER_SUBJECTS = {"lighthouse", "boat", "bridge", "pier"}
+WATER_SUBJECTS = {"lighthouse", "boat", "bridge", "pier", "waterfall", "lanterns"}
 
 
-class Scene:
+class Scene(Nature):
     def __init__(self, seed: int, height: int, mood: str | None = None, subject: str | None = None,
                  season: str = "summer"):
         self.rng = rng = np.random.default_rng(seed)
@@ -182,6 +149,7 @@ class Scene:
         self.subject = subject or rng.choice(SUBJECTS)
         self.water = self.subject in WATER_SUBJECTS or (self.subject in ("none", "figure", "house", "bench") and rng.random() < 0.35)
         self.anims = []  # moving parts of the subject (windmill sails, a train), drawn every frame
+        self.sounds = []  # (time, kind) of what the place itself sounds like
         self.tint = np.array(m["tint"], np.float32)
         tall = H > 300
         self.horizon = int(H * (rng.uniform(0.58, 0.64) if tall else rng.uniform(0.52, 0.58)))
@@ -255,7 +223,7 @@ class Scene:
             self.sky[d <= r] = sun
             self.sky[(d > r) & (d <= r + 1) & (bayer(H, W) > 0.5)] = sun * 0.92
         if m["moon"]:
-            cx, cy, r = int(rng.uniform(0.15, 0.85) * W), int(rng.uniform(0.1, 0.25) * H), 6
+            cx, cy, r = int(rng.uniform(0.15, 0.85) * W), int(rng.uniform(0.1, 0.22) * H), int(rng.choice([6, 8, 11]))
             yy, xx = np.mgrid[0:H, 0:W]
             d = np.hypot(xx - cx, yy - cy)
             halo = (d > r) & (d < r + 5) & (bayer(H, W) > 0.75)
@@ -263,7 +231,8 @@ class Scene:
             disc = d <= r
             self.sky[disc] = rgb("#f4ecd0")
             self.sky[disc & (np.hypot(xx - cx - 2, yy - cy - 1) < 2)] = rgb("#d8cfb2")
-            self.sky[disc & (np.hypot(xx - cx + 2, yy - cy + 3) < 1.5)] = rgb("#d8cfb2")
+            for ox, oy, cr in ((-2, 3, 1.5), (-4, -3, 1.8), (4, 5, 1.6)):
+                self.sky[disc & (np.hypot(xx - cx - ox * r / 7, yy - cy - oy * r / 7) < cr * r / 7)] = rgb("#d8cfb2")
 
     def _clouds(self):
         m, rng, H = self.m, self.rng, self.H
@@ -294,6 +263,16 @@ class Scene:
     def _stars(self):
         rng, H = self.rng, self.H
         self.stars = []
+        if self.m["night"] and rng.random() < 0.6:  # the Milky Way, slanting across
+            yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+            q = (yy - H * rng.uniform(0.1, 0.4)) - (xx - W / 2) * rng.uniform(0.5, 1.1) * rng.choice([-1, 1])
+            n = noise(rng, W, H, 34, 26, 5)
+            v = np.exp(-(q / 34) ** 2) * (0.35 + 0.9 * n) * np.clip((self.horizon - yy) / 90, 0, 1) - 0.5 * np.exp(-(q / 9) ** 2) * (n > 0.55)
+            for lim, col, a in ((0.34, "#3a4684", 0.42), (0.58, "#7a78b4", 0.4), (0.82, "#d0b8d4", 0.42)):
+                on = v + (bayer(H, W) - 0.5) * 0.26 > lim
+                self.sky[on] = self.sky[on] * (1 - a) + rgb(col) * a
+            dust = (rng.random((H, W)) < 0.05 * np.clip(v, 0, 1)) & (yy < self.horizon - 20)
+            self.sky[dust] = self.sky[dust] * 0.4 + rgb("#f4f0ff") * 0.6
         if self.m["stars"]:
             n = 90 if self.m["night"] else 35
             for _ in range(n):
@@ -301,29 +280,6 @@ class Scene:
                 self.stars.append((x, y, rng.uniform(0.4, 1), rng.uniform(1, 4), rng.uniform(0, 6.3)))
 
     # ----------------------------------------------------------------- land
-    def _ridge(self, base, amp, cell):
-        n = noise(self.rng, W, 4, cell, 4, octaves=3)[1]
-        return (base - amp * n).astype(int)
-
-    def _fill(self, ridge, cols, haze=0.0, bushy=True, ybottom=None, cell=(7, 5)):
-        H, rng = self.H, self.rng
-        sky_h = rgb(self.m["sky"][-1])
-        c = [rgb(x) * (1 - haze) + sky_h * haze for x in cols]
-        base, dark, light = c
-        ys = np.arange(H)[:, None]
-        mask = ys >= ridge[None, :]
-        if ybottom is not None:
-            mask &= ys < ybottom
-        if bushy:
-            tex = noise(rng, W, H, cell[0], cell[1], octaves=2) + (bayer(H, W) - 0.5) * 0.2
-        else:
-            tex = np.full((H, W), 0.5) + (bayer(H, W) - 0.5) * 0.1
-        col = np.where((tex < 0.34)[..., None], dark, np.where((tex > 0.7)[..., None], light, base))
-        edge = mask & (ys < ridge[None, :] + 1)
-        col = np.where(edge[..., None], light, col)
-        self.fg[mask, :3] = col[mask].astype(np.uint8)
-        self.fg[mask, 3] = 255
-
     def _blob(self, cx, cy, r, cols, squash=1.0):
         H = self.H
         base, dark, light = (rgb(x) if isinstance(x, str) else x for x in cols)
@@ -342,87 +298,6 @@ class Scene:
                 c = light if s > 0.35 else dark if s < -0.3 else base
                 self.fg[y, x, :3] = c
                 self.fg[y, x, 3] = 255
-
-    def _tree(self, x, yb, r, cols, pine=False):
-        trunk = rgb("#3a2a1e") * self.tint
-        if pine:
-            base, dark, light = (rgb(c) for c in cols)
-            h = int(r * 3)
-            for i in range(h):
-                half = int((i / h) * r) + 0
-                y = yb - h + i
-                for dx in range(-half, half + 1):
-                    if 0 <= x + dx < W and 0 <= y < self.H:
-                        self.fg[y, x + dx, :3] = light if dx < -half // 2 else dark if dx > half // 2 else base
-                        self.fg[y, x + dx, 3] = 255
-            return
-        th = max(2, r // 2)
-        for y in range(yb - th, yb + 1):
-            if 0 <= x < W and 0 <= y < self.H:
-                self.fg[y, x, :3] = trunk
-                self.fg[y, x, 3] = 255
-        self._blob(x, yb - th - r + 1, r, cols)
-
-    def _land(self):
-        m, rng, H = self.m, self.rng, self.H
-        hz = self.horizon
-        hills = m["hills"]
-        if self.water:
-            self.shore = hz + int((H - hz) * rng.uniform(0.5, 0.68))
-            self._fill(self._ridge(hz + 1, rng.uniform(10, 28), 60), hills[0], haze=0.3, bushy=False, ybottom=hz + 1)
-            self._fill(self._ridge(hz + 1, rng.uniform(3, 9), 30), hills[1], haze=0.15, ybottom=hz + 1)
-            self.ground_y = self._ridge(self.shore, rng.uniform(2, 6), 40)
-            self._fill(self.ground_y, m["ground"], cell=(4, 3))
-        else:
-            self.shore = None
-            if self.subject != "train" and rng.random() < 0.35:
-                self._peaks(hz, hills[0])
-            else:
-                self._fill(self._ridge(hz, rng.uniform(14, 30), 70), hills[0], haze=0.35, bushy=False)
-            n = len(hills) - 1
-            span = int(H * 0.8) - hz
-            for i, cols in enumerate(hills[1:]):
-                base = hz + int(span * (i + 0.6) / (n + 0.6))
-                ridge = self._ridge(base, rng.uniform(8, 20), rng.uniform(40, 80))
-                self._fill(ridge, cols, haze=0.25 * (n - i - 1) / n)
-                if rng.random() < 0.7:
-                    for x in rng.choice(W, size=int(rng.integers(3, 12)), replace=False):
-                        r = int(rng.integers(2, 4 + i))
-                        if self.season == "winter":
-                            self._tree(int(x), int(ridge[x]) + 1, r, tuple(self.hx(c) for c in SNOW_PINE), pine=True)
-                        elif rng.random() < 0.8:
-                            self._tree(int(x), int(ridge[x]) + 1, r, self._canopy(cols))
-                        else:
-                            self._tree(int(x), int(ridge[x]) + 1, r, cols, pine=True)
-            self.ground_y = self._ridge(int(H * 0.82), rng.uniform(2, 6), 50)
-            self._fill(self.ground_y, m["ground"], cell=(4, 3))
-        # grass blades and flowers on the ground
-        base, dark, light = (rgb(c) for c in m["ground"])
-        if self.season == "winter":  # a few dry stalks poking through the snow
-            dark = light = rgb(self.hx("#8a7a60"))
-        blades = {"winter": 0.3, "monsoon": 3.0, "spring": 2.6}.get(self.season, 2.2)
-        for _ in range(int(W * blades)):
-            x = int(rng.integers(0, W))
-            y0 = int(rng.integers(self.ground_y[x], H))
-            h = int(rng.integers(1, 4))
-            c = light if rng.random() < 0.5 else dark
-            for k in range(h):
-                y = y0 - k
-                if 0 <= y < H:
-                    self.fg[y, x, :3] = c
-                    self.fg[y, x, 3] = 255
-        if self.season == "autumn":  # fallen leaves
-            for _ in range(int(W * 0.5)):
-                x = int(rng.integers(0, W))
-                y = int(rng.integers(self.ground_y[x] + 1, H))
-                self.fg[y, x, :3] = rgb(self.hx(AUTUMN_LEAVES[int(rng.integers(0, 3))][int(rng.integers(0, 3))]))
-        flowers = {"spring": 0.7, "summer": 0.25, "monsoon": 0.15, "autumn": 0.05, "winter": 0.0}.get(self.season, 0.25)
-        if not m["night"]:
-            fl = [rgb(c) * self.tint for c in ("#fff6e0", "#f6d860", "#f2a6c0", "#c8b8f0")]
-            for _ in range(int(W * flowers)):
-                x = int(rng.integers(0, W))
-                y = int(rng.integers(self.ground_y[x] + 2, H))
-                self.fg[y, x, :3] = fl[int(rng.integers(0, len(fl)))]
 
     # ----------------------------------------------------------------- sprites
     def _put(self, y, x, c):
@@ -616,22 +491,10 @@ class Scene:
             self._castle(int(W * rng.uniform(0.3, 0.7)), self.horizon + int(rng.integers(6, 14)))
         elif s == "sword_stone":
             self._sword_stone(max(20, min(x, W - 20)), gy + 14)
+        elif s in ("waterfall", "ruins", "great_tree", "flower_field", "village", "lanterns"):
+            getattr(self, "_" + s)()
 
     # ----------------------------------------------------------------- newer scenes
-    def _peaks(self, hz, cols):
-        """Far mountains with snowy tops instead of soft hills."""
-        rng = self.rng
-        ridge = self._ridge(hz + 2, rng.uniform(38, 62), rng.uniform(16, 30))
-        self._fill(ridge, cols, haze=0.35, bushy=False)
-        if self.season == "winter" or rng.random() < 0.6:
-            snow = rgb(self.m["sky"][-1]) * 0.35 + rgb(self.hx("#f6f8fb")) * 0.65
-            line = hz - rng.uniform(18, 30)
-            for x in range(W):
-                top = int(ridge[x])
-                if top < line:
-                    depth = int((line - top) * 0.6) + int(rng.integers(0, 2))
-                    self.fg[top:top + depth, x, :3] = snow.astype(np.uint8)
-
     @staticmethod
     def _px(f, x, y, col, a=1.0):
         x, y = int(round(x)), int(round(y))
@@ -914,23 +777,12 @@ class Scene:
         reg = f[self.cloud_top:self.cloud_top + tone.shape[0]]
         for k in (1, 2, 3):
             reg[tone == k] = self.cloud_cols[k]
-        if self.shore is not None:
-            hz = self.horizon
-            water = rgb(self.m["water"])
-            for y in range(hz, min(self.shore + 8, H)):
-                src = max(0, 2 * hz - y)
-                f[y] = f[src] * 0.55 + water * 0.45
-            rng = np.random.default_rng(int(t * 4))
-            hl = rgb(self.m["sun"] or self.m["cloud"][0])
-            for _ in range(40):
-                y = int(rng.integers(hz + 1, self.shore + 4))
-                near = abs(rng.normal(self.sun_x, 30))
-                x = int(np.clip(near, 0, W - 6))
-                ln = int(rng.integers(2, 6))
-                if y < H:
-                    f[y, x:x + ln] = f[y, x:x + ln] * 0.5 + hl * 0.5
         a = self.fg[..., 3:4] / 255.0
         f = f * (1 - a) + self.fg[..., :3] * a
+        if self.shore is not None:
+            self._mirror(f, t)
+            hz = self.horizon + 1
+            f[hz:] = f[hz:] * (1 - a[hz:]) + self.fg[hz:, :, :3] * a[hz:]
         if self.beam and int(t * 2) % 4 != 3:
             bx, by = self.beam
             dirn = -1 if bx > W / 2 else 1
@@ -943,6 +795,7 @@ class Scene:
                             f[y, x] = f[y, x] * 0.7 + rgb("#ffe7a0") * 0.3
         for fn in self.anims:
             fn(f, t)
+        self._wind(f, t)
         for bx, by, sp, ph in self.birds:
             x = int(bx + sp * t)
             y = int(by + math.sin(t * 1.3 + ph) * 2)

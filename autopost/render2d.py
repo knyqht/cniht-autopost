@@ -1,7 +1,7 @@
 """2D pixel-art posts and reels: pixel landscapes that always carry some life (an animal, birds,
 fireflies...) and often an expressive natural event (shooting stars, aurora, lightning, a rainbow, sun
-rays, a campfire); a cozy room at night; or game-like worlds (a torch-lit dungeon, knights duelling,
-abstract realms). Background effects, weather, a film-style grade, mood-matched music and sound."""
+rays, a campfire); a cozy room at night; or game-like worlds (the knight's fights, quiet days and the
+princess he cannot stay with, caves of gems and gold, other-worlds). Background effects, weather, a film-style grade, mood-matched music and sound."""
 from __future__ import annotations
 
 import subprocess
@@ -21,22 +21,25 @@ from .living import Life
 from .ps2 import cinematic_grade, weather
 from .knight_scenes import ENDINGS, Duel, KnightRoom, Rest, Vista
 from .knight_tales import Campfire, Farewell, Fishing, LapCat, Stream
-from .realms import Dungeon, Realm, World
+from .caves import Cave
+from .princess import Balcony, Memory, Parting
+from .realms import Realm, World
 from .room2d import Room
 
 POST_SIZE = (1080, 1350)
 REEL_SIZE = (1080, 1920)
 FPS = 24
 # how often each kind of world comes up when the quote doesn't ask for one (the rest are landscapes)
-WORLD_ODDS = {"room": 0.04, "knight": 0.38, "dungeon": 0.07, "realm": 0.06, "castle": 0.05}
+WORLD_ODDS = {"room": 0.04, "knight": 0.38, "dungeon": 0.06, "realm": 0.06, "castle": 0.05}
 # The knight's scene comes from the quote: its "knight" list in quotes.json names the ones that fit what it says.
 # Fights by how they end (mercy, win, rise, fists, slain), then his other days, dark and calm.
-TALES = {"stream": Stream, "farewell": Farewell, "lapcat": LapCat, "fishing": Fishing, "campfire": Campfire, "rest": Rest}
+TALES = {"stream": Stream, "farewell": Farewell, "lapcat": LapCat, "fishing": Fishing, "campfire": Campfire, "rest": Rest,
+         "parting": Parting, "balcony": Balcony, "memory": Memory}   # the last three: the princess he loves and cannot stay with
 KNIGHT = [*ENDINGS, *TALES, "vista", "knight_room"]
 
 SOUND_MOOD = {"golden": "golden", "sunset": "sunset", "dusk": "sunset", "night": "night", "dawn": "spring",
               "overcast": "foggy", "autumn": "autumn"}
-GRADE = {"dungeon": (1.06, 0.98, 0.92), "realm": (1.0, 0.98, 1.05), "golden": (1.06, 1.0, 0.9), "sunset": (1.08, 0.97, 0.9), "dusk": (1.02, 0.97, 1.02),
+GRADE = {"dungeon": (1.02, 0.99, 0.98), "realm": (1.0, 0.98, 1.05), "golden": (1.06, 1.0, 0.9), "sunset": (1.08, 0.97, 0.9), "dusk": (1.02, 0.97, 1.02),
          "night": (0.95, 0.98, 1.08), "dawn": (1.04, 0.99, 0.96), "overcast": (0.98, 1.0, 1.03),
          "autumn": (1.06, 0.99, 0.9)}
 
@@ -63,7 +66,8 @@ NOT_IN = {  # life that doesn't belong in a season
     "spring": set(),
 }
 SCENERY = ["house", "cabin", "fox_fence", "fox", "lighthouse", "boat", "windmill", "bridge", "pier", "tent",
-           "train", "bench", "castle", "sword_stone", "none", "none"]
+           "train", "bench", "castle", "sword_stone", "none", "none",
+           "waterfall", "ruins", "great_tree", "flower_field", "village", "lanterns"]
 
 
 def pick_season(rng, mood: str) -> str:
@@ -106,7 +110,7 @@ def _make_scene(quote: dict, seed: int, height: int):
         sc.life, sc.season = None, season
         return sc
     if world == "dungeon":
-        return Dungeon(seed, height, dur=dur)
+        return Cave(seed, height, dur)
     if world == "vista":
         return Vista(seed, height, dur)
     if world == "knight_room":
@@ -117,9 +121,9 @@ def _make_scene(quote: dict, seed: int, height: int):
             sc.weather = "leaves"
         return sc
     if world == "realm":
-        return Realm(seed, height)
+        return Realm(seed, height, dur)
     if world in ENDINGS:
-        if rng.random() < 0.25:
+        if rng.random() < 0.15:
             return Duel(seed, height, "dungeon", season, dur, world)
         sc = Duel(seed, height, "golden" if mood == "autumn" else mood, season, dur, world)
         if season == "winter" and rng.random() < 0.6:
@@ -133,7 +137,9 @@ def _make_scene(quote: dict, seed: int, height: int):
     if world == "castle":
         subject = str(rng.choice(["castle", "castle", "sword_stone"]))
     else:
-        subject = str(rng.choice(subjects)) if subjects and rng.random() < 0.4 else str(rng.choice(SCENERY))
+        places = [s for s in SCENERY if not (s == "lanterns" and (mood not in ("sunset", "dusk", "night") or season == "monsoon"))
+                  and not (s == "flower_field" and season in ("autumn", "winter"))]
+        subject = str(rng.choice(subjects)) if subjects and rng.random() < 0.4 else str(rng.choice(places))
     sc = Scene(seed, height, mood=mood, subject=subject, season=season)
     animals, small, events = LIFE.get(mood, LIFE["golden"])
     banned = NOT_IN[season]
@@ -145,10 +151,13 @@ def _make_scene(quote: dict, seed: int, height: int):
         events = events + ["lightning"]
     if subject == "tent":
         events = ["campfire"]
+    elif subject in ("ruins", "great_tree", "flower_field", "village", "lanterns"):  # the place itself is the event
+        events = [e for e in events if e not in ("campfire", "lamppost")] or [None]
+        animals = [a for a in animals if a != "owl"] or ["cat"]
     kinds = []
     if sc.shore is not None and rng.random() < 0.6:
         kinds.append("ducks")
-    if "fox" not in subject and (not kinds or rng.random() < 0.4):
+    if "fox" not in subject and subject != "flower_field" and (not kinds or rng.random() < 0.4):
         kinds.append(str(rng.choice(animals)))
     if small and rng.random() < 0.75:
         kinds.append(str(rng.choice(small)))
@@ -174,6 +183,7 @@ def _make_scene(quote: dict, seed: int, height: int):
         sc.life.events.append((None, "frogs"))
     if subject == "train":
         sc.life.events.append((None, "train"))
+    sc.life.events += sc.sounds
     sc.fx = []
     r = rng.random()
     if mood in ("dawn", "overcast") and r < 0.4:

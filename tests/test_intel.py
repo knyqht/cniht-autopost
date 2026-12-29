@@ -60,9 +60,9 @@ class Analyse(unittest.TestCase):
 
 
 class Run(unittest.TestCase):
-    CFG = {"live": True, "handle": "@x", "timezone": "Asia/Kolkata", "post_at": "19:30", "api_version": "v"}
+    CFG = {"live": True, "autopost": True, "handle": "@x", "timezone": "Asia/Kolkata", "post_at": "19:30", "api_version": "v"}
 
-    def go(self, times, queue=(), formats=None, live=True, fail=False, caption=GOOD, old=None):
+    def go(self, times, queue=(), formats=None, live=True, fail=False, caption=GOOD, old=None, autopost=True):
         """Run once per (day, hour); return the names published, in order."""
         from intel import run, auto
         names = []
@@ -70,6 +70,10 @@ class Run(unittest.TestCase):
             if fail:
                 raise RuntimeError("no")
             names.append(name); return "9"
+        def hand(folder, name):
+            if fail:
+                raise RuntimeError("no")
+            names.append("zip:" + name); return {"zip": "u", "kind": "reel", "first": "x"}
         def maker(f, text):
             def m(folder, now, state, handle):
                 if text is None:
@@ -89,10 +93,11 @@ class Run(unittest.TestCase):
                     mock.patch.object(run.track, "FILE", t / "r.json"), mock.patch.object(run, "client"), \
                     mock.patch.object(run.track, "update", return_value=0), \
                     mock.patch.dict(auto.MAKERS, {f: maker(f, x) for f, x in (formats or {}).items()}, clear=True), \
-                    mock.patch.object(run, "publish", pub), mock.patch.object(run, "tell") as tell, mock.patch("builtins.print"):
+                    mock.patch.object(run, "publish", pub), mock.patch.object(run.deliver, "deliver", hand), \
+                    mock.patch.object(run.track, "find", return_value=False), mock.patch.object(run, "tell") as tell, mock.patch("builtins.print"):
                 for d, h in times:
                     try:
-                        run.main(self.CFG | {"live": live}, datetime(2026, 12, d, h, 35, tzinfo=run.ZoneInfo("Asia/Kolkata")))
+                        run.main(self.CFG | {"live": live, "autopost": autopost}, datetime(2026, 12, d, h, 35, tzinfo=run.ZoneInfo("Asia/Kolkata")))
                     except SystemExit:
                         names.append("failed")
                 self.told = tell.call_count
@@ -111,6 +116,13 @@ class Run(unittest.TestCase):
     def test_gives_up_after_three_tries(self):
         self.assertEqual(self.go([(29, h) for h in (15, 16, 17, 18, 19)], ["a"], fail=True), ["failed"] * 3)
         self.assertEqual(self.told, 3)
+    def test_zip_mode_never_posts_and_starts_with_the_reel_already_up(self):
+        old = {"posted": {"a": "77"}, "tries": {}, "last_day": "2026-12-29"}
+        n = self.go([(29, 21), (29, 22), (30, 10), (30, 20), (31, 20)], ["a", "b"], {"news": GOOD}, old=old, autopost=False)
+        self.assertEqual(n, ["zip:a", "zip:b", "zip:news-2026-12-31"])
+    def test_autopost_is_off_unless_asked_for(self):
+        from intel import run
+        self.assertFalse(run.CFG["autopost"]); self.assertFalse(run.done({"id": "1"}, {}))
     def test_reads_state_from_first_version(self):
         self.assertEqual(self.go([(29, 21), (30, 20)], ["a", "b"], old={"posted": {"a": "77"}, "tries": {}, "last_day": "2026-12-29"}), ["b"])
 
@@ -125,6 +137,50 @@ class Run(unittest.TestCase):
         from intel import check, run
         for d in run.QUEUE.iterdir():
             self.assertEqual(check.problems(d), [], d.name)
+
+
+class Deliver(unittest.TestCase):
+    def test_zip_has_caption_and_reel_with_and_without_sound(self):
+        import subprocess, zipfile
+        from intel import deliver, run
+        with tempfile.TemporaryDirectory() as t:
+            with zipfile.ZipFile(deliver.pack(run.QUEUE / "01-pizza-reel", "r", t)) as z:
+                self.assertEqual(sorted(z.namelist()), ["caption.txt", "reel-no-sound.mp4", "reel-with-sound.mp4"]); z.extractall(t)
+            look = lambda f: subprocess.run([deliver.imageio_ffmpeg.get_ffmpeg_exe(), "-i", str(Path(t) / f)], capture_output=True, text=True).stderr
+            self.assertNotIn("Audio:", look("reel-no-sound.mp4")); self.assertIn("Audio:", look("reel-with-sound.mp4"))
+            with zipfile.ZipFile(deliver.pack(run.QUEUE / "02-havana-satellite", "s", t)) as z:
+                self.assertEqual(sorted(z.namelist()), ["caption.txt", "slide-1.jpg", "slide-2.jpg", "slide-3.jpg"])
+    def test_low_quality_reels_are_refused(self):
+        import subprocess
+        from intel import check, deliver, run
+        self.assertEqual(check.quality(run.QUEUE / "01-pizza-reel" / "reel.mp4"), (1080, 30))
+        for size, fps, ok in (("720x1280", 30, True), ("540x960", 30, False), ("1080x1920", 24, False)):
+            with tempfile.TemporaryDirectory() as t:
+                (Path(t) / "caption.txt").write_text(GOOD)
+                subprocess.run([deliver.imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-f", "lavfi", "-i", f"testsrc2=s={size}:r={fps}:d=1",
+                                "-pix_fmt", "yuv420p", str(Path(t) / "reel.mp4")], check=True)
+                self.assertEqual(any("quality" in p for p in check.problems(Path(t))), not ok, size)
+    def test_alert_carries_link_and_caption_and_failure_is_loud(self):
+        from intel import deliver
+        with mock.patch.dict("os.environ", {"NTFY_TOPIC": "t"}), mock.patch.object(deliver.requests, "post") as p:
+            deliver.alert("reel", "Hello \u2191 " * 900, "https://x/a.zip")
+            self.assertEqual(p.call_args[1]["headers"]["Click"], "https://x/a.zip"); self.assertIn(b"Hello", p.call_args[1]["data"])
+            self.assertLess(len(p.call_args[1]["data"]), 4096)
+            p.return_value.raise_for_status.side_effect = RuntimeError("down")
+            with self.assertRaises(RuntimeError):
+                deliver.alert("reel", "x", "u")
+    def test_finds_the_piece_the_owner_posted(self):
+        from intel import track
+        ig = mock.Mock(spec=Instagram("5", "IGAAx", "v")); ig.uid = "5"; ig._call.return_value = {"data": [
+            {"id": "9", "media_type": "CAROUSEL_ALBUM", "caption": "Same line\nrest", "timestamp": "2026-12-30T15:00:00+0000"},
+            {"id": "8", "media_type": "VIDEO", "caption": "Same line\n\nmy own text", "timestamp": "2026-12-30T14:00:00+0000"}]}
+        st = {"posted": {"r": {"at": "x", "id": "1", "first": "Same line", "kind": "reel"}, "o": {"at": "x", "first": "Other", "kind": "reel"}}}
+        self.assertTrue(track.find(ig, st)); self.assertEqual(st["posted"]["r"]["id"], "8"); self.assertNotIn("id", st["posted"]["o"])
+        self.assertFalse(track.find(ig, st))
+        self.assertEqual(ig._call.call_args[0], ("GET", "5/media")); calls = ig._call.call_count
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(track, "FILE", Path(t) / "r.json"):
+            self.assertEqual(track.update(ig, {"posted": {"o": st["posted"]["o"]}}, NOW), 0)
+        self.assertEqual(ig._call.call_count, calls)
 
 
 class Satellite(unittest.TestCase):

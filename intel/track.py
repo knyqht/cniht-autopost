@@ -17,6 +17,22 @@ def load():
     return json.loads(FILE.read_text("utf8")) if FILE.exists() else {}
 
 
+def find(ig, state):
+    """Pieces the owner posted by hand: match them by type and first caption line, newest first. True if anything changed."""
+    want = {n: p for n, p in state["posted"].items() if "first" in p}
+    if not want:
+        return False
+    media, new = ig._call("GET", f"{ig.uid}/media", fields="id,caption,media_type,timestamp", limit=25)["data"], False
+    for p in want.values():
+        kind = "VIDEO" if p["kind"] == "reel" else "CAROUSEL_ALBUM"
+        for m in media:
+            if m["media_type"] == kind and (m.get("caption") or "").strip().split("\n")[0].strip() == p["first"].strip():
+                if p.get("id") != m["id"]:
+                    p["id"], p["at"], new = m["id"], datetime.fromisoformat(m["timestamp"]).isoformat(), True
+                break
+    return new
+
+
 def read(ig, media_id):
     """Full numbers need the instagram_business_manage_insights permission; without it only likes and comments can be read."""
     try:
@@ -31,6 +47,8 @@ def update(ig, state, now=None):
     """Refresh each post once a day for 14 days. A failed reading keeps the old numbers and is never stored as zero."""
     now, res, bad = now or datetime.now(timezone.utc), load(), 0
     for name, p in state["posted"].items():
+        if "id" not in p:  # handed over, not seen on Instagram yet
+            continue
         old, at = res.get(name, {}), datetime.fromisoformat(p["at"])
         if not timedelta(hours=20) < now - at < timedelta(days=15):
             continue

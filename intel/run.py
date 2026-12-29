@@ -1,4 +1,4 @@
-"""Hourly job: collect, track results, then publish at most one piece a day. Rules: intel/ROBOT.md.  python -m intel.run
+"""Hourly job: collect, track results, then make at most one piece a day and hand it over (or post it, if autopost is on). Rules: intel/ROBOT.md.  python -m intel.run
 
 queue/NAME/ holds an approved piece: caption.txt plus reel.mp4, or slide-1.jpg, slide-2.jpg... It is published as is.
 """
@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import auto, check, collect, track
+from . import auto, check, collect, deliver, track
 
 CFG = tomllib.loads((collect.ROOT / "intel.toml").read_text("utf8"))
 STATE = collect.ROOT / "data" / "intel_state.json"
@@ -19,17 +19,22 @@ QUEUE = collect.ROOT / "queue"
 TRIES = 3
 
 
+def done(entry, cfg):
+    """Handed over as a zip, or already on Instagram when autopost is on."""
+    return bool(entry) and (cfg.get("autopost", False) or "zip" in entry)
+
+
 def due(now, state, cfg):
     """Once a day from post_at; the very first piece goes out straight away."""
-    if not state["posted"]:
+    if not any(done(p, cfg) for p in state["posted"].values()):
         return True
     h, m = map(int, cfg["post_at"].split(":"))
     return state["last_day"] != f"{now:%Y-%m-%d}" and (now.hour, now.minute) >= (h, m)
 
 
-def next_piece(state):
+def next_piece(state, cfg):
     for d in sorted(p for p in QUEUE.glob("*") if (p / "caption.txt").exists()):
-        if d.name not in state["posted"] and state["tries"].get(d.name, 0) < TRIES:
+        if not done(state["posted"].get(d.name), cfg) and state["tries"].get(d.name, 0) < TRIES:
             return d
     return None
 
@@ -69,7 +74,7 @@ def load_state():
 
 def make(tmp, now, state, cfg):
     """The next approved piece, or the first format that has good data and passes the checks."""
-    piece = next_piece(state)
+    piece = next_piece(state, cfg)
     if piece and not (bad := check.problems(piece)):
         return piece.name, piece, True
     notes = [f"{piece.name}: {', '.join(bad)}"] if piece else []
@@ -101,7 +106,10 @@ def main(cfg=CFG, now=None):
     save = lambda: STATE.write_text(json.dumps(state, indent=1), "utf8")
     if state["posted"]:
         try:
-            if bad := track.update(client(cfg), state):
+            ig = client(cfg)
+            if track.find(ig, state):
+                save()
+            if bad := track.update(ig, state):
                 print("results not readable for", bad, "posts")
         except Exception as e:
             print("tracking failed:", type(e).__name__)
@@ -121,19 +129,24 @@ def main(cfg=CFG, now=None):
             return
         name, folder, queued = made
         try:
-            mid = publish(folder, name, cfg, in_repo=queued)
+            if cfg.get("autopost", False):
+                got = {"id": publish(folder, name, cfg, in_repo=queued)}
+            else:
+                got = deliver.deliver(folder, name)
         except Exception as e:
             from autopost.__main__ import safe_error
             err = safe_error(e)[:300]
             state["tries"][name] = state["tries"].get(name, 0) + 1
             save()
-            tell(f"Intel post failed ({state['tries'][name]} of {TRIES})", f"{name}: {err}", "warning")
-            sys.exit(f"publish failed: {err}")
-    state["posted"][name] = {"id": mid, "at": now.astimezone(timezone.utc).isoformat(timespec="seconds")}
+            tell(f"Intel piece failed ({state['tries'][name]} of {TRIES})", f"{name}: {err}", "warning")
+            sys.exit(f"failed: {err}")
+    state["posted"][name] = {"at": now.astimezone(timezone.utc).isoformat(timespec="seconds")} | state["posted"].get(name, {}) | got
     state["last_day"] = today
     save()
-    print("published", name, mid)
-    tell("Intel post is up", name, "white_check_mark", mid)
+    if "zip" in got:
+        return print("handed over", name, got["zip"])
+    print("published", name, got["id"])
+    tell("Intel post is up", name, "white_check_mark", got["id"])
 
 
 if __name__ == "__main__":

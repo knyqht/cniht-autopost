@@ -17,6 +17,16 @@ def load():
     return json.loads(FILE.read_text("utf8")) if FILE.exists() else {}
 
 
+def read(ig, media_id):
+    """Full numbers need the instagram_business_manage_insights permission; without it only likes and comments can be read."""
+    try:
+        d = ig._call("GET", f"{media_id}/insights", metric=METRICS)["data"]
+        return {x["name"]: x["values"][0]["value"] for x in d}
+    except Exception:
+        d = ig._call("GET", media_id, fields="like_count,comments_count")
+        return {k: d[f] for k, f in (("likes", "like_count"), ("comments", "comments_count")) if f in d}
+
+
 def update(ig, state, now=None):
     """Refresh each post once a day for 14 days. A failed reading keeps the old numbers and is never stored as zero."""
     now, res, bad = now or datetime.now(timezone.utc), load(), 0
@@ -27,17 +37,24 @@ def update(ig, state, now=None):
         if old and now - datetime.fromisoformat(old["read_at"]) < timedelta(hours=20):
             continue
         try:
-            d = ig._call("GET", f"{p['id']}/insights", metric=METRICS)["data"]
-            res[name] = {x["name"]: x["values"][0]["value"] for x in d} | {"read_at": now.isoformat(timespec="seconds"), "format": fmt(name)}
+            got = read(ig, p["id"])
         except Exception:
             bad += 1
+            continue
+        res[name] = got | {"read_at": now.isoformat(timespec="seconds"), "format": fmt(name)}
     FILE.write_text(json.dumps(res, indent=1), "utf8")
     return bad
 
 
 def score(res):
-    """Sends count double: they are what carries a post to people who do not follow the account yet."""
+    """Sends count double: they are what carries a post to people who do not follow the account yet.
+    If no post has a reach figure, likes plus comments are compared instead."""
     s = {}
+    if not any("reach" in r for r in res.values()):
+        for r in res.values():
+            if "likes" in r:
+                s.setdefault(r["format"], []).append(r["likes"] + 2 * r.get("comments", 0))
+        return {k: sum(v) / len(v) for k, v in s.items()}
     for r in res.values():
         if r.get("reach", 0) >= 20:
             s.setdefault(r["format"], []).append((2 * r.get("shares", 0) + r.get("saved", 0)) / r["reach"])
@@ -59,6 +76,7 @@ def report(res, now):
     week = {n: r for n, r in res.items() if now - datetime.fromisoformat(r["read_at"]) < timedelta(days=8)}
     if not week:
         return "No results could be read this week."
-    lines = [f"{n}: reached {r.get('reach', '?')}, sent {r.get('shares', '?')}, saved {r.get('saved', '?')}"
-             for n, r in sorted(week.items(), key=lambda x: -x[1].get("reach", 0))[:6]]
+    words = (("reach", "reached"), ("shares", "sent"), ("saved", "saved"), ("likes", "likes"), ("comments", "comments"))
+    lines = [f"{n}: " + ", ".join(f"{w} {r[k]}" for k, w in words if k in r)
+             for n, r in sorted(week.items(), key=lambda x: -x[1].get("reach", x[1].get("likes", 0)))[:6]]
     return "\n".join(lines)

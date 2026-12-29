@@ -15,4 +15,5 @@ Every hour: 1) collect the public signals, 2) update how past posts performed, 3
 
 ## Tracking
 `data/intel_state.json` = what was posted. `data/intel_results.json` = reach, likes, comments, saves and shares, updated daily for 14 days.
+Reach, saves and shares need the `instagram_business_manage_insights` permission; without it only likes and comments are read and compared.
 A phone alert goes out for every post, every failure, and once a week with the results. `live = false` in `intel.toml` stops all posting.

@@ -39,8 +39,8 @@ def _read(url, bbox, size=None, how=Resampling.cubic):
 def _look(x, bbox):
     try:
         c = _read(x["assets"]["scl"]["href"], bbox, how=Resampling.nearest)[0]
-        empty = float((c == 0).mean())
-        cloud = float(np.isin(c, CLOUDY).sum() / max(1, (c > 0).sum()))
+        empty = float((c <= 1).mean())  # 0 = no data, 1 = defective: both leave black holes
+        cloud = float(np.isin(c, CLOUDY).sum() / max(1, (c > 1).sum()))
     except Exception as e:
         print("skipped", x["id"], type(e).__name__, file=sys.stderr)
         return None
@@ -74,6 +74,11 @@ def newest_clear(bbox, start, end, cloud=.05, tries=12):
 
 def clear(ps, cloud=.1):
     return [p for p in ps if p["cloud"] <= cloud and p["empty"] < .01]
+
+
+def hole(im):
+    """Share of pure black in a picture: real ground and water are never exactly zero, missing data always is."""
+    return float((np.asarray(im).max(2) == 0).mean())
 
 
 def picture(p, bbox, w, h):

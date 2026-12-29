@@ -50,10 +50,13 @@ def satellite(folder, now, state, handle):
         raise Skip("no clear satellite pair")
     t1 = datetime.fromisoformat(o["at"])
     fade = Image.linear_gradient("L").resize((W, H)).point(lambda v: min(255, max(0, round((v - 120) * 2.6))))
+    shots = {x["at"]: S.picture(x, b, W, H) for x in (a, o)}
+    if any(S.hole(im) > .01 for im in shots.values()):
+        raise Skip(f"part of the {p['id']} picture is missing")
     slides = []
     for i, (x, head, sub) in enumerate(((a, p["name"], f"Seen from space on {day(t2)}"),
                                         (o, f"The same place, {(t2 - t1).days} days earlier", f"{day(t1)}. Swipe back and compare.")), 1):
-        im = Image.composite(D.canvas(W, H), S.picture(x, b, W, H), fade)
+        im = Image.composite(D.canvas(W, H), shots[x["at"]], fade)
         D.chip(im, (M, 80), day(datetime.fromisoformat(x["at"])).upper(), 34)
         y = D.write(im, (M, 975), head, 78, W - 2 * M, gap=1.08)
         D.write(im, (M, y + 14), sub, 34, W - 2 * M, "mono")

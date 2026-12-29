@@ -140,6 +140,17 @@ class Satellite(unittest.TestCase):
             st["posted"][a] = {"id": "1", "at": NOW.isoformat()}
             b = auto.satellite(t, NOW + timedelta(days=1), st, "@x")
         self.assertNotEqual(a.split("-")[1], b.split("-")[1])
+    def test_missing_ground_is_never_posted(self):
+        import numpy as np
+        from PIL import Image
+        from intel import auto, satellite as S
+        x = {"id": "x", "properties": {"datetime": "2026-12-05T07:02:03Z"}, "assets": {"scl": {"href": ""}, "visual": {"href": ""}}}
+        with mock.patch.object(S, "_read", return_value=np.array([[[1, 1, 6, 6]]])):
+            self.assertEqual(S.clear([S._look(x, None)]), [])
+        im = Image.new("RGB", (1080, 1350), "#357"); im.paste((0, 0, 0), (0, 0, 500, 500))
+        with mock.patch.object(S, "newest_clear", lambda b, s, e, **k: {"at": e + "T10:00"}), \
+                mock.patch.object(S, "picture", return_value=im), self.assertRaises(auto.Skip):
+            auto.satellite(Path("."), NOW, {"posted": {}}, "@x")
     def test_no_clear_pictures_means_skip(self):
         from intel import auto, satellite
         with mock.patch.object(satellite, "newest_clear", return_value=None), self.assertRaises(auto.Skip):
@@ -149,12 +160,18 @@ class Satellite(unittest.TestCase):
 class Track(unittest.TestCase):
     def test_update_reads_once_a_day_and_never_stores_failures(self):
         from intel import track
-        ig = mock.Mock(); ig._call.side_effect = [{"data": [{"name": "reach", "values": [{"value": 90}]}]}, PublishError("no permission")]
+        ig = mock.Mock(); ig._call.side_effect = [{"data": [{"name": "reach", "values": [{"value": 90}]}]}, PublishError("no permission"), PublishError("gone")]
         old = lambda h: {"id": "1", "at": (NOW - timedelta(hours=h)).isoformat()}
         with tempfile.TemporaryDirectory() as t, mock.patch.object(track, "FILE", Path(t) / "r.json"):
             bad = track.update(ig, {"posted": {"news-a": old(30), "satellite-b": old(40), "news-new": old(2), "news-old": old(24 * 20)}}, NOW)
             res = track.load(); track.update(ig, {"posted": {"news-a": old(30)}}, NOW)
-        self.assertEqual((bad, list(res), res["news-a"]["reach"], ig._call.call_count), (1, ["news-a"], 90, 2))
+        self.assertEqual((bad, list(res), res["news-a"]["reach"], ig._call.call_count), (1, ["news-a"], 90, 3))
+    def test_without_permission_likes_and_comments_are_used(self):
+        from intel import track
+        ig = mock.Mock(); ig._call.side_effect = [PublishError("no permission"), {"like_count": 7, "comments_count": 2, "id": "1"}]
+        self.assertEqual(track.read(ig, "1"), {"likes": 7, "comments": 2})
+        res = {"a": {"format": "news", "likes": 7, "comments": 2, "read_at": NOW.isoformat()}}
+        self.assertEqual(track.score(res), {"news": 11}); self.assertEqual(track.report(res, NOW), "a: likes 7, comments 2")
     def test_best_format_wins_most_days(self):
         from intel import track
         res = {"n": {"format": "news", "reach": 100, "shares": 1, "saved": 0}, "s": {"format": "satellite", "reach": 100, "shares": 9, "saved": 3}}

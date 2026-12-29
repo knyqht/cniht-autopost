@@ -131,12 +131,13 @@ class Satellite(unittest.TestCase):
     def test_makes_a_complete_post_and_moves_to_a_new_place(self):
         from PIL import Image
         from intel import auto, check, satellite
-        def clear(b, start, end, **k): return {"at": end + "T10:00", "url": "u"}
+        def clear(b, start, end, **k): return {"at": "2026-12-25T07:01" if end > "2026-12-20" else "2026-11-28T07:02", "url": "u"}
         pic = lambda p, b, w, h: Image.new("RGB", (w, h), "#357")
         with tempfile.TemporaryDirectory() as t, mock.patch.object(satellite, "newest_clear", clear), \
                 mock.patch.object(satellite, "picture", pic):
             t = Path(t); st = {"posted": {}}
             a = auto.satellite(t, NOW, st, "@x"); self.assertEqual(check.problems(t), [])
+            self.assertIn("27 days earlier", (t / "caption.txt").read_text("utf8"))
             st["posted"][a] = {"id": "1", "at": NOW.isoformat()}
             b = auto.satellite(t, NOW + timedelta(days=1), st, "@x")
         self.assertNotEqual(a.split("-")[1], b.split("-")[1])

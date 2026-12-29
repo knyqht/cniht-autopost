@@ -130,9 +130,9 @@ class Run(unittest.TestCase):
         from intel import run
         env = {"IG_USER_ID": "1", "IG_ACCESS_TOKEN": "IGAAx", "GITHUB_REPOSITORY": "o/r", "GITHUB_SHA": "abc"}
         with mock.patch.dict("os.environ", env), mock.patch.object(Instagram, "post_carousel", return_value="9") as p:
-            run.publish(run.QUEUE / "02-havana-satellite", "02-havana-satellite", self.CFG, True)
-        self.assertEqual(p.call_args[0][0][0], "https://raw.githubusercontent.com/o/r/abc/queue/02-havana-satellite/slide-1.jpg")
-        self.assertEqual(len(p.call_args[0][0]), 3)
+            run.publish(run.QUEUE / "03-pizza-carousel", "03-pizza-carousel", self.CFG, True)
+        self.assertEqual(p.call_args[0][0][0], "https://raw.githubusercontent.com/o/r/abc/queue/03-pizza-carousel/slide-1.jpg")
+        self.assertEqual(len(p.call_args[0][0]), 6)
     def test_every_queued_piece_passes_the_gate(self):
         from intel import check, run
         for d in run.QUEUE.iterdir():
@@ -148,8 +148,8 @@ class Deliver(unittest.TestCase):
                 self.assertEqual(sorted(z.namelist()), ["caption.txt", "reel-no-sound.mp4", "reel-with-sound.mp4"]); z.extractall(t)
             look = lambda f: subprocess.run([deliver.imageio_ffmpeg.get_ffmpeg_exe(), "-i", str(Path(t) / f)], capture_output=True, text=True).stderr
             self.assertNotIn("Audio:", look("reel-no-sound.mp4")); self.assertIn("Audio:", look("reel-with-sound.mp4"))
-            with zipfile.ZipFile(deliver.pack(run.QUEUE / "02-havana-satellite", "s", t)) as z:
-                self.assertEqual(sorted(z.namelist()), ["caption.txt", "slide-1.jpg", "slide-2.jpg", "slide-3.jpg"])
+            with zipfile.ZipFile(deliver.pack(run.QUEUE / "03-pizza-carousel", "s", t)) as z:
+                self.assertEqual(sorted(z.namelist()), ["caption.txt"] + [f"slide-{i}.jpg" for i in range(1, 7)])
     def test_low_quality_reels_are_refused(self):
         import subprocess
         from intel import check, deliver, run

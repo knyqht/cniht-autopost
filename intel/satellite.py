@@ -18,7 +18,7 @@ from rasterio.warp import transform_bounds
 from rasterio.windows import from_bounds
 
 API = "https://earth-search.aws.element84.com/v1/search"
-ENV = dict(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_HTTP_TIMEOUT="20", GDAL_HTTP_MAX_RETRY="2",
+ENV = dict(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_HTTP_TIMEOUT="90", GDAL_HTTP_MAX_RETRY="2",
            CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif")
 CLOUDY = (3, 8, 9, 10)  # scene classes: cloud shadow, cloud (medium, high), thin cirrus
 
@@ -36,23 +36,40 @@ def _read(url, bbox, size=None, how=Resampling.cubic):
         return f.read(window=w, out_shape=shape, resampling=how, boundless=True, fill_value=0)
 
 
+def _look(x, bbox):
+    try:
+        c = _read(x["assets"]["scl"]["href"], bbox, how=Resampling.nearest)[0]
+        empty = float((c == 0).mean())
+        cloud = float(np.isin(c, CLOUDY).sum() / max(1, (c > 0).sum()))
+    except Exception as e:
+        print("skipped", x["id"], type(e).__name__, file=sys.stderr)
+        return None
+    return {"id": x["id"], "at": x["properties"]["datetime"][:16], "cloud": round(cloud, 3), "empty": round(empty, 3),
+            "url": x["assets"]["visual"]["href"]}
+
+
 def passes(bbox, start, end, limit=20):
     r = requests.post(API, timeout=20, json={"collections": ["sentinel-2-l2a"], "bbox": bbox, "limit": limit,
                       "datetime": f"{start}T00:00:00Z/{end}T23:59:59Z"})
     r.raise_for_status()
 
-    def look(x):
-        try:
-            c = _read(x["assets"]["scl"]["href"], bbox, how=Resampling.nearest)[0]
-            empty = float((c == 0).mean())
-            cloud = float(np.isin(c, CLOUDY).sum() / max(1, (c > 0).sum()))
-        except Exception as e:
-            print("skipped", x["id"], type(e).__name__, file=sys.stderr)
-            return None
-        return {"id": x["id"], "at": x["properties"]["datetime"][:16], "cloud": round(cloud, 3), "empty": round(empty, 3),
-                "url": x["assets"]["visual"]["href"]}
     with ThreadPoolExecutor(6) as ex:
-        return sorted(filter(None, ex.map(look, r.json()["features"])), key=lambda p: p["at"])
+        return sorted(filter(None, ex.map(lambda x: _look(x, bbox), r.json()["features"])), key=lambda p: p["at"])
+
+
+def newest_clear(bbox, start, end, cloud=.05, tries=12):
+    """Newest pass that is clear over the exact area. Reads four at a time, newest first, and stops at the first hit."""
+    r = requests.post(API, timeout=20, json={"collections": ["sentinel-2-l2a"], "bbox": bbox, "limit": 60,
+                      "datetime": f"{start}T00:00:00Z/{end}T23:59:59Z", "query": {"eo:cloud_cover": {"lt": 60}},
+                      "fields": {"include": ["id", "properties.datetime", "assets.scl.href", "assets.visual.href"]}})
+    r.raise_for_status()
+    todo = sorted(r.json()["features"], key=lambda x: x["properties"]["datetime"], reverse=True)[:tries]
+    with ThreadPoolExecutor(4) as ex:
+        for i in range(0, len(todo), 4):
+            hit = clear([p for p in ex.map(lambda x: _look(x, bbox), todo[i:i + 4]) if p], cloud)
+            if hit:
+                return max(hit, key=lambda p: p["at"])
+    return None
 
 
 def clear(ps, cloud=.1):

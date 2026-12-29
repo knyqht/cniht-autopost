@@ -27,7 +27,7 @@ CAPTION = f"""Does the Pentagon Pizza Index work? We counted.
 
 A tracker recorded crowd levels at places near the Pentagon for {S['days']} days in 2026 and published {N} unusual spikes. {MID} of the {N} began between 10 am and 3 pm. The biggest came on the Fourth of July.
 
-We also checked two dated US operations. The list shows a spike just before the strikes in Syria on 10 January, and none just before the strikes on Iran on 28 February. A match like that happens on 37% of days by luck.
+We also checked two dated US operations. The list shows a spike just before the strikes in Syria on 10 January 2026, and none just before the strikes on Iran on 28 February 2026. A match like that happens on 37% of days by luck.
 
 The tracker's own conclusion: it does not work as a warning sign.
 

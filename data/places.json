@@ -1,0 +1,14 @@
+[
+ {"id": "hormuz", "name": "Bandar Abbas, Strait of Hormuz", "lat": 27.140, "lon": 56.205, "km": 9, "why": "Iran's main port on the strait that Gulf oil and gas ships must pass."},
+ {"id": "suez", "name": "Suez Canal, southern end", "lat": 29.945, "lon": 32.565, "km": 8, "why": "The shortcut between Asia and Europe. Without it, ships sail around Africa."},
+ {"id": "panama", "name": "Panama Canal, Pacific locks", "lat": 8.995, "lon": -79.592, "km": 7, "why": "Ships are lifted over the land between two oceans here."},
+ {"id": "bosphorus", "name": "Bosphorus, Istanbul", "lat": 41.045, "lon": 29.030, "km": 8, "why": "The only way by sea between the Black Sea and the Mediterranean."},
+ {"id": "gibraltar", "name": "Gibraltar", "lat": 36.140, "lon": -5.365, "km": 8, "why": "The gate between the Atlantic and the Mediterranean."},
+ {"id": "djibouti", "name": "Djibouti port", "lat": 11.600, "lon": 43.110, "km": 9, "why": "It sits beside Bab el-Mandeb, the southern gate of the Red Sea."},
+ {"id": "singapore", "name": "Singapore port", "lat": 1.262, "lon": 103.800, "km": 9, "why": "One of the busiest ports in the world, at the end of the Malacca Strait."},
+ {"id": "kaohsiung", "name": "Kaohsiung port, Taiwan", "lat": 22.590, "lon": 120.300, "km": 9, "why": "Taiwan's largest port, facing the Taiwan Strait."},
+ {"id": "havana", "name": "Havana harbour, Cuba", "lat": 23.1385, "lon": -82.340, "km": 4, "why": "Cuba's capital harbour, about 370 kilometres from Miami."},
+ {"id": "pentagon", "name": "The Pentagon", "lat": 38.871, "lon": -77.056, "km": 4, "why": "Headquarters of the US military, across the river from Washington."},
+ {"id": "odesa", "name": "Odesa port, Ukraine", "lat": 46.500, "lon": 30.740, "km": 8, "why": "Ukraine's best known Black Sea port."},
+ {"id": "rotterdam", "name": "Port of Rotterdam", "lat": 51.955, "lon": 4.050, "km": 10, "why": "Europe's largest seaport."}
+]

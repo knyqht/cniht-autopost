@@ -8,6 +8,14 @@ from intel import analyse, post_daily
 from intel.collect import REGIONS
 
 NOW = datetime(2026, 12, 29, 13, tzinfo=timezone.utc)
+GOOD = "Something on 28 December 2026.\n\nSource: test."
+
+
+def fill(folder, caption):
+    from PIL import Image
+    (folder / "caption.txt").write_text(caption, "utf8")
+    for i in (1, 2):
+        Image.new("RGB", (1080, 1350)).save(folder / f"slide-{i}.jpg")
 
 
 def rec(at, tankers, venues=None, ok=True):
@@ -54,20 +62,33 @@ class Analyse(unittest.TestCase):
 class Run(unittest.TestCase):
     CFG = {"live": True, "handle": "@x", "timezone": "Asia/Kolkata", "post_at": "19:30", "api_version": "v"}
 
-    def go(self, times, queue=(), hist=(), live=True, fail=False):
+    def go(self, times, queue=(), formats=None, live=True, fail=False, caption=GOOD, old=None):
         """Run once per (day, hour); return the names published, in order."""
-        from intel import run
+        from intel import run, auto
         names = []
         def pub(folder, name, cfg, in_repo):
             if fail:
                 raise RuntimeError("no")
             names.append(name); return "9"
+        def maker(f, text):
+            def m(folder, now, state, handle):
+                if text is None:
+                    raise auto.Skip("no data")
+                if text == "crash":
+                    raise KeyError("x")
+                fill(folder, text); return f"{f}-{now:%Y-%m-%d}"
+            return m
         with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
             for q in queue:
-                (Path(t) / "q" / q).mkdir(parents=True); (Path(t) / "q" / q / "caption.txt").write_text("c")
+                (t / "q" / q).mkdir(parents=True); fill(t / "q" / q, caption)
+            if old:
+                (t / "s.json").write_text(json.dumps(old))
             with mock.patch.object(run.collect, "run", return_value={}), mock.patch.object(run.collect, "save"), \
-                    mock.patch.object(run.analyse, "load", return_value=list(hist) or [rec(NOW, 3)]), \
-                    mock.patch.object(run, "STATE", Path(t) / "s.json"), mock.patch.object(run, "QUEUE", Path(t) / "q"), \
+                    mock.patch.object(run, "STATE", t / "s.json"), mock.patch.object(run, "QUEUE", t / "q"), \
+                    mock.patch.object(run.track, "FILE", t / "r.json"), mock.patch.object(run, "client"), \
+                    mock.patch.object(run.track, "update", return_value=0), \
+                    mock.patch.dict(auto.MAKERS, {f: maker(f, x) for f, x in (formats or {}).items()}, clear=True), \
                     mock.patch.object(run, "publish", pub), mock.patch.object(run, "tell") as tell, mock.patch("builtins.print"):
                 for d, h in times:
                     try:
@@ -79,12 +100,19 @@ class Run(unittest.TestCase):
     def test_off_never_posts(self): self.assertEqual(self.go([(29, 20)], ["a"], live=False), [])
     def test_first_now_then_one_a_day_in_order(self):
         self.assertEqual(self.go([(29, 15), (29, 20), (30, 10), (30, 19), (30, 20), (31, 21)], ["b", "a", "c"]), ["a", "b", "c"])
-    def test_empty_queue_without_history_is_silent(self): self.assertEqual(self.go([(29, 20)]), [])
-    def test_empty_queue_with_history_posts_daily(self):
-        self.assertEqual(self.go([(29, 20), (29, 21)], hist=history(20) + [rec(NOW, 19)]), ["daily-2026-12-29"])
+    def test_robot_takes_over_and_alternates(self):
+        n = self.go([(28, 20), (29, 20), (30, 20), (31, 20)], ["a"], {"news": GOOD, "satellite": GOOD})
+        self.assertEqual(n[0], "a"); self.assertNotEqual(n[1][:4], n[2][:4]); self.assertNotEqual(n[2][:4], n[3][:4])
+    def test_skips_missing_and_broken_formats(self):
+        self.assertEqual(self.go([(29, 20)], formats={"board": None, "news": "crash", "satellite": GOOD}), ["satellite-2026-12-29"])
+    def test_rule_breaking_post_never_goes_out(self):
+        self.assertEqual(self.go([(29, 20)], formats={"news": GOOD + " A strike is imminent."}), [])
+    def test_nothing_good_posts_nothing(self): self.assertEqual(self.go([(29, 20)], formats={"news": None}), [])
     def test_gives_up_after_three_tries(self):
         self.assertEqual(self.go([(29, h) for h in (15, 16, 17, 18, 19)], ["a"], fail=True), ["failed"] * 3)
         self.assertEqual(self.told, 3)
+    def test_reads_state_from_first_version(self):
+        self.assertEqual(self.go([(29, 21), (30, 20)], ["a", "b"], old={"posted": {"a": "77"}, "tries": {}, "last_day": "2026-12-29"}), ["b"])
 
     def test_queue_carousel_uses_public_links_in_order(self):
         from intel import run
@@ -93,12 +121,46 @@ class Run(unittest.TestCase):
             run.publish(run.QUEUE / "02-havana-satellite", "02-havana-satellite", self.CFG, True)
         self.assertEqual(p.call_args[0][0][0], "https://raw.githubusercontent.com/o/r/abc/queue/02-havana-satellite/slide-1.jpg")
         self.assertEqual(len(p.call_args[0][0]), 3)
-    def test_every_queued_piece_is_complete(self):
-        from intel import run
+    def test_every_queued_piece_passes_the_gate(self):
+        from intel import check, run
         for d in run.QUEUE.iterdir():
-            cap = (d / "caption.txt").read_text("utf8")
-            self.assertLessEqual(len(cap), 2200); self.assertLessEqual(cap.count("#"), 5)
-            self.assertTrue((d / "reel.mp4").exists() or 2 <= len(list(d.glob("slide-*.jpg"))) <= 10)
+            self.assertEqual(check.problems(d), [], d.name)
+
+
+class Satellite(unittest.TestCase):
+    def test_makes_a_complete_post_and_moves_to_a_new_place(self):
+        from PIL import Image
+        from intel import auto, check, satellite
+        def clear(b, start, end, **k): return {"at": end + "T10:00", "url": "u"}
+        pic = lambda p, b, w, h: Image.new("RGB", (w, h), "#357")
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(satellite, "newest_clear", clear), \
+                mock.patch.object(satellite, "picture", pic):
+            t = Path(t); st = {"posted": {}}
+            a = auto.satellite(t, NOW, st, "@x"); self.assertEqual(check.problems(t), [])
+            st["posted"][a] = {"id": "1", "at": NOW.isoformat()}
+            b = auto.satellite(t, NOW + timedelta(days=1), st, "@x")
+        self.assertNotEqual(a.split("-")[1], b.split("-")[1])
+    def test_no_clear_pictures_means_skip(self):
+        from intel import auto, satellite
+        with mock.patch.object(satellite, "newest_clear", return_value=None), self.assertRaises(auto.Skip):
+            auto.satellite(Path("."), NOW, {"posted": {}}, "@x")
+
+
+class Track(unittest.TestCase):
+    def test_update_reads_once_a_day_and_never_stores_failures(self):
+        from intel import track
+        ig = mock.Mock(); ig._call.side_effect = [{"data": [{"name": "reach", "values": [{"value": 90}]}]}, PublishError("no permission")]
+        old = lambda h: {"id": "1", "at": (NOW - timedelta(hours=h)).isoformat()}
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(track, "FILE", Path(t) / "r.json"):
+            bad = track.update(ig, {"posted": {"news-a": old(30), "satellite-b": old(40), "news-new": old(2), "news-old": old(24 * 20)}}, NOW)
+            res = track.load(); track.update(ig, {"posted": {"news-a": old(30)}}, NOW)
+        self.assertEqual((bad, list(res), res["news-a"]["reach"], ig._call.call_count), (1, ["news-a"], 90, 2))
+    def test_best_format_wins_most_days(self):
+        from intel import track
+        res = {"n": {"format": "news", "reach": 100, "shares": 1, "saved": 0}, "s": {"format": "satellite", "reach": 100, "shares": 9, "saved": 3}}
+        st = {"posted": {"satellite-x": {"at": "2026-12-20"}, "news-x": {"at": "2026-12-10"}, "board-x": {"at": "2026-12-28"}}}
+        first = [track.order(["news", "satellite", "board"], st, res, NOW + timedelta(days=i))[0] for i in range(100)]
+        self.assertTrue(55 <= first.count("satellite") <= 85); self.assertNotIn("board", first)
 
 
 class Events(unittest.TestCase):

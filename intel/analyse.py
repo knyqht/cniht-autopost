@@ -33,6 +33,11 @@ SIGNALS["ships"] = ("Tanker ships: Baltic", "moving", 8, "ships", lambda d: d["t
 SIGNALS["advisories"] = ("Do-not-travel countries", "countries", 1, "advisories", lambda d: len(d["level4"]))
 
 
+def average(xs):
+    xs = list(xs)
+    return sum(xs) / len(xs)
+
+
 def load(now=None, days=60):
     recs = []
     for p in sorted(STORE.glob("*.jsonl"))[-3:]:

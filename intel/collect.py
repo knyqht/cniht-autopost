@@ -11,7 +11,7 @@ import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 STORE = ROOT / "data" / "signals"
 UA = {"User-Agent": "Mozilla/5.0 (compatible; signal-log/1.0)"}
 TIMEOUT = 15
+WEEK_POINTS = 140  # of 168 hours
 
 # name: (south, west, north, east)
 REGIONS = {
@@ -92,9 +93,14 @@ def news():
     if not r.text.lstrip().startswith("{"):
         raise ValueError(r.text.strip()[:120])
     d = r.json()["timeline"][0]["data"]
-    v = [x["value"] for x in d]
-    return {"topic": name, "last_6h": round(sum(v[-6:]) / 6, 4), "week_mean": round(sum(v) / len(v), 4),
-            "until": d[-1]["date"]}
+    end = d[-1]["date"]
+    since = f"{datetime.strptime(end, '%Y%m%dT%H%M%SZ') - timedelta(hours=6):%Y%m%dT%H%M%SZ}"
+    new = [x["value"] for x in d if x["date"] > since]
+    if len(new) < 4:
+        raise ValueError("too few recent points")
+    # the source sometimes has holes: an average over a patchy week would mislead, so it is left empty
+    week = round(sum(x["value"] for x in d) / len(d), 4) if len(d) >= WEEK_POINTS else None
+    return {"topic": name, "last_6h": round(sum(new) / len(new), 4), "week_mean": week, "points": len(d), "until": end}
 
 
 def ships():

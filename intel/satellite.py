@@ -1,0 +1,70 @@
+"""Sentinel-2 pictures (free Copernicus data, 10 m per pixel) for a place and date range.
+
+python -m intel.satellite LAT LON KM FROM TO     lists passes with the share of cloud over that exact area
+Credit line required on every use: "Contains modified Copernicus Sentinel data <year>".
+"""
+from __future__ import annotations
+
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from math import cos, radians
+
+import numpy as np
+import rasterio
+import requests
+from PIL import Image
+from rasterio.enums import Resampling
+from rasterio.warp import transform_bounds
+from rasterio.windows import from_bounds
+
+API = "https://earth-search.aws.element84.com/v1/search"
+ENV = dict(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_HTTP_TIMEOUT="20", GDAL_HTTP_MAX_RETRY="2",
+           CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif")
+CLOUDY = (3, 8, 9, 10)  # scene classes: cloud shadow, cloud (medium, high), thin cirrus
+
+
+def box(lat, lon, km, ratio=1.0):
+    """West, south, east, north around a point; km is the width and ratio is height / width."""
+    dx, dy = km / 2 / (111.32 * cos(radians(lat))), km * ratio / 2 / 110.57
+    return lon - dx, lat - dy, lon + dx, lat + dy
+
+
+def _read(url, bbox, size=None, how=Resampling.cubic):
+    with rasterio.Env(**ENV), rasterio.open(url) as f:
+        w = from_bounds(*transform_bounds("EPSG:4326", f.crs, *bbox), f.transform)
+        shape = None if size is None else (f.count, size[1], size[0])
+        return f.read(window=w, out_shape=shape, resampling=how, boundless=True, fill_value=0)
+
+
+def passes(bbox, start, end, limit=20):
+    r = requests.post(API, timeout=20, json={"collections": ["sentinel-2-l2a"], "bbox": bbox, "limit": limit,
+                      "datetime": f"{start}T00:00:00Z/{end}T23:59:59Z"})
+    r.raise_for_status()
+
+    def look(x):
+        try:
+            c = _read(x["assets"]["scl"]["href"], bbox, how=Resampling.nearest)[0]
+            empty = float((c == 0).mean())
+            cloud = float(np.isin(c, CLOUDY).sum() / max(1, (c > 0).sum()))
+        except Exception as e:
+            print("skipped", x["id"], type(e).__name__, file=sys.stderr)
+            return None
+        return {"id": x["id"], "at": x["properties"]["datetime"][:16], "cloud": round(cloud, 3), "empty": round(empty, 3),
+                "url": x["assets"]["visual"]["href"]}
+    with ThreadPoolExecutor(6) as ex:
+        return sorted(filter(None, ex.map(look, r.json()["features"])), key=lambda p: p["at"])
+
+
+def clear(ps, cloud=.1):
+    return [p for p in ps if p["cloud"] <= cloud and p["empty"] < .01]
+
+
+def picture(p, bbox, w, h):
+    a = _read(p["url"], bbox, (w, h))
+    return Image.fromarray(np.moveaxis(a[:3], 0, -1).astype("uint8"))
+
+
+if __name__ == "__main__":
+    la, lo, km = map(float, sys.argv[1:4])
+    for p in passes(box(la, lo, km), *sys.argv[4:6]):
+        print(p["at"], p["id"], "cloud", p["cloud"], "empty", p["empty"])

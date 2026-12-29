@@ -1,0 +1,341 @@
+{
+ "url": "https://pentagonpizzaalert.com/history",
+ "episodes": [
+  {
+   "date": "July 4, 2026",
+   "day": "Sat",
+   "time": "10:30",
+   "hour": 10,
+   "peak": 98,
+   "normal": 40.5,
+   "sigma": 4.1
+  },
+  {
+   "date": "January 9, 2026",
+   "day": "Fri",
+   "time": "01:30",
+   "hour": 1,
+   "peak": 94,
+   "normal": 41.0,
+   "sigma": 4.0
+  },
+  {
+   "date": "May 3, 2026",
+   "day": "Sun",
+   "time": "13:00",
+   "hour": 13,
+   "peak": 81,
+   "normal": 30.7,
+   "sigma": 3.9
+  },
+  {
+   "date": "January 17, 2026",
+   "day": "Sat",
+   "time": "01:00",
+   "hour": 1,
+   "peak": 79,
+   "normal": 41.9,
+   "sigma": 3.7
+  },
+  {
+   "date": "February 13, 2026",
+   "day": "Fri",
+   "time": "12:00",
+   "hour": 12,
+   "peak": 77,
+   "normal": 31.0,
+   "sigma": 3.4
+  },
+  {
+   "date": "February 9, 2026",
+   "day": "Mon",
+   "time": "12:00–13:30",
+   "hour": 12,
+   "peak": 98,
+   "normal": 31.0,
+   "sigma": 3.4
+  },
+  {
+   "date": "April 23, 2026",
+   "day": "Thu",
+   "time": "11:00–12:00",
+   "hour": 11,
+   "peak": 92,
+   "normal": 33.4,
+   "sigma": 3.4
+  },
+  {
+   "date": "March 20, 2026",
+   "day": "Fri",
+   "time": "00:00–01:00",
+   "hour": 0,
+   "peak": 87,
+   "normal": 42.6,
+   "sigma": 3.2
+  },
+  {
+   "date": "March 25, 2026",
+   "day": "Wed",
+   "time": "10:00–11:00",
+   "hour": 10,
+   "peak": 74,
+   "normal": 36.0,
+   "sigma": 3.1
+  },
+  {
+   "date": "March 2, 2026",
+   "day": "Mon",
+   "time": "12:00",
+   "hour": 12,
+   "peak": 71,
+   "normal": 31.0,
+   "sigma": 3.0
+  },
+  {
+   "date": "April 30, 2026",
+   "day": "Thu",
+   "time": "12:00",
+   "hour": 12,
+   "peak": 71,
+   "normal": 31.0,
+   "sigma": 3.0
+  },
+  {
+   "date": "June 19, 2026",
+   "day": "Fri",
+   "time": "22:00",
+   "hour": 22,
+   "peak": 94,
+   "normal": 46.1,
+   "sigma": 3.0
+  },
+  {
+   "date": "July 23, 2026",
+   "day": "Thu",
+   "time": "11:00",
+   "hour": 11,
+   "peak": 67,
+   "normal": 33.4,
+   "sigma": 3.0
+  },
+  {
+   "date": "April 9, 2026",
+   "day": "Thu",
+   "time": "15:00",
+   "hour": 15,
+   "peak": 100,
+   "normal": 41.5,
+   "sigma": 2.9
+  },
+  {
+   "date": "March 21, 2026",
+   "day": "Sat",
+   "time": "14:00",
+   "hour": 14,
+   "peak": 83,
+   "normal": 32.1,
+   "sigma": 2.9
+  },
+  {
+   "date": "April 3, 2026",
+   "day": "Fri",
+   "time": "00:00",
+   "hour": 0,
+   "peak": 82,
+   "normal": 42.6,
+   "sigma": 2.9
+  },
+  {
+   "date": "February 20, 2026",
+   "day": "Fri",
+   "time": "01:30",
+   "hour": 1,
+   "peak": 78,
+   "normal": 41.0,
+   "sigma": 2.8
+  },
+  {
+   "date": "March 11, 2026",
+   "day": "Wed",
+   "time": "10:30",
+   "hour": 10,
+   "peak": 73,
+   "normal": 34.0,
+   "sigma": 2.8
+  },
+  {
+   "date": "February 8, 2026",
+   "day": "Sun",
+   "time": "13:00",
+   "hour": 13,
+   "peak": 68,
+   "normal": 30.7,
+   "sigma": 2.8
+  },
+  {
+   "date": "April 8, 2026",
+   "day": "Wed",
+   "time": "12:00",
+   "hour": 12,
+   "peak": 68,
+   "normal": 31.0,
+   "sigma": 2.8
+  },
+  {
+   "date": "January 19, 2026",
+   "day": "Mon",
+   "time": "12:00",
+   "hour": 12,
+   "peak": 68,
+   "normal": 31.0,
+   "sigma": 2.8
+  },
+  {
+   "date": "February 11, 2026",
+   "day": "Wed",
+   "time": "23:00",
+   "hour": 23,
+   "peak": 98,
+   "normal": 47.3,
+   "sigma": 2.8
+  },
+  {
+   "date": "February 2, 2026",
+   "day": "Mon",
+   "time": "12:00",
+   "hour": 12,
+   "peak": 67,
+   "normal": 31.0,
+   "sigma": 2.7
+  },
+  {
+   "date": "April 29, 2026",
+   "day": "Wed",
+   "time": "12:00",
+   "hour": 12,
+   "peak": 67,
+   "normal": 31.0,
+   "sigma": 2.7
+  },
+  {
+   "date": "February 7, 2026",
+   "day": "Sat",
+   "time": "13:00",
+   "hour": 13,
+   "peak": 66,
+   "normal": 30.7,
+   "sigma": 2.7
+  },
+  {
+   "date": "July 8, 2026",
+   "day": "Wed",
+   "time": "10:00–11:00",
+   "hour": 10,
+   "peak": 69,
+   "normal": 36.0,
+   "sigma": 2.7
+  },
+  {
+   "date": "April 7, 2026",
+   "day": "Tue",
+   "time": "16:00",
+   "hour": 16,
+   "peak": 87,
+   "normal": 41.1,
+   "sigma": 2.7
+  },
+  {
+   "date": "April 23, 2026",
+   "day": "Thu",
+   "time": "12:30",
+   "hour": 12,
+   "peak": 87,
+   "normal": 40.3,
+   "sigma": 2.7
+  },
+  {
+   "date": "February 2, 2026",
+   "day": "Mon",
+   "time": "13:00",
+   "hour": 13,
+   "peak": 77,
+   "normal": 34.4,
+   "sigma": 2.6
+  },
+  {
+   "date": "January 10, 2026",
+   "day": "Sat",
+   "time": "14:00",
+   "hour": 14,
+   "peak": 79,
+   "normal": 32.1,
+   "sigma": 2.6
+  },
+  {
+   "date": "January 31, 2026",
+   "day": "Sat",
+   "time": "23:00",
+   "hour": 23,
+   "peak": 85,
+   "normal": 49.2,
+   "sigma": 2.6
+  },
+  {
+   "date": "July 24, 2026",
+   "day": "Fri",
+   "time": "15:00",
+   "hour": 15,
+   "peak": 94,
+   "normal": 41.5,
+   "sigma": 2.6
+  },
+  {
+   "date": "February 21, 2026",
+   "day": "Sat",
+   "time": "18:00",
+   "hour": 18,
+   "peak": 86,
+   "normal": 41.9,
+   "sigma": 2.6
+  },
+  {
+   "date": "February 11, 2026",
+   "day": "Wed",
+   "time": "00:00",
+   "hour": 0,
+   "peak": 78,
+   "normal": 42.6,
+   "sigma": 2.5
+  },
+  {
+   "date": "March 24, 2026",
+   "day": "Tue",
+   "time": "13:00",
+   "hour": 13,
+   "peak": 75,
+   "normal": 34.4,
+   "sigma": 2.5
+  },
+  {
+   "date": "July 16, 2026",
+   "day": "Thu",
+   "time": "12:30",
+   "hour": 12,
+   "peak": 84,
+   "normal": 40.3,
+   "sigma": 2.5
+  },
+  {
+   "date": "May 4, 2026",
+   "day": "Mon",
+   "time": "12:30–13:30",
+   "hour": 12,
+   "peak": 84,
+   "normal": 40.3,
+   "sigma": 2.5
+  }
+ ],
+ "midday": 24,
+ "days": 171,
+ "readings": "58,596"
+}

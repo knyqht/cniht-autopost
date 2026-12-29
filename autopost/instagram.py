@@ -56,6 +56,20 @@ class Instagram:
         cid = self._call("POST", f"{self.uid}/media", image_url=image_url, caption=caption)["id"]
         return self._publish(cid)
 
+    def post_carousel(self, urls: list[str], caption: str) -> str:
+        """2 to 10 slides at public URLs; .mp4 files become video slides."""
+        if not 2 <= len(urls) <= 10:
+            raise PublishError(f"a carousel needs 2 to 10 slides, got {len(urls)}")
+        kids = []
+        for u in urls:
+            kind = {"media_type": "VIDEO", "video_url": u} if u.endswith(".mp4") else {"image_url": u}
+            kids.append(self._call("POST", f"{self.uid}/media", is_carousel_item="true", **kind)["id"])
+        for k in kids:
+            self._wait(k)
+        cid = self._call("POST", f"{self.uid}/media", media_type="CAROUSEL", children=",".join(kids),
+                         caption=caption)["id"]
+        return self._publish(cid)
+
     def post_reel(self, video: Path, caption: str, thumb_ms: int, fallback_url=None) -> str:
         try:
             cid = self._call("POST", f"{self.uid}/media", media_type="REELS", upload_type="resumable",

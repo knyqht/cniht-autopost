@@ -1,0 +1,8 @@
+# Intel poster. Set live = false to stop all publishing at once; readings are still collected every hour.
+live = true
+handle = "@cniht"
+timezone = "Asia/Kolkata"
+# One post a day from this time on. Approved pieces in queue/ go first (in name order); when the queue is empty, the
+# daily signal check goes out, once enough history exists.
+post_at = "19:30"
+api_version = "v23.0"

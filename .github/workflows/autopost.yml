@@ -1,8 +1,9 @@
 name: autopost
 
 on:
-  schedule:
-    - cron: "5 * * * *"   # hourly; the script posts only when a slot in config.toml is due
+  # Quote reels are paused since 29 December 2026 (replaced by intel.yml). To bring them back, uncomment:
+  # schedule:
+  #   - cron: "5 * * * *"   # hourly; the script posts only when a slot in config.toml is due
   workflow_dispatch:
     inputs:
       force:

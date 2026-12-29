@@ -1,7 +1,14 @@
 {
  "posted": {
-  "01-pizza-reel": "18100437575677916"
+  "01-pizza-reel": {
+   "at": "2026-12-29T14:00:00+00:00",
+   "id": "18100437575677916",
+   "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/01-pizza-reel.zip",
+   "kind": "reel",
+   "first": "Does the Pentagon Pizza Index work? We counted."
+  }
  },
  "tries": {},
- "last_day": "2026-12-29"
+ "last_day": "2026-12-29",
+ "last_report": ""
 }

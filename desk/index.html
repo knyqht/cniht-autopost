@@ -264,10 +264,10 @@ async function send(state, kind) {
     for (const [i, f] of use.entries()) list.push({ n: i + 1, parts: await put(key, id, i + 1, f.blob, state, step), type: f.blob.type, whose: f.whose, credit: f.credit.trim(), context: f.context.trim(), sound: f.sound });
     const about = { type: type(), headline: $("head").value.trim(), context: $("context").value.trim(), show: $("on").checked, backs: [...ticked], files: list };
     await put(key, id, 0, new Blob([JSON.stringify(about)]), state);
-    await api("items/" + id, { method: "POST", body: JSON.stringify({ key: k, state, kind }) });
+    const { woken } = await (await api("items/" + id, { method: "POST", body: JSON.stringify({ key: k, state, kind }) })).json();
     if (from) await api("items/" + from.id, { method: "DELETE" });
     wipe();
-    say(state === "reserve" ? "In reserve. This tab is wiped." : `The robot has it. Your ${kind} will appear here, and this tab is wiped.`);
+    say(state === "reserve" ? "In reserve. This tab is wiped." : `${woken ? "The robot is starting now." : "The robot has it, but could not be woken: it starts at its next check, usually within 15 minutes."} Your ${kind} will appear here, and this tab is wiped.`, 12e3);
   } catch (e) { say(e.message, 0); }
   busy = false; last = Date.now(); ready(); items();
 }
@@ -299,7 +299,8 @@ async function items() {
       el("div", { className: "small", textContent: (m.note ? m.note + " " : "") + `From ${date(m.made)}, wiped by ${date(m.ends)}.` })), buttons), view);
   }));
   clearTimeout(items.t);
-  if (list.some(m => m.state === "job")) items.t = setTimeout(function again() { document.querySelector("#items .shots") ? items.t = setTimeout(again, 60e3) : items(); }, 60e3); // not while a piece is open
+  const jobs = list.filter(m => m.state === "job"), wait = jobs.some(m => Date.now() / 1000 - m.made < 600) ? 15e3 : 120e3; // often at first, then rarely: the store allows 1,000 looks a day
+  if (jobs.length) items.t = setTimeout(function again() { document.querySelector("#items .shots") ? items.t = setTimeout(again, wait) : items(); }, wait); // not while a piece is open
 }
 async function show(m, view) {
   const { key: k } = await (await api("items/" + m.id)).json(), key = await open(k), out = JSON.parse(await (await get(key, m.id, "out", 0, 1)).text()), got = [];

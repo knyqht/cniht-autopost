@@ -9,6 +9,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 WAITING, ANSWERS, COUNT, NEWEST = queue.Queue(), {}, iter(range(1, 1 << 40)), [""]
+WAKES = {"n": 0, "refuse": False}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -41,6 +42,13 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/_readings/"):
             f = ROOT / "data" / "signals" / Path(path).name
             return self.reply(200, {}, f.read_bytes()) if f.exists() else self.reply(404, {}, b"")
+        if path == "/_wake":  # stands in for GitHub: counts the wake-ups, and refuses while check_worker.py asks it to
+            if self.command == "PUT":
+                WAKES.update(n=0, refuse=body == b"refuse")
+            elif self.command == "POST":
+                WAKES["n"] += self.headers.get("authorization") == "Bearer test-wake" and json.loads(body) == {"ref": "main"}
+                return self.reply(403 if WAKES["refuse"] else 204, {}, b"")
+            return self.reply(200, {}, json.dumps(WAKES).encode())
         if path == "/_next":
             me = self.path.split("?")[-1]
             NEWEST[0] = max(NEWEST[0], me)

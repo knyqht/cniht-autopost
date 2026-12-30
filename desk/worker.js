@@ -11,6 +11,7 @@ const WRITER = "@cf/google/gemma-4-26b-a4b-it"; // Workers AI: works on the free
 const text = { type: "string" }, list = { type: "array", items: text };
 const ANSWER = { type: "object", properties: { headline: text, points: list, lines: list, caption: text }, required: ["headline", "points", "lines", "caption"] };
 const READINGS = "https://raw.githubusercontent.com/knyqht/cniht-autopost/main/data/signals/";
+const ROBOT = "https://api.github.com/repos/knyqht/cniht-autopost/actions/workflows/desk.yml/dispatches";
 const SAFE = {
   "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": "DENY",
   "strict-transport-security": "max-age=31536000", "x-robots-tag": "noindex", "permissions-policy": "camera=(), microphone=(), geolocation=()",
@@ -75,6 +76,16 @@ async function latest(env) {
   return { at: null, official: null, force: null };
 }
 
+// Starts the robot at once. It is told nothing about the item, because its log is public. If this fails, the timer in desk.yml still finds the job.
+async function wake(env) {
+  if (!env.WAKE_TOKEN) return false;
+  try {
+    const r = await fetch(env.ROBOT || ROBOT, { method: "POST", signal: AbortSignal.timeout(8000), body: JSON.stringify({ ref: "main" }),
+      headers: { authorization: `Bearer ${env.WAKE_TOKEN}`, accept: "application/vnd.github+json", "content-type": "application/json", "user-agent": "desk", "x-github-api-version": "2022-11-28" } });
+    return r.ok;
+  } catch { return false; }
+}
+
 async function api(request, env, role, path) {
   const { method } = request, owner = role === "owner";
   // another website open in the same browser must not be able to act here
@@ -133,7 +144,7 @@ async function api(request, env, role, path) {
     if (typeof key !== "string" || raw(key).length !== 32) stop(400, "Bad key.");
     const made = now(), ends = made + KEEP[state] - HOUR; // an hour before its files, so it never points at files that are gone
     await save(env, id, await seal(env, id, key), { state, kind, note: "", made, ends });
-    return json({ id, state, kind, made, ends });
+    return json({ id, state, kind, made, ends, woken: state === "job" && await wake(env) });
   }
   if (method === "DELETE") {
     await env.STORE.delete("m:" + id); // the key goes first: from here on the files cannot be read, even before they are gone

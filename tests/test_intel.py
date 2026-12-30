@@ -200,6 +200,48 @@ class Alert(unittest.TestCase):
         self.assertEqual(self.make([one("quakes", {"explosions": []}, 20), one("quakes", {"explosions": [x]})])[::2], ([], "reel"))
 
 
+class Footage(unittest.TestCase):
+    A = {"id": "video:1", "title": "Navy P-8 launches (B-Roll)", "description": "A P-8 takes off.", "virin": "261222-F-ER856-1001", "date": "2026-12-21T00:00:00-05:00",
+         "url": "https://www.dvidshub.net/video/1", "credit": [{"name": "A B"}], "files": [
+             {"src": "https://d3.cloudfront.net/video/big.mp4", "height": 2160, "size": 9e7}, {"src": "https://d3.cloudfront.net/video/ok.mp4", "height": 1080, "size": 3e7},
+             {"src": "https://d3.cloudfront.net/video/small.mp4", "height": 720, "size": 1e6}]}
+    def find(self, asset, status=200, key="secret-key", region="Caribbean and Florida"):
+        from datetime import date
+        from intel import footage
+        get = lambda u, **k: mock.Mock(status_code=status, json=lambda: {"results": asset if u.endswith("asset") else [{"id": "video:1", "title": asset["title"]}]})
+        with mock.patch.dict("os.environ", {"DVIDS_KEY": key}), mock.patch.object(footage.requests, "get", get), mock.patch("builtins.print") as p:
+            got = footage.find(region, date(2026, 12, 28))
+        self.assertNotIn("secret-key", str(p.call_args_list)); return got
+    def test_only_recent_harmless_clips_from_before_the_event(self):
+        from intel import footage
+        self.assertEqual(self.find(self.A)["file"], "https://d3.cloudfront.net/video/ok.mp4")
+        self.assertEqual((str(footage.filmed(self.A)), footage.title(self.A)), ("2026-12-22", "Navy P-8 launches"))
+        for bad in ({"title": "Lethal Kinetic Strike on a ship"}, {"description": "Crew loads munitions on an aircraft"}, {"description": "Aircraft flies wounded sailors"},
+                    {"credit": "Courtesy"}, {"title": "Cooking class", "description": "Soup."}, {"virin": "261228-F-A-1"}, {"virin": "261101-F-A-1"}, {"files": self.A["files"][2:]}):
+            self.assertIsNone(self.find(self.A | bad), bad)
+    def test_no_key_no_region_or_an_error_means_no_footage(self):
+        self.assertIsNone(self.find(self.A, key="")); self.assertIsNone(self.find(self.A, region="Mars")); self.assertIsNone(self.find(self.A, status=403))
+    def test_cut_avoids_black_and_cuts_and_page_is_labelled(self):
+        import subprocess
+        from intel import alert, check, footage, pieces, satellite
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(satellite, "newest_clear", return_value=None), mock.patch("builtins.print", return_value=None):
+            t = Path(t); src = t / "c.mp4"
+            subprocess.run([footage.imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-f", "lavfi", "-i", "color=red:s=640x360:r=24:d=1", "-f", "lavfi", "-i", "color=white:s=640x360:r=24:d=3",
+                            "-f", "lavfi", "-i", "color=black:s=640x360:r=24:d=3", "-filter_complex", "concat=n=3", "-pix_fmt", "yuv420p", str(src)], check=True)
+            self.assertTrue(1 <= footage.best(src, 2) <= 2)
+            shots = footage.frames(src, 108, 124, 30, 2); self.assertGreaterEqual(len(shots), 58); self.assertEqual(footage.picture(shots[0]).size, (108, 124))
+            shots = footage.frames(src, 1080, 1240, 30, 2); out = t / "o"; out.mkdir()
+            recs = [said("Strike on Cuba", NOW - timedelta(hours=1), "At the Port of Havana.")]; _, e = alert.find(recs, {"posted": {}, "tries": {}}, NOW)
+            with mock.patch.object(footage, "find", return_value=self.A | {"file": "x"}), mock.patch.object(footage, "fetch"), \
+                    mock.patch.object(footage, "frames", return_value=shots), mock.patch.object(pieces, "seconds", return_value=1):
+                alert.build(e, recs, NOW, out, "@x")
+            cap = (out / "caption.txt").read_text("utf8")
+            self.assertEqual(check.problems(out), []); self.assertIn("filmed 22 December 2026", cap); self.assertIn("does not show the event", cap); self.assertIn(footage.DISCLAIMER, cap)
+    def test_only_the_library_address_is_opened(self):
+        from intel import footage
+        with self.assertRaises(ValueError): footage.fetch("https://evil.example/video/a.mp4", "x")
+
+
 class Run(unittest.TestCase):
     CFG = {"live": True, "autopost": True, "handle": "@x", "timezone": "Asia/Kolkata", "post_at": "19:30", "api_version": "v"}
 

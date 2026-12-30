@@ -52,11 +52,12 @@ class Analyse(unittest.TestCase):
     def test_never_says_quiet_without_baseline(self):
         self.assertNotIn("unusual", post_daily.headline(analyse.judge([rec(NOW, 3)], NOW)))
     def test_post_builds(self):
-        res = analyse.judge(history(20) + [rec(NOW, 19)], NOW)
+        from intel import check, pieces
+        recs = history(20) + [rec(NOW, 19)]; res = analyse.judge(recs, NOW)
         self.assertTrue(analyse.ready(res))
-        with tempfile.TemporaryDirectory() as t:
-            p, cap = post_daily.build(res, NOW, Path(t), "@x")
-            self.assertEqual(len(p), 3); self.assertIn("above normal", cap); self.assertLessEqual(cap.count("#"), 5)
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(pieces, "reel", side_effect=pieces.reel) as made, mock.patch.object(pieces, "seconds", return_value=1):
+            post_daily.build(recs, res, NOW, Path(t), "@x"); cap = (Path(t) / "caption.txt").read_text("utf8")
+            self.assertEqual((check.problems(Path(t)), len(made.call_args[0][1])), ([], 4)); self.assertIn("above normal", cap); self.assertLessEqual(cap.count("#"), 5)
 
 
 def said(title, at, text="Words.", *more):
@@ -133,10 +134,6 @@ class Alert(unittest.TestCase):
         t = NOW - timedelta(hours=1)
         self.assertIsNone(self.find([said("Airstrike on X", NOW - timedelta(hours=13))])); self.assertEqual(self.find([said("Strike on Cuban base", t)]), "alert-official-cuba-2026-12-29")
         self.assertIsNone(self.find([said("Second strike on Cuba", t)], {"alert-official-cuba-2026-12-28": {"at": (NOW - timedelta(hours=9)).isoformat()}}))
-    def test_place_is_a_location_not_a_government(self):
-        from intel import alert
-        self.assertEqual(alert.place("A strike at the Port of Havana today")[0], "Havana"); self.assertIsNone(alert.place("Tehran rejects the talks", "Havana said no"))
-        self.assertEqual(alert.place("into Sudan's Gedaref State from")[0], "Gedaref")
     def test_pizza_needs_level_places_and_a_fresh_reading(self):
         self.assertEqual(self.find([self.pizza()]), "alert-pizza-2026-12-29")
         for bad in (self.pizza(level=4), self.pizza(level=None), self.pizza(busy=2, zero=5), self.pizza(at="TUE DEC 29 01:45 ET"), self.pizza(at=None)):
@@ -159,45 +156,46 @@ class Alert(unittest.TestCase):
     def test_three_a_day_at_most(self):
         old = {f"alert-x{i}": {"at": (NOW - timedelta(hours=i + 1)).isoformat()} for i in range(3)}
         self.assertIsNone(self.find([self.pizza()], old)); old.pop("alert-x0"); self.assertTrue(self.find([self.pizza()], old))
-    def make(self, recs, sat=True, shot=True):
-        """Build the first event; return (its folder's problems, caption, number of slides or 'reel')."""
+    def make(self, recs, shot=True):
+        """Build the first event; return (its folder's problems, caption, number of slides or 'reel', number of pages). Nothing that only shows the place may be asked for."""
         from PIL import Image
-        from intel import alert, check, pieces, satellite
-        clear = lambda b, s, e, **k: {"at": "2026-12-25T07:01", "url": "u"} if sat else None
-        with tempfile.TemporaryDirectory() as t, mock.patch.object(satellite, "newest_clear", clear), mock.patch("builtins.print"), \
-                mock.patch.object(satellite, "picture", lambda p, b, w, h: Image.new("RGB", (w, h), "#357")), \
-                mock.patch.object(pieces, "seconds", return_value=1), mock.patch.object(pieces, "screenshot", lambda u, m: [Image.new("RGB", (1080, 900), "#fff")] * 2 if shot else None):
+        from intel import alert, check, footage, pieces, satellite
+        never = mock.Mock(side_effect=AssertionError("not about the event"))
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(satellite, "newest_clear", never), mock.patch.object(footage, "find", never), mock.patch("builtins.print"), \
+                mock.patch.object(pieces, "reel", side_effect=pieces.reel) as made, mock.patch.object(pieces, "seconds", return_value=1), mock.patch.object(pieces, "screenshot", lambda u, m: [Image.new("RGB", (1080, 900), "#fff")] * 2 if shot else None):
             t = Path(t); name, e = alert.find(recs, {"posted": {}, "tries": {}}, NOW); alert.build(e, recs, NOW, t, "@x")
-            return check.problems(t), (t / "caption.txt").read_text("utf8"), "reel" if (t / "reel.mp4").exists() else len(list(t.glob("slide-*.jpg")))
+            return check.problems(t), (t / "caption.txt").read_text("utf8"), "reel" if (t / "reel.mp4").exists() else len(list(t.glob("slide-*.jpg"))), not never.called and len(made.call_args[0][1])
     WH = {"title": "Fact Sheet: Strike on Cuba", "url": "https://www.whitehouse.gov/x", "text": "Words of the house.", "at": NOW.isoformat(), "by": "The White House"}
     def test_statement_gets_what_exists_and_nothing_else(self):
         at = NOW - timedelta(hours=1)
-        bad, cap, n = self.make([said("Strike on Cuba", at, "At the Port of Havana.", self.WH)])
-        self.assertEqual((bad, n), ([], 7)); self.assertIn("News count: GDELT Project", cap); self.assertIn("25 December 2026, before", cap); self.assertIn("whitehouse.gov/x", cap)
-        bad, cap, n = self.make([said("Strike on Cuba", at, "At the Port of Havana.", self.WH)], sat=False, shot=False)
-        self.assertEqual((bad, n), ([], 5)); self.assertNotIn("Copernicus", cap)
-        self.assertEqual(self.make([said("Airstrike on X", at)])[::2], ([], 3))
-        self.assertEqual(self.make([said("Strike on Cuba", at, "At the Port of Havana.")])[::2], ([], "reel"))
+        bad, cap, *n = self.make([said("Strike on Cuba", at, "At the Port of Havana.", self.WH)])
+        self.assertEqual((bad, n), ([], ["reel", 5])); self.assertIn("News count: GDELT Project", cap); self.assertIn("whitehouse.gov/x", cap)
+        for word in ("Copernicus", "adsb.lol", "Photo:", "file footage"): self.assertNotIn(word, cap)
+        self.assertEqual(self.make([said("Strike on Cuba", at, "At the Port of Havana.", self.WH)], shot=False)[2:], ("reel", 4))
+        self.assertEqual(self.make([said("Airstrike on X", at)])[::3], ([], 2))
+    def test_a_statement_reel_stays_short(self):
+        more = [self.WH | {"url": f"https://www.gov.uk/{i}", "by": "UK Foreign Office"} for i in range(4)]
+        self.assertEqual(self.make([said("Strike on Cuba", NOW - timedelta(hours=1), "Words.", *more)])[2:], ("reel", 4))
     def test_fighting_reel_uses_words_place_and_statements(self):
         recs, past = self.force(9, 11)
         recs[-1]["signals"] |= said("UK statement on the strikes in Lebanon", NOW - timedelta(hours=30))["signals"]
-        with past: bad, cap, n = self.make(recs)
+        with past: bad, cap, n, _ = self.make(recs)
         self.assertEqual((bad, n), ([], "reel")); self.assertIn("Report: https://a.com/x", cap); self.assertIn("Also: US Department of War", cap)
     def test_old_readings_without_new_regions_still_work(self):
         from intel import alert
         old = history(20)
         for x in old: x["signals"]["aircraft"]["data"]["regions"].pop("South Asia")
-        self.assertEqual(state(old + [rec(NOW, 19)], "tanker:South Asia"), "learning"); self.assertIsNone(alert.aircraft(old, NOW, "South Asia"))
+        self.assertEqual(state(old + [rec(NOW, 19)], "tanker:South Asia"), "learning")
     def test_signals_and_pizza_become_reels(self):
-        bad, cap, n = self.make(history(20) + [rec(NOW - timedelta(minutes=30), 18), rec(NOW, 19)]); self.assertEqual((bad, n), ([], "reel"))
-        bad, cap, n = self.make([self.pizza(busy=9)]); self.assertEqual((bad, n), ([], "reel"))
+        bad, cap, n, _ = self.make(history(20) + [rec(NOW - timedelta(minutes=30), 18), rec(NOW, 19)]); self.assertEqual((bad, n), ([], "reel"))
+        bad, cap, n, _ = self.make([self.pizza(busy=9)]); self.assertEqual((bad, n), ([], "reel"))
     def test_notices_lists_and_explosions_build(self):
         air = lambda h, *i: one("airspace", {"washington": [{"id": x, "text": "WASHINGTON, DC, Friday, January 1, 2027 Local"} for x in i]}, h)
-        self.assertEqual(self.make([air(20), air(0, "6/2")])[::2], ([], 3))
+        self.assertEqual(self.make([air(20), air(0, "6/2")])[::3], ([], 2))
         adv = lambda h, *c: one("advisories", {"level4": list(c), "countries": 218}, h)
-        self.assertEqual(self.make([adv(20, "Iran"), adv(0, "Iran", "Cuba")])[::2], ([], 4))
+        self.assertEqual(self.make([adv(20, "Iran"), adv(0, "Iran", "Cuba")])[::3], ([], 3))
         x = {"id": "us7", "place": "5 km W of X", "type": "explosion", "mag": 5, "at": NOW.isoformat(), "lat": 1.0, "lon": 2.0}
-        self.assertEqual(self.make([one("quakes", {"explosions": []}, 20), one("quakes", {"explosions": [x]})])[::2], ([], "reel"))
+        self.assertEqual(self.make([one("quakes", {"explosions": []}, 20), one("quakes", {"explosions": [x]})])[::3], ([], 2))
 
 
 class Footage(unittest.TestCase):
@@ -237,22 +235,15 @@ class Footage(unittest.TestCase):
             self.assertEqual(footage.usable(self.A | {"title": title, "description": words}, region, date(2026, 12, 28)), ok, title)
     def test_no_key_no_region_or_an_error_means_no_footage(self):
         self.assertIsNone(self.find(self.A, key="")); self.assertIsNone(self.find(self.A, region="Mars")); self.assertIsNone(self.find(self.A, status=403))
-    def test_cut_avoids_black_and_cuts_and_page_is_labelled(self):
+    def test_cut_avoids_black_and_cuts(self):
         import subprocess
-        from intel import alert, check, footage, pieces, satellite
-        with tempfile.TemporaryDirectory() as t, mock.patch.object(satellite, "newest_clear", return_value=None), mock.patch("builtins.print", return_value=None):
+        from intel import footage
+        with tempfile.TemporaryDirectory() as t:
             t = Path(t); src = t / "c.mp4"
             subprocess.run([footage.imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-f", "lavfi", "-i", "color=red:s=640x360:r=24:d=1", "-f", "lavfi", "-i", "color=white:s=640x360:r=24:d=3",
                             "-f", "lavfi", "-i", "color=black:s=640x360:r=24:d=3", "-filter_complex", "concat=n=3", "-pix_fmt", "yuv420p", str(src)], check=True)
             self.assertTrue(1 <= footage.best(src, 2) <= 2)
             shots = footage.frames(src, 108, 124, 30, 2); self.assertGreaterEqual(len(shots), 58); self.assertEqual(footage.picture(shots[0]).size, (108, 124))
-            shots = footage.frames(src, 1080, 1240, 30, 2); out = t / "o"; out.mkdir()
-            recs = [said("Strike on Cuba", NOW - timedelta(hours=1), "At the Port of Havana.")]; _, e = alert.find(recs, {"posted": {}, "tries": {}}, NOW)
-            with mock.patch.object(footage, "find", return_value=self.A | {"file": "x"}), mock.patch.object(footage, "fetch"), \
-                    mock.patch.object(footage, "frames", return_value=shots), mock.patch.object(pieces, "seconds", return_value=1):
-                alert.build(e, recs, NOW, out, "@x")
-            cap = (out / "caption.txt").read_text("utf8")
-            self.assertEqual(check.problems(out), []); self.assertIn("filmed 22 December 2026", cap); self.assertIn("does not show the event", cap); self.assertIn(footage.DISCLAIMER, cap)
     def test_key_check_says_what_is_wrong_and_never_shows_the_key(self):
         from intel import footage
         def go(key, **get):
@@ -294,12 +285,12 @@ class Typing(unittest.TestCase):
         loud = lambda x, y: a[int(x * sounds.SR):int(y * sounds.SR)].max()
         self.assertEqual((loud(0, .99), loud(3.2, 4.7), loud(5.4, 10)), (0, 0, 0)); self.assertGreater(loud(1, 3), 2000); self.assertGreater(loud(4.8, 5.1), 2000)
         self.assertLess(a.max(), 32000)
-    def test_reels_have_no_closing_page_and_carousels_keep_it(self):
+    def test_no_piece_ends_with_what_it_does_not_tell(self):
         from intel import alert, pieces
         e = {"src": "s", "head": "h", "chip": "c", "label": "l", "text": "t", "note": "n", "limits": ("x",)}
         for reel in (True, False):
             with mock.patch.object(pieces, "points", return_value="end") as p:
-                self.assertEqual("end" in alert.gather(e, [], NOW, pieces.Size(reel), "@x")[0], not reel)
+                self.assertEqual(len(alert.gather(e, [], NOW, pieces.Size(reel), "@x")[0]), 2); p.assert_not_called()
 
 
 class Run(unittest.TestCase):
@@ -448,7 +439,7 @@ class Satellite(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t, mock.patch.object(satellite, "newest_clear", clear), \
                 mock.patch.object(satellite, "picture", pic):
             t = Path(t); st = {"posted": {}}
-            a = auto.satellite(t, NOW, st, "@x"); self.assertEqual(check.problems(t), [])
+            a = auto.satellite(t, NOW, st, "@x"); self.assertEqual(check.problems(t), []); self.assertTrue((t / "reel.mp4").exists())
             self.assertIn("27 days earlier", (t / "caption.txt").read_text("utf8"))
             st["posted"][a] = {"id": "1", "at": NOW.isoformat()}
             b = auto.satellite(t, NOW + timedelta(days=1), st, "@x")

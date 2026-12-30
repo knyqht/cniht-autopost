@@ -19,28 +19,31 @@ One country gets at most one alert in 24 hours, whether it came from a statement
 Not used because of their terms: UN (wants to be told first), NATO, IAEA, India's foreign ministry, Taiwan's ministry (refuses robots).
 Google Maps crowd and traffic data is never read directly: Google's terms forbid it.
 
+Everything the robot makes by itself is a reel (owner, 30 December 2026: "focus on reels only for now until I ask a carousel myself"). Carousels are only made
+when the owner presses `Make a post` on the desk.
 An alert has as many pages as it has real material (up to 10), and a page whose source fails is left out (`gather` in `intel/alert.py`, drawn by `intel/pieces.py`):
-statements as text, screenshots of whitehouse.gov (not war.gov, which refuses automated readers, and not social media), the newest clear satellite picture
-of the named place with its date and whether it is from before or after, charts of our own counts, past patterns, other signals. Carousels end with what it does not tell; reels do not, their caption carries it.
+statements as text (at most two in a reel), a screenshot of the headline on whitehouse.gov (not war.gov, which refuses automated readers, and not social media),
+how much the news reports about it, charts of our own counts, past patterns, other signals.
+Every page must be about the event itself. Never add something that needs the words "it shows the place, not the event" or "this does not show a link to the event":
+no satellite picture of the place, no file footage, no stock photo of a building, no aircraft count of the region.
+No piece, reel or carousel, ends with a page about what it does not tell. The limits are in the caption only.
 In reels, longer texts are typed out letter by letter, with quiet computer typing; page changes get a soft sweep (`intel/sounds.py`). No music.
-Signals, pizza and explosions become reels, because their charts and pictures move. Statements stay carousels for reading, unless there is only one short
-statement and a place to show. Place positions in `data/gazetteer.json`: OpenStreetMap contributors (ODbL).
 
-Statement reels may carry about 6 seconds of real video (`intel/footage.py`), only from DVIDS, the US military's public library, filmed in the 30 days before the event
-by the command that covers the region. It is always labelled file footage, with its filming date, "released by the US military" and "does not show the event itself".
-Never strikes, weapons being loaded, people hurt, or other people's clips (X, Telegram, TikTok, news). The clip's own sound is dropped. No suitable clip = no video page.
-Needs the free `DVIDS_KEY` secret; without it nothing changes.
+File footage is switched off since 30 December 2026, because it never shows the event itself. The finder (`intel/footage.py`, DVIDS, the US military's public library) is kept
+but no piece uses it. If the owner wants it back: only clips filmed in the 30 days before the event by the command that covers the region, always labelled with the filming date.
+Never strikes, weapons being loaded, people hurt, or other people's clips (X, Telegram, TikTok, news). The clip's own sound is dropped.
 
 ## The desk (`intel/desk.py`, page in `desk/`)
 The owner uploads media, says whose each file is and writes the context; the robot makes the post, reel or meme and returns it to the private page only.
 The context is guidance and is never printed or copied. A language model writes from it: the headline if none was given, short texts, a line per file and the caption.
 `faults` in `intel/desk.py` sends its words back when they copy the context, are too long, or (info pieces) hold a banned word or a number that was not given.
 Someone else's photo or video is never used. Screenshots of a post's words are shown whole. Every page carries only the credit of what is on it.
-Without an official statement ticked by the owner, an info piece says UNVERIFIED. With one, the robot adds its text, the place from space and our counts.
+Without an official statement ticked by the owner, an info piece says UNVERIFIED. With one, the robot adds its text and how much the news reports about it.
 Memes make no claims, so they need no source, but the ownership rule stays. Reels use the same typing and page sounds, no music; a video keeps its own sound unless it is unticked.
 
 ## Choosing
-1. Pieces in `queue/` first. 2. Otherwise a format it makes itself: `satellite`, `news` or `board` (needs 14 days of history).
+1. Pieces in `queue/` first. 2. Otherwise a format it makes itself, always a reel: `satellite` (a watched place is the subject: its newest picture, why it matters, and a sweep from
+an earlier picture to the newest), `news` or `board` (needs 14 days of history).
 3. Never the same format twice in a row if another works. 7 times in 10 it takes the format with the most sends and saves per person
    reached; otherwise the one used longest ago, so it keeps learning. 4. If a format has no good data today, it tries the next. If none has, it posts nothing.
 

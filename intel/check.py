@@ -34,7 +34,7 @@ def problems(folder):
         out.append("unfilled value in caption")
     slides, reel = list(folder.glob("slide-*.jpg")), folder / "reel.mp4"
     if reel.exists():
-        if not 100_000 < reel.stat().st_size < 90_000_000:
+        if not 20_000 < reel.stat().st_size < 90_000_000:  # a short reel of words alone is about 70 kB
             out.append("reel file size looks wrong")
         side, fps = quality(reel)
         if side < 720 or fps < 29.9:  # the owner's minimum: 720p and 30 fps

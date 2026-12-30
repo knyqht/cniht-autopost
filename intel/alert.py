@@ -333,7 +333,8 @@ def gather(e, recs, now, S, handle):
         add("coverage", coverage)
     if e.get("region"):
         add("aircraft", flights)
-    pages.append(P.points(S, src, handle, "BEFORE YOU SHARE", "What this does not tell you.", e["limits"]))
+    if not S.reel:  # a reel ends on its last real page; the same words are always in the caption
+        pages.append(P.points(S, src, handle, "BEFORE YOU SHARE", "What this does not tell you.", e["limits"]))
     return pages, credits, stamp
 
 

@@ -125,7 +125,7 @@ def make_news(folder, topic, when, v, handle):
     flat = abs(pct) < 10
     head = (f"{topic}: news coverage is steady." if flat else f"{topic} is {'up' if pct > 0 else 'down'} {abs(pct)}% in the news.")
     sm = [sum(v[max(0, i - 5):i + 1]) / len(v[max(0, i - 5):i + 1]) for i in range(len(v))]
-    W, H, M, FPS, DUR = 1080, 1920, 90, 30, 15
+    W, H, M, FPS, DUR = 1080, 1920, 90, 30, 10
     w, box = W - 2 * M - 40, (M, 900, W - M, 1360)
     top = max(max(sm), mean) * 1.12 or 1
     span = (when[-1] - when[0]).total_seconds()
@@ -135,7 +135,7 @@ def make_news(folder, topic, when, v, handle):
     base = D.canvas(W, H)
     D.chip(base, (M, 290), "NEWS RADAR", 34)
     y = D.write(base, (M, 390), head, 104, w, gap=1.06, hot=(topic,))
-    D.write(base, (M, y + 24), "Last 24 hours against the 7-day average", 38, w, "mono", D.MUTE, 1.3)
+    line, y1 = "The last 24 hours, against the average of the last 7 days.", y + 24
     D.footer(base, "Data: GDELT Project", handle, y=1500, x=M)
     d, f = ImageDraw.Draw(base), D.font("mono", 28)
     x24 = box[2] - (box[2] - box[0]) * 86400 / span
@@ -152,18 +152,11 @@ def make_news(folder, topic, when, v, handle):
     for i, t in enumerate(when):
         if t.hour == 0 and pts[i][0] < box[2] - 60:
             d.text((pts[i][0], box[3] + 14), f"{t:%a}", font=f, fill=D.MUTE)
-    end = D.canvas(W, H)
-    D.write(end, (M, 300), "WHAT IT MEANS", 34, w, "mono", D.HOT)
-    y = D.write(end, (M, 370), "Attention, not events.", 118, w, gap=1.06)
-    D.write(end, (M, y + 50), "This counts how much the world's media writes about a topic. Loud news is not always important, and quiet news is not "
-            "always safe.", 46, w, "mono", D.INK, 1.35)
-    D.footer(end, "Data: GDELT Project", handle, y=1500, x=M)
     colour = D.MUTE if flat else D.UP if pct > 0 else D.DOWN
 
     def frame(t):
-        if t >= 10:
-            return end
         im, q = base.copy(), min(1, max(0, (t - .6) / 4))
+        D.write(im, (M, y1), line, 38, w, "mono", D.MUTE, 1.3, shown=round(len(line) * (t - .3) / 1.8) if t < 2.1 else None)
         n = max(2, round(len(pts) * q))
         d = ImageDraw.Draw(im)
         if q > 0:
@@ -174,10 +167,10 @@ def make_news(folder, topic, when, v, handle):
             D.arrow(im, M, 800, 52, pct > 0)
             d.text((M + 72, 782), f"{pct:+d}%", font=D.font("bold", 76), fill=colour)
         return im
-    from .post_index import sound
+    from . import sounds
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         wav = Path(tmp) / "a.wav"
-        sound(wav, DUR, [0, 4.6, 10])
+        sounds.track(wav, DUR, [4.6], [(.3, 1.8)])
         p = subprocess.Popen([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s",
                               f"{W}x{H}", "-r", str(FPS), "-i", "-", "-i", str(wav), "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
                               "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart",
@@ -185,7 +178,7 @@ def make_news(folder, topic, when, v, handle):
         try:
             for i in range(DUR * FPS):
                 t = i / FPS
-                if i == 0 or t < 4.8 or 10 <= t < 10.04:
+                if i == 0 or t < 4.8:
                     raw = frame(t).tobytes()
                 p.stdin.write(raw)
         finally:
@@ -193,7 +186,6 @@ def make_news(folder, topic, when, v, handle):
         if p.wait():
             raise RuntimeError("ffmpeg failed")
     frame(9).save(folder / "cover.png")
-    end.save(folder / "end.png")
     move = "about the same as" if flat else f"{abs(pct)}% {'above' if pct > 0 else 'below'}"
     (folder / "caption.txt").write_text(
         f"{head}\n\nIn the 24 hours to {when[-1]:%H:%M} UTC on {day(when[-1])}, the share of world news about {topic} and military action was {move} "

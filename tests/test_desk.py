@@ -6,7 +6,7 @@ from unittest import mock
 import numpy as np
 from PIL import Image
 
-from intel import check, desk, design, pieces as P
+from intel import check, desk, design, pieces as P, sounds
 
 NOW = datetime(2026, 12, 30, 12, tzinfo=timezone.utc)
 PAGE = (Path(__file__).parent.parent / "desk" / "index.html").read_text("utf8")
@@ -68,11 +68,16 @@ class Desk(unittest.TestCase):
             self.make(type="meme", context="Some words " * 109, files=[self.file()])
         self.assertLess(max(low), S.H - 100)
     def test_sound_sits_at_its_page(self):
-        a, b = mock.Mock(pcm=None), mock.Mock(pcm=np.full(48000, 9, "<i2"))
-        desk.track([a, b])(self.t / "s.wav", 3, [0, 1.5])
+        sounds.track(self.t / "s.wav", 3, [0], (), [(1.5, np.full(48000, 9, "<i2"))])
         with wave.open(str(self.t / "s.wav")) as w:
             s = np.frombuffer(w.readframes(-1), "<i2")
         self.assertEqual((len(s), s[:72000].any(), s[72000:120000].all(), s[120000:].any()), (144000, False, True, False))
+    def test_a_reel_has_no_closing_page(self):
+        with mock.patch.object(P, "reel") as r:
+            for backs, n in (([], 2), ([URL], 3)):
+                a = {"type": "info", "headline": "Lights out", "context": "It was dark.", "show": True, "backs": backs, "files": []}
+                desk.make(a, True, self.t, RECS, NOW)
+                self.assertEqual(len(r.call_args[0][1]), n)
     def test_page_and_robot_share_their_lists(self):
         words = re.search(r"const BANNED = /\\b\((.*)\)\\b/i", PAGE)[1]
         self.assertEqual(words, check.BANNED)

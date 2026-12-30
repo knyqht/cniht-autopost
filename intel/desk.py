@@ -7,7 +7,6 @@ import os
 import re
 import secrets
 import tempfile
-import wave
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -135,13 +134,16 @@ def show(S, src, label, f, words="", above=""):
 
 def saying(S, text):
     """A meme of words alone."""
+    n = P.typed(S, text)
+
     def draw(q, z):
         im = D.canvas(S.W, S.H)
         size = next((s for s in (120, 104, 92, 80, 70, 60, 52, 44) if P.tall(text, s, S.w, gap=1.12) <= S.bottom - S.top), 36)
-        D.write(im, (S.M, S.top + (S.bottom - S.top - P.tall(text, size, S.w, gap=1.12)) // 2), text, size, S.w, gap=1.12)
+        D.write(im, (S.M, S.top + (S.bottom - S.top - P.tall(text, size, S.w, gap=1.12)) // 2), text, size, S.w, gap=1.12,
+                shown=round(n * q) if n and q < 1 else None)
         S.foot(im, "", HANDLE)
         return im
-    draw.live, draw.words = False, len(text.split())
+    draw.live, draw.words, draw.typed = False, len(text.split()), n
     return draw
 
 
@@ -197,28 +199,13 @@ def info(a, S, recs, now, tmp):
     cover = P.cover(S, "", HANDLE, e["chip"], e["head"], today, tmp / "cover.png" if photo else None, by(photo) if photo else "")
     mine = [show(S, by(f), LABEL[f["whose"]] or "WHAT IT SHOWS", f, drawable(f["context"])) for f in a["files"]]
     context = [P.text(S, "", HANDLE, e["label"], t, e["note"]) for t in split(e["text"])]
-    others = rest[1:-1] if said else []  # without a statement `gather` only repeats the context
-    pages = ([cover, *context, *mine, *others])[:9] + [rest[-1]]
+    end = [] if S.reel else rest[-1:]  # only a carousel closes with what it does not tell; a reel's caption says it
+    others = rest[1:len(rest) - len(end)] if said else []  # without a statement `gather` only repeats the context
+    pages = [cover, *context, *mine, *others][:9] + end
     cap = [head, f"{today}. " + ("" if said else "Unverified: we found no official statement for this."), words, *(f["context"] for f in a["files"]), " ".join(limits if said else limits[1:]),
            "\n".join([f"Source: {src if said else (', '.join(credits) or 'shown in the pictures')}", *(f"Also: {x['by']}, {x['url']}" for x in said[1:]), *(f"Credit: {c}" for c in credits), *more, *(A.licences(e) if said else ())]),
            "Send this to someone who follows the news. What do you make of it?", "#news #worldnews #explained #currentaffairs"]
     return pages, "\n\n".join(c.strip() for c in cap if c.strip())
-
-
-def track(pages):
-    """The videos' own sound at the right moment, and silence everywhere else. No music is added."""
-    def write(path, secs, starts, sr=48000):
-        a = np.zeros(int(secs * sr), "<i2")
-        for d, t in zip(pages, starts):
-            pcm = getattr(d, "pcm", None)
-            if pcm is not None:
-                k = int(t * sr)
-                n = min(len(pcm), len(a) - k)
-                a[k:k + n] = pcm[:n]
-        with wave.open(str(path), "wb") as f:
-            f.setnchannels(1), f.setsampwidth(2), f.setframerate(sr)
-            f.writeframes(a.tobytes())
-    return write
 
 
 def problems(folder, is_meme):
@@ -237,7 +224,7 @@ def make(a, reel, folder, recs, now):
         pages, cap = meme(a, S) if a["type"] == "meme" else info(a, S, recs, now, Path(t))
         (folder / "caption.txt").write_text(cap, "utf8")
         if reel:
-            P.reel(folder, pages, S, track(pages))
+            P.reel(folder, pages, S)
         else:
             P.carousel(folder, pages, S)
     return problems(folder, a["type"] == "meme")

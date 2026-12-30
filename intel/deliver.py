@@ -1,11 +1,9 @@
 """Hand a finished piece to the owner instead of posting it: a zip in this repo's Releases and an ntfy alert with the link."""
 import os
-import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
 
-import imageio_ffmpeg
 import requests
 
 GH = "https://api.github.com"
@@ -13,18 +11,14 @@ TAG = "posts"
 
 
 def pack(folder, name, out):
-    """Caption plus slides, or the reel with and without sound. Returns the zip's path."""
+    """Caption plus slides, or the one reel. Returns the zip's path."""
     path, reel = Path(out) / f"{name}.zip", folder / "reel.mp4"
     with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:  # pictures and video are compressed already
         z.write(folder / "caption.txt", "caption.txt")
         for s in sorted(folder.glob("slide-*.jpg")):
             z.write(s, s.name)
         if reel.exists():
-            silent = Path(out) / "silent.mp4"
-            subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-i", str(reel), "-c:v", "copy", "-an",
-                            "-movflags", "+faststart", str(silent)], check=True)
-            z.write(silent, "reel-no-sound.mp4")
-            z.write(reel, "reel-with-sound.mp4")
+            z.write(reel, "reel.mp4")
     return path
 
 
@@ -48,7 +42,7 @@ def upload(path):
 
 def alert(kind, caption, url, urgent=False):
     """Unlike the other alerts this one must arrive, so a failure is an error."""
-    head = "Tap to download the zip. " + ("Use reel-no-sound.mp4 to add your own music. " if kind == "reel" else "") + "Caption:\n\n"
+    head = "Tap to download the zip. Caption:\n\n"
     body = (head + caption).encode("utf8")[:3900].decode("utf8", "ignore")
     r = requests.post(f"{os.environ.get('NTFY_SERVER', 'https://ntfy.sh').rstrip('/')}/{os.environ['NTFY_TOPIC']}", data=body.encode("utf8"),
                       headers={"Title": f"Something stands out: {kind} ready to post" if urgent else f"New {kind} ready to post",

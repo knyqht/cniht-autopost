@@ -201,7 +201,7 @@ class Alert(unittest.TestCase):
 
 
 class Footage(unittest.TestCase):
-    A = {"id": "video:1", "title": "Navy P-8 launches (B-Roll)", "description": "A P-8 takes off.", "virin": "261222-F-ER856-1001", "date": "2026-12-21T00:00:00-05:00",
+    A = {"id": "video:1", "title": "Navy P-8 launches (B-Roll)", "description": "A P-8 takes off from Puerto Rico.", "virin": "261222-F-ER856-1001", "date": "2026-12-21T00:00:00-05:00",
          "url": "https://www.dvidshub.net/video/1", "credit": [{"name": "A B"}], "files": [
              {"src": "https://d3.cloudfront.net/video/big.mp4", "height": 2160, "size": 9e7}, {"src": "https://d3.cloudfront.net/video/ok.mp4", "height": 1080, "size": 3e7},
              {"src": "https://d3.cloudfront.net/video/small.mp4", "height": 720, "size": 1e6}]}
@@ -219,6 +219,22 @@ class Footage(unittest.TestCase):
         for bad in ({"title": "Lethal Kinetic Strike on a ship"}, {"description": "Crew loads munitions on an aircraft"}, {"description": "Aircraft flies wounded sailors"},
                     {"credit": "Courtesy"}, {"title": "Cooking class", "description": "Soup."}, {"virin": "261228-F-A-1"}, {"virin": "261101-F-A-1"}, {"files": self.A["files"][2:]}):
             self.assertIsNone(self.find(self.A | bad), bad)
+    def test_clip_must_show_ships_or_aircraft_in_the_region(self):
+        """Real clips: the first four fit, the others were picked by the first version on 30 December 2026."""
+        from datetime import date
+        from intel import footage
+        self.assertEqual(set(footage.NEAR), set(footage.COMMAND))
+        for region, title, words, ok in (
+                ("Caribbean and Florida", "U.S. Army UH-60s operate in SOUTHCOM", "Two Black Hawks take off and land in the Southern Command area of responsibility.", True),
+                ("Caribbean and Florida", "Navy P-8, Air Force C-130 launch out of Jos\u00e9 Aponte", "Launch from Jos\u00e9 Aponte de la Torre Airport, Puerto Rico.", True),
+                ("Middle East", "USS George H.W. Bush Conducts Flight Operations", "Deployed to the U.S. 5th Fleet area of operations.", True),
+                ("Taiwan and East Asia", "George Washington Conducts Flight Operations B-Roll", "Operating in the South China Sea, Dec. 2, 2026.", True),
+                ("Caribbean and Florida", "Argentina - UH-60L Foreign Military Sale - Safety Checks", "Helicopters in Buenos Aires, Argentina.", False),
+                ("Eastern Europe", "SETAF-AF hosts session on unmanned-system defeat during African Land Forces Colloquium 2026", "Counter-unmanned aircraft systems in Padova, Italy.", False),
+                ("Northern Europe", "Panelists discuss innovation at African Land Forces Colloquium plenary", "In Padova, Italy.", False),
+                ("Taiwan and East Asia", "U.S. Marines with 3D Marine Aircraft Wing and Civilians launch Typhoon 6 USV", "Off the coast of California.", False),
+                ("Taiwan and East Asia", "Flight Operations Onboard USS Carl Vinson", "Routine operations in the U.S. 3rd Fleet area of operations.", False)):
+            self.assertEqual(footage.usable(self.A | {"title": title, "description": words}, region, date(2026, 12, 28)), ok, title)
     def test_no_key_no_region_or_an_error_means_no_footage(self):
         self.assertIsNone(self.find(self.A, key="")); self.assertIsNone(self.find(self.A, region="Mars")); self.assertIsNone(self.find(self.A, status=403))
     def test_cut_avoids_black_and_cuts_and_page_is_labelled(self):
@@ -246,12 +262,44 @@ class Footage(unittest.TestCase):
                 except SystemExit as x:
                     end = str(x)
             self.assertNotIn("secret-key", end + str(p.call_args_list)); return end or str(p.call_args_list)
-        self.assertIn("missing", go(" ")); self.assertIn("refused", go("secret-key", return_value=mock.Mock(status_code=403)))
+        site = lambda u, headers, **k: mock.Mock(status_code=200 if headers.get("Origin") == "https://github.com" else 403, json=lambda: {"results": []})
+        self.assertIn("accepts the key", go("secret-key", side_effect=site)); no = lambda body: go("secret-key", return_value=mock.Mock(status_code=403, json=body))
+        self.assertIn("does NOT look", no(lambda: {"errors": ["Unauthorized secret-key"]})); self.assertIn("Unauthorized (key)", no(lambda: {"errors": ["Unauthorized secret-key"]}))
+        self.assertIn("filter in front", no(mock.Mock(side_effect=ValueError)))
+        self.assertIn("missing", go(" ")); self.assertIn("Refused", no(lambda: {}))
         self.assertIn("could not be reached", go("secret-key", side_effect=footage.requests.ConnectionError("https://x?api_key=secret-key")))
         self.assertIn("accepts the key", go("secret-key", return_value=mock.Mock(status_code=200, json=lambda: {"results": []})))
     def test_only_the_library_address_is_opened(self):
         from intel import footage
         with self.assertRaises(ValueError): footage.fetch("https://evil.example/video/a.mp4", "x")
+
+
+class Typing(unittest.TestCase):
+    def test_letters_appear_in_place_and_the_end_is_the_plain_page(self):
+        from intel import design as D, pieces as P
+        body = "A longer statement that is typed out letter by letter in a reel, over several lines."
+        reel, slide = P.text(P.Size(True), "s", "@x", "L", body), P.text(P.Size(False), "s", "@x", "L", body)
+        self.assertEqual((reel.typed, slide.typed, P.text(P.Size(True), "s", "@x", "L", "Short.").typed), (len(body), 0, 0))
+        a, b = D.canvas(900, 400), D.canvas(900, 400)
+        ends = {D.write(a, (0, 0), body, 40, 800, shown=n) for n in range(len(body) + 1)}; self.assertEqual(ends, {D.write(b, (0, 0), body, 40, 800)})
+        self.assertNotEqual(reel(.5, 0).tobytes(), reel(1, 0).tobytes()); self.assertGreaterEqual(P.seconds(reel) - P.building(reel), 1.7)
+    def test_sound_is_silence_except_typing_and_page_changes(self):
+        import wave
+        import numpy as np
+        from intel import sounds
+        with tempfile.TemporaryDirectory() as t:
+            sounds.track(Path(t) / "a.wav", 10, [0, 5], [(1, 2)])
+            with wave.open(str(Path(t) / "a.wav")) as f:
+                a = np.abs(np.frombuffer(f.readframes(f.getnframes()), "<i2").astype(int))
+        loud = lambda x, y: a[int(x * sounds.SR):int(y * sounds.SR)].max()
+        self.assertEqual((loud(0, .99), loud(3.2, 4.7), loud(5.4, 10)), (0, 0, 0)); self.assertGreater(loud(1, 3), 2000); self.assertGreater(loud(4.8, 5.1), 2000)
+        self.assertLess(a.max(), 32000)
+    def test_reels_have_no_closing_page_and_carousels_keep_it(self):
+        from intel import alert, pieces
+        e = {"src": "s", "head": "h", "chip": "c", "label": "l", "text": "t", "note": "n", "limits": ("x",)}
+        for reel in (True, False):
+            with mock.patch.object(pieces, "points", return_value="end") as p:
+                self.assertEqual("end" in alert.gather(e, [], NOW, pieces.Size(reel), "@x")[0], not reel)
 
 
 class Run(unittest.TestCase):
@@ -347,14 +395,14 @@ class Run(unittest.TestCase):
 
 
 class Deliver(unittest.TestCase):
-    def test_zip_has_caption_and_reel_with_and_without_sound(self):
+    def test_zip_has_the_caption_and_one_reel_with_sound(self):
         import subprocess, zipfile
-        from intel import deliver, run
+        from intel import check, deliver, run
         with tempfile.TemporaryDirectory() as t:
             with zipfile.ZipFile(deliver.pack(run.QUEUE / "01-pizza-reel", "r", t)) as z:
-                self.assertEqual(sorted(z.namelist()), ["caption.txt", "reel-no-sound.mp4", "reel-with-sound.mp4"]); z.extractall(t)
-            look = lambda f: subprocess.run([deliver.imageio_ffmpeg.get_ffmpeg_exe(), "-i", str(Path(t) / f)], capture_output=True, text=True).stderr
-            self.assertNotIn("Audio:", look("reel-no-sound.mp4")); self.assertIn("Audio:", look("reel-with-sound.mp4"))
+                self.assertEqual(sorted(z.namelist()), ["caption.txt", "reel.mp4"]); z.extractall(t)
+            look = lambda f: subprocess.run([check.imageio_ffmpeg.get_ffmpeg_exe(), "-i", str(Path(t) / f)], capture_output=True, text=True).stderr
+            self.assertIn("Audio:", look("reel.mp4"))
             with zipfile.ZipFile(deliver.pack(run.QUEUE / "03-pizza-carousel", "s", t)) as z:
                 self.assertEqual(sorted(z.namelist()), ["caption.txt"] + [f"slide-{i}.jpg" for i in range(1, 7)])
     def test_low_quality_reels_are_refused(self):
@@ -364,7 +412,7 @@ class Deliver(unittest.TestCase):
         for size, fps, ok in (("720x1280", 30, True), ("540x960", 30, False), ("1080x1920", 24, False)):
             with tempfile.TemporaryDirectory() as t:
                 (Path(t) / "caption.txt").write_text(GOOD)
-                subprocess.run([deliver.imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-f", "lavfi", "-i", f"testsrc2=s={size}:r={fps}:d=1",
+                subprocess.run([check.imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-f", "lavfi", "-i", f"testsrc2=s={size}:r={fps}:d=1",
                                 "-pix_fmt", "yuv420p", str(Path(t) / "reel.mp4")], check=True)
                 self.assertEqual(any("quality" in p for p in check.problems(Path(t))), not ok, size)
     def test_alert_carries_link_and_caption_and_failure_is_loud(self):

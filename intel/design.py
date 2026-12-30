@@ -33,14 +33,22 @@ def wrap(text, f, width):
     return out
 
 
-def write(im, xy, text, size, width, kind="bold", fill=INK, gap=1.18, hot=()):
-    """Draw wrapped text and return the y below it. Words listed in `hot` are drawn in the highlight colour."""
+def write(im, xy, text, size, width, kind="bold", fill=INK, gap=1.18, hot=(), shown=None):
+    """Draw wrapped text and return the y below it. Words listed in `hot` are drawn in the highlight colour.
+    `shown`: only this many letters so far, with a cursor behind them; every letter already stands where it will stay."""
     d, f = ImageDraw.Draw(im), font(kind, size)
+    left = 10 ** 9 if shown is None else shown
     x, y = xy
     for ln in wrap(text, f, width):
         cx = x
         for w in ln.split():
-            d.text((cx, y), w, font=f, fill=HOT if w.strip(".,?!") in hot else fill)
+            if left > 0:
+                part = w[:left]
+                d.text((cx, y), part, font=f, fill=HOT if w.strip(".,?!") in hot else fill)
+                if left <= len(w) + 1:
+                    x1 = cx + f.getlength(part) + size * .08
+                    d.rectangle((x1, y + size * .18, x1 + size * .5, y + size * 1.02), fill=HOT)
+                left = max(0, left - len(w) - 1)
             cx += f.getlength(w + " ")
         y += round(size * gap)
     return y

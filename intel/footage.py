@@ -14,15 +14,24 @@ import requests
 from PIL import Image
 
 API = "https://api.dvidshub.net"
+SITE = "https://github.com"  # the website the key was registered for: DVIDS refuses a key used without naming it
 DISCLAIMER = "The appearance of U.S. Department of War (DoW) visual information does not imply or constitute DoW endorsement."
 # the US command that covers each watched region
 COMMAND = {"Caribbean and Florida": "USSOUTHCOM", "Middle East": "USCENTCOM", "Eastern Europe": "USEUCOM", "Taiwan and East Asia": "USPACOM",
            "Northern South America": "USSOUTHCOM", "Northern Europe": "USEUCOM"}
-SHOW = re.compile(r"\b(aircraft|flight|take ?off|takes? off|launch(es)?|land(s|ing)?|carrier|destroyer|ship|uss|flight deck|patrol|poseidon|hercules|black ?hawks?|osprey|"
+# a command covers far more than one region, so the clip's own words must also name the region
+_SOUTH = r"caribbean|puerto rico|southern command area|"
+NEAR = {k: re.compile(rf"\b({v})\b", re.I) for k, v in {
+    "Caribbean and Florida": _SOUTH + "cuba|guantanamo( bay)?|florida straits?", "Northern South America": _SOUTH + "colombia|guyana|suriname|trinidad|cura[cç]ao|panama|ecuador",
+    "Middle East": "middle east|5th fleet|central command area|red sea|arabian (sea|gulf)|persian gulf|gulf of (oman|aden)|strait of hormuz",
+    "Eastern Europe": "eastern europe|poland|romania|bulgaria|hungary|slovakia|moldova|lithuania|latvia|estonia|black sea|eastern flank",
+    "Northern Europe": "norway|sweden|finland|denmark|iceland|greenland|lithuania|latvia|estonia|baltic( sea)?|north sea|norwegian sea|arctic",
+    "Taiwan and East Asia": "7th fleet|japan|okinawa|(south )?korea|taiwan|philippines?|(south|east) china sea|philippine sea|sea of japan"}.items()}
+SHOW = re.compile(r"\b(aircraft|flight|take ?off|takes? off|launch(es)?|landings?|carrier|destroyer|ship|uss|flight deck|patrol|poseidon|hercules|black ?hawks?|osprey|"
                   r"f-?\d\d|p-8|c-\d+|mv-22b?|uh-60s?|jets?|helicopters?)\b", re.I)
 # people hurt, weapons being used or loaded (it would suggest they were the ones used), and things that are not about the event
 SKIP = re.compile(r"strike|kinetic|casualt|wounded|injur|medical|medevac|rescue|funeral|memorial|remains|fallen|bomb|munition|missile|live.?fire|detaine|interview|"
-                  r"christmas|holiday|santa|band\b|ceremony|year in review|air ?show|courtesy", re.I)
+                  r"christmas|holiday|santa|band\b|ceremony|year in review|air ?show|courtesy|colloquium|conference|symposium|panel(ist)?s?\b|plenary|session|foreign military sale|california", re.I)
 DAYS, SECS, SIDE = 30, 6.5, 1080
 
 
@@ -32,20 +41,27 @@ def filmed(a):
     return date(2000 + int(m[1]), int(m[2]), int(m[3])) if m else date.fromisoformat(a["date"][:10])
 
 
-def usable(a, event):
-    """Suitable to show beside an event on that day."""
-    words = " ".join(str(a.get(k) or "") for k in ("title", "description", "credit"))
-    return bool(SHOW.search(words)) and not SKIP.search(words) and timedelta(0) < event - filmed(a) <= timedelta(DAYS)
+def usable(a, region, event):
+    """Suitable to show beside an event in that region on that day."""
+    words = " ".join(str(a.get(k) or "") for k in ("title", "description", "credit", "location"))
+    return bool(SHOW.search(a["title"]) and NEAR[region].search(words)) and not SKIP.search(words) and timedelta(0) < event - filmed(a) <= timedelta(DAYS)
 
 
 def ask(path, **q):
     """One question to the library. Errors never carry the address, because it holds the key."""
     try:
-        r = requests.get(f"{API}/{path}", params=q | {"api_key": os.environ["DVIDS_KEY"].strip()}, timeout=20)
+        for headers in ({"Origin": SITE, "Referer": SITE + "/"}, {"Referer": SITE}, {}):  # as a browser on that site does; a key without a website needs none
+            r = requests.get(f"{API}/{path}", params=q | {"api_key": os.environ["DVIDS_KEY"].strip()}, headers=headers, timeout=20)
+            if r.status_code != 403:
+                break
     except requests.RequestException as x:
         raise RuntimeError(f"DVIDS could not be reached ({type(x).__name__})") from None
     if r.status_code != 200:
-        raise RuntimeError(f"DVIDS answered {r.status_code}")
+        try:
+            why = "; ".join(map(str, r.json()["errors"])).replace(os.environ["DVIDS_KEY"].strip(), "(key)")[:200]
+        except (ValueError, KeyError, TypeError):
+            why = "no reason given, so probably a filter in front of the library and not the key"
+        raise RuntimeError(f"DVIDS answered {r.status_code}: {why}")
     return r.json()["results"]
 
 
@@ -55,13 +71,13 @@ def find(region, event):
     if not os.environ.get("DVIDS_KEY", "").strip() or not cocom:
         return None
     try:
-        for hit in ask("search", type="video", category="B-Roll", cocom=cocom, hd=1, sort="date", sortdir="desc", max_results=25, from_duration=10, to_duration=180,
+        for hit in ask("search", type="video", category="B-Roll", cocom=cocom, hd=1, sort="date", sortdir="desc", max_results=50, from_duration=10, to_duration=180,
                        from_date=f"{event - timedelta(DAYS)}T00:00:00Z", to_date=f"{event}T00:00:00Z"):
-            if SKIP.search(hit["title"]):
+            if SKIP.search(hit["title"]) or not SHOW.search(hit["title"]):
                 continue
             a = ask("asset", id=hit["id"])
             files = [f for f in a.get("files", ()) if f["height"] >= SIDE and f["size"] < 200e6]
-            if files and usable(a, event):
+            if files and usable(a, region, event):
                 return a | {"file": min(files, key=lambda f: f["size"])["src"]}
     except (RuntimeError, KeyError, ValueError, TypeError) as x:
         print("no footage:", type(x).__name__, x if isinstance(x, RuntimeError) else "")
@@ -121,7 +137,8 @@ def main():
     try:
         ask("search", type="video", max_results=1)
     except (RuntimeError, KeyError, ValueError) as x:
-        raise SystemExit(f"FAILED: {x}." + (" The key was refused." if "403" in str(x) else ""))
+        shape = "looks like a key" if re.fullmatch(r"key-\w+", os.environ["DVIDS_KEY"].strip()) else "does NOT look like a key (key- and then only letters and numbers)"
+        raise SystemExit(f"FAILED: {x}." + (f" Refused both as {SITE} and without a website. The saved value {shape}." if "403" in str(x) else ""))
     print("OK: DVIDS accepts the key.")
     got = None
     for region in COMMAND:

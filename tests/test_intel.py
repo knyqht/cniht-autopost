@@ -237,6 +237,18 @@ class Footage(unittest.TestCase):
                 alert.build(e, recs, NOW, out, "@x")
             cap = (out / "caption.txt").read_text("utf8")
             self.assertEqual(check.problems(out), []); self.assertIn("filmed 22 December 2026", cap); self.assertIn("does not show the event", cap); self.assertIn(footage.DISCLAIMER, cap)
+    def test_key_check_says_what_is_wrong_and_never_shows_the_key(self):
+        from intel import footage
+        def go(key, **get):
+            with mock.patch.dict("os.environ", {"DVIDS_KEY": key}), mock.patch.object(footage.requests, "get", **get), mock.patch("builtins.print") as p:
+                try:
+                    footage.main(); end = ""
+                except SystemExit as x:
+                    end = str(x)
+            self.assertNotIn("secret-key", end + str(p.call_args_list)); return end or str(p.call_args_list)
+        self.assertIn("missing", go(" ")); self.assertIn("refused", go("secret-key", return_value=mock.Mock(status_code=403)))
+        self.assertIn("could not be reached", go("secret-key", side_effect=footage.requests.ConnectionError("https://x?api_key=secret-key")))
+        self.assertIn("accepts the key", go("secret-key", return_value=mock.Mock(status_code=200, json=lambda: {"results": []})))
     def test_only_the_library_address_is_opened(self):
         from intel import footage
         with self.assertRaises(ValueError): footage.fetch("https://evil.example/video/a.mp4", "x")

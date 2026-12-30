@@ -5,6 +5,7 @@ import io
 import os
 import re
 import subprocess
+import tempfile
 from datetime import date, timedelta
 
 import imageio_ffmpeg
@@ -37,17 +38,22 @@ def usable(a, event):
     return bool(SHOW.search(words)) and not SKIP.search(words) and timedelta(0) < event - filmed(a) <= timedelta(DAYS)
 
 
+def ask(path, **q):
+    """One question to the library. Errors never carry the address, because it holds the key."""
+    try:
+        r = requests.get(f"{API}/{path}", params=q | {"api_key": os.environ["DVIDS_KEY"].strip()}, timeout=20)
+    except requests.RequestException as x:
+        raise RuntimeError(f"DVIDS could not be reached ({type(x).__name__})") from None
+    if r.status_code != 200:
+        raise RuntimeError(f"DVIDS answered {r.status_code}")
+    return r.json()["results"]
+
+
 def find(region, event):
     """Newest suitable clip from the command that covers the region, or None."""
-    key, cocom = os.environ.get("DVIDS_KEY"), COMMAND.get(region)
-    if not key or not cocom:
+    cocom = COMMAND.get(region)
+    if not os.environ.get("DVIDS_KEY", "").strip() or not cocom:
         return None
-
-    def ask(path, **q):
-        r = requests.get(f"{API}/{path}", params=q | {"api_key": key}, timeout=20)
-        if r.status_code != 200:
-            raise RuntimeError(f"DVIDS answered {r.status_code}")  # never the address: it holds the key
-        return r.json()["results"]
     try:
         for hit in ask("search", type="video", category="B-Roll", cocom=cocom, hd=1, sort="date", sortdir="desc", max_results=25, from_duration=10, to_duration=180,
                        from_date=f"{event - timedelta(DAYS)}T00:00:00Z", to_date=f"{event}T00:00:00Z"):
@@ -57,7 +63,7 @@ def find(region, event):
             files = [f for f in a.get("files", ()) if f["height"] >= SIDE and f["size"] < 200e6]
             if files and usable(a, event):
                 return a | {"file": min(files, key=lambda f: f["size"])["src"]}
-    except (requests.RequestException, RuntimeError, KeyError, ValueError) as x:
+    except (RuntimeError, KeyError, ValueError, TypeError) as x:
         print("no footage:", type(x).__name__, x if isinstance(x, RuntimeError) else "")
     return None
 
@@ -106,3 +112,29 @@ def picture(jpeg):
 
 def title(a):
     return re.sub(r"\s*\(?\bb-?roll\b( package)?\)?\s*", " ", a["title"], flags=re.I).strip(" -:.")
+
+
+def main():
+    """Checks the key, shows what would be picked today and cuts one clip. Posts and saves nothing. Started by hand from Actions, footage-test."""
+    if not os.environ.get("DVIDS_KEY", "").strip():
+        raise SystemExit("FAILED: the DVIDS_KEY secret is missing or empty.")
+    try:
+        ask("search", type="video", max_results=1)
+    except (RuntimeError, KeyError, ValueError) as x:
+        raise SystemExit(f"FAILED: {x}." + (" The key was refused." if "403" in str(x) else ""))
+    print("OK: DVIDS accepts the key.")
+    got = None
+    for region in COMMAND:
+        a = find(region, date.today())
+        print(f"{region}:", f"\"{title(a)}\", filmed {filmed(a)}, {a['url']}" if a else "no suitable clip now, so a reel would go out without one")
+        got = got or a
+    if not got:
+        return print("The key works, but there was no clip to try cutting.")
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
+        path = os.path.join(t, "clip.mp4")
+        fetch(got["file"], path)
+        print(f"OK: downloaded and cut \"{title(got)}\" ({len(frames(path, 1080, 1240, 30))} frames).")
+
+
+if __name__ == "__main__":
+    main()

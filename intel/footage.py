@@ -42,14 +42,18 @@ def usable(a, event):
 def ask(path, **q):
     """One question to the library. Errors never carry the address, because it holds the key."""
     try:
-        for headers in ({"Referer": SITE}, {}):  # a key without a website needs none
+        for headers in ({"Origin": SITE, "Referer": SITE + "/"}, {"Referer": SITE}, {}):  # as a browser on that site does; a key without a website needs none
             r = requests.get(f"{API}/{path}", params=q | {"api_key": os.environ["DVIDS_KEY"].strip()}, headers=headers, timeout=20)
             if r.status_code != 403:
                 break
     except requests.RequestException as x:
         raise RuntimeError(f"DVIDS could not be reached ({type(x).__name__})") from None
     if r.status_code != 200:
-        raise RuntimeError(f"DVIDS answered {r.status_code}")
+        try:
+            why = "; ".join(map(str, r.json()["errors"])).replace(os.environ["DVIDS_KEY"].strip(), "(key)")[:200]
+        except (ValueError, KeyError, TypeError):
+            why = "no reason given, so probably a filter in front of the library and not the key"
+        raise RuntimeError(f"DVIDS answered {r.status_code}: {why}")
     return r.json()["results"]
 
 
@@ -125,8 +129,8 @@ def main():
     try:
         ask("search", type="video", max_results=1)
     except (RuntimeError, KeyError, ValueError) as x:
-        shape = "does" if os.environ["DVIDS_KEY"].strip().startswith("key-") else "does NOT"
-        raise SystemExit(f"FAILED: {x}." + (f" The key was refused, both as {SITE} and without a website. The saved value {shape} start with key-." if "403" in str(x) else ""))
+        shape = "looks like a key" if re.fullmatch(r"key-\w+", os.environ["DVIDS_KEY"].strip()) else "does NOT look like a key (key- and then only letters and numbers)"
+        raise SystemExit(f"FAILED: {x}." + (f" Refused both as {SITE} and without a website. The saved value {shape}." if "403" in str(x) else ""))
     print("OK: DVIDS accepts the key.")
     got = None
     for region in COMMAND:

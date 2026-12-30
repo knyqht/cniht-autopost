@@ -246,9 +246,11 @@ class Footage(unittest.TestCase):
                 except SystemExit as x:
                     end = str(x)
             self.assertNotIn("secret-key", end + str(p.call_args_list)); return end or str(p.call_args_list)
-        site = lambda u, headers, **k: mock.Mock(status_code=200 if headers.get("Referer") == "https://github.com" else 403, json=lambda: {"results": []})
-        self.assertIn("accepts the key", go("secret-key", side_effect=site)); self.assertIn("does NOT start", go("secret-key", return_value=mock.Mock(status_code=403)))
-        self.assertIn("missing", go(" ")); self.assertIn("refused", go("secret-key", return_value=mock.Mock(status_code=403)))
+        site = lambda u, headers, **k: mock.Mock(status_code=200 if headers.get("Origin") == "https://github.com" else 403, json=lambda: {"results": []})
+        self.assertIn("accepts the key", go("secret-key", side_effect=site)); no = lambda body: go("secret-key", return_value=mock.Mock(status_code=403, json=body))
+        self.assertIn("does NOT look", no(lambda: {"errors": ["Unauthorized secret-key"]})); self.assertIn("Unauthorized (key)", no(lambda: {"errors": ["Unauthorized secret-key"]}))
+        self.assertIn("filter in front", no(mock.Mock(side_effect=ValueError)))
+        self.assertIn("missing", go(" ")); self.assertIn("Refused", no(lambda: {}))
         self.assertIn("could not be reached", go("secret-key", side_effect=footage.requests.ConnectionError("https://x?api_key=secret-key")))
         self.assertIn("accepts the key", go("secret-key", return_value=mock.Mock(status_code=200, json=lambda: {"results": []})))
     def test_only_the_library_address_is_opened(self):

@@ -20,6 +20,11 @@ of the named place with its date and whether it is from before or after, charts 
 Signals, pizza and explosions become reels, because their charts and pictures move. Statements stay carousels for reading, unless there is only one short
 statement and a place to show. Place positions in `data/gazetteer.json`: OpenStreetMap contributors (ODbL).
 
+Statement reels may carry about 6 seconds of real video (`intel/footage.py`), only from DVIDS, the US military's public library, filmed in the 30 days before the event
+by the command that covers the region. It is always labelled file footage, with its filming date, "released by the US military" and "does not show the event itself".
+Never strikes, weapons being loaded, people hurt, or other people's clips (X, Telegram, TikTok, news). The clip's own sound is dropped. No suitable clip = no video page.
+Needs the free `DVIDS_KEY` secret; without it nothing changes.
+
 ## Choosing
 1. Pieces in `queue/` first. 2. Otherwise a format it makes itself: `satellite`, `news` or `board` (needs 14 days of history).
 3. Never the same format twice in a row if another works. 7 times in 10 it takes the format with the most sends and saves per person

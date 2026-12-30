@@ -188,6 +188,27 @@ def space(S, src, handle, picture, chip, head, note):
     return draw
 
 
+def clip(S, src, handle, shots, chip, head, note):
+    """Real footage in the upper part of a reel, with what it is and what it is not below it. `shots` are JPEG frames, one per reel frame."""
+    from .footage import picture
+    first = picture(shots[0])
+    fade = Image.linear_gradient("L").resize(first.size).point(lambda v: min(255, max(0, round((v - 200) * 4.8))))
+    dark = D.canvas(*first.size)
+    size = next((s for s in (72, 64, 56, 48) if tall(head, s, S.w, gap=1.08) <= 170), 42)
+    y0 = S.bottom - tall(head, size, S.w, gap=1.08) - tall(note, 32, S.w, "mono", 1.3) - 24
+
+    def draw(q, z):
+        im = D.canvas(S.W, S.H)
+        im.paste(Image.composite(dark, picture(shots[min(len(shots) - 1, int(z * len(shots)))]), fade), (0, 0))
+        D.chip(im, (S.M, S.top), chip, 34)
+        y = D.write(im, (S.M, y0), head, size, S.w, gap=1.08)
+        D.write(im, (S.M, y + 18), note, 32, S.w, "mono", gap=1.3)
+        S.foot(im, src, handle)
+        return im
+    draw.live, draw.words = True, 99  # as long as a page may last
+    return draw
+
+
 def paper(S, src, handle, label, shot, note):
     """A screenshot of the real page, on the dark background."""
     def draw(q, z):

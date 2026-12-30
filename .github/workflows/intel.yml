@@ -31,6 +31,7 @@ jobs:
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          DVIDS_KEY: ${{ secrets.DVIDS_KEY }}
         run: python -m intel.run
       - name: Save readings
         if: always()

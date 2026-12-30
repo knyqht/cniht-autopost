@@ -195,6 +195,22 @@ def gather(e, recs, now, S, handle):
         return P.space(S, f"Copernicus Sentinel data {t.year}", handle, im, day(t).upper(), name if len(name) < 60 else name[:57] + "...",
                        f"Seen from space {when} the event was published. It shows the place, not the event.")
 
+    def footage():
+        import tempfile
+        from . import footage as F
+        clip = F.find(e["region"], at.date())
+        if not clip:
+            return
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
+            path = collect.Path(t) / "clip.mp4"
+            F.fetch(clip["file"], path)
+            shots = F.frames(path, S.W, 1240, P.FPS)
+        on = F.filmed(clip)
+        ago = (at.date() - on).days
+        credits.append(f"Video: \"{F.title(clip)}\", filmed {day(on)}, released by the US military. It is file footage and does not show the event. {clip['url']}\n{F.DISCLAIMER}")
+        return P.clip(S, "Video: US military, DVIDS", handle, shots, f"FILE FOOTAGE, {day(on).upper()}", F.title(clip),
+                      f"Released by the US military. Filmed {ago} day{'s' * (ago != 1)} earlier. It does not show the event itself.")
+
     def shots(a):
         """Screenshots of the page: its headline, then its first paragraphs. True if there is at least one."""
         got = P.screenshot(a["url"], " ".join(re.split(r"[^\w :]", a["title"])[0].split()[:5])) or []
@@ -218,6 +234,8 @@ def gather(e, recs, now, S, handle):
         return len(r) >= 3 and P.text(S, "Sources in caption", handle, "THE OTHER SIGNALS", ("Also above normal: " + ", ".join(up) + ".") if up else
                                       f"None of the other {len(r)} signals we could check is above normal.", "Each one is compared with its own past days")
 
+    if S.reel and e.get("statements") and e.get("region"):
+        add("footage", footage)
     if e.get("rows"):
         add("places", lambda: P.bars(S, src, handle, e["label"], "How full each place is, in percent", e["rows"][:7], "%", 100, e["note"]))
         add("level", lambda: P.text(S, src, handle, "THE LEVEL", e["text"]))

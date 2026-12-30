@@ -10,7 +10,7 @@ const STORE = {
   async delete(k) { data.delete(k); },
   async list({ prefix, cursor = 0 }) { const all = [...data.keys()].filter(k => k.startsWith(prefix) && alive(k)).sort(), keys = all.slice(0, 1000).map(name => ({ name, metadata: data.get(name).metadata })); return { keys, list_complete: all.length <= 1000, cursor: 1 }; },
 };
-const env = { STORE, OWNERS: "owner@example.test", ROBOT_KEY: "test-robot", DESK_KEY: btoa("0123456789abcdef0123456789abcdef"), READINGS: location.origin + "/_readings/",
+const env = { STORE, OWNERS: "owner@example.test", ROBOT_KEY: "test-robot", DESK_KEY: btoa("0123456789abcdef0123456789abcdef"), READINGS: location.origin + "/_readings/", WAKE_TOKEN: "test-wake", ROBOT: location.origin + "/_wake",
   AI: { run: async () => ({ choices: [{ message: { content: JSON.stringify({ headline: "Test headline", points: ["A test point."], lines: [], caption: "A test caption." }) } }] }) } };
 const worker = (await import("/_worker.js")).default;
 async function serve() {

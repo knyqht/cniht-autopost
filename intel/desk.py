@@ -23,8 +23,13 @@ from . import alert as A, analyse, check, collect, design as D, pieces as P
 from .footage import picture, run
 
 PART, SECS, ALL = 16 << 20, 30, 80  # bytes in one part; seconds used of one video, and of all together
+WAIT = 90  # seconds a woken run looks for its job
 HANDLE = "@cniht"
 LABEL = {"mine": "", "permission": "", "official": "OFFICIAL", "screenshot": "SCREENSHOT"}
+
+
+class Gone(RuntimeError):
+    """The item was wiped, is finished, or has not reached this side of the store yet."""
 
 
 class Desk:
@@ -36,6 +41,8 @@ class Desk:
 
     def ask(s, method, path="", **k):
         r = s.net.request(method, s.url + path, timeout=120, allow_redirects=False, **k)
+        if r.status_code == 404:
+            raise Gone("not there")
         if r.status_code != 200:
             raise RuntimeError(f"the desk answered {r.status_code}")
         return r
@@ -122,6 +129,8 @@ def words(a, said, reel, think):
             row = lambda k: [str(t or "").strip() for t in got.get(k) or []]
             w = {"headline": a["headline"] or str(got["headline"] or "").strip(), "points": [t for t in row("points") if t] if a["type"] != "meme" else [], "lines": row("lines"),
                  "caption": str(got["caption"] or "").strip()}
+        except Gone:  # wiped while it was being made
+            raise
         except (RuntimeError, OSError):  # busy, or no connection
             time.sleep(15 * (n + 1))
             continue
@@ -304,7 +313,7 @@ def make(a, reel, folder, recs, now, think):
 
 
 def job(desk, i, now, recs):
-    """One order from the page. The files exist here only while the piece is made."""
+    """One order from the page. The files exist here only while the piece is made. No state means it is not there to make."""
     key, kind = None, None
     try:
         got = desk.ask("GET", "/" + i).json()
@@ -325,12 +334,17 @@ def job(desk, i, now, recs):
                      for n, p in enumerate(sorted((*out.glob("slide-*.jpg"), *out.glob("reel.mp4")), key=lambda p: (len(p.name), p.name)), 1)]
             desk.put(key, i, 0, json.dumps({"caption": (out / "caption.txt").read_text("utf8"), "files": done}).encode())
         state, note = "ready", ""
+    except Gone:
+        return None, kind
     except Held as x:
         state, note = "failed", str(x)
     except Exception as x:  # its text could quote the item, and this log is public
         print("a desk job broke:", type(x).__name__)
         state, note = "failed", "The robot could not make this. Open it to change something, or wipe it."
-    desk.ask("POST", f"/{i}/done", json={"state": state, "note": note})
+    try:
+        desk.ask("POST", f"/{i}/done", json={"state": state, "note": note})
+    except Gone:
+        return None, kind
     return state, kind
 
 
@@ -344,13 +358,23 @@ def main():
     if not url:
         return print("the desk is not set up")
     desk = Desk(url, os.environ["DESK_ROBOT_KEY"], [os.environ[k] for k in ("DESK_ACCESS_ID", "DESK_ACCESS_SECRET") if os.environ.get(k)])
-    jobs = [m["id"] for m in desk.ask("GET").json() if m["state"] == "job"]
-    print(len(jobs), "to make")
-    recs = analyse.load() if jobs else []
-    for i in reversed(jobs):  # oldest first
-        state, kind = job(desk, i, datetime.now(timezone.utc), recs)
-        notify(f"Your {kind} is ready" if state == "ready" else "The desk needs you", "Open the desk to see it." if state == "ready" else "A piece could not be made. Open the desk to see why.",
-               "package" if state == "ready" else "warning", url)
+    # The desk wakes this run the moment a button is pressed, but its store can take a minute to show a new item everywhere: look again until it is there.
+    until, seen, recs = time.monotonic() + (WAIT if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" else 0), set(), None
+    while True:
+        jobs, before = [m["id"] for m in desk.ask("GET").json() if m["state"] == "job" and m["id"] not in seen], len(seen)
+        for i in reversed(jobs):  # oldest first
+            recs = analyse.load() if recs is None else recs
+            state, kind = job(desk, i, datetime.now(timezone.utc), recs)
+            if not state:
+                continue
+            seen.add(i)
+            notify(f"Your {kind} is ready" if state == "ready" else "The desk needs you", "Open the desk to see it." if state == "ready" else "A piece could not be made. Open the desk to see why.",
+                   "package" if state == "ready" else "warning", url)
+        if len(seen) == before:  # after making something it looks once more, for what was sent meanwhile
+            if seen or time.monotonic() >= until:
+                break
+            time.sleep(10)
+    print(len(seen), "made")
 
 
 if __name__ == "__main__":

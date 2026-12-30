@@ -21,7 +21,10 @@ order = lambda state="reserve", kind="", key=None: {"json": {"key": key or base6
 for name, who in {"no sign-in": {"x-test-as": "nobody"}, "an address not on the list": {"x-test-as": "stranger@example.test"}, "a sign-in without an address": {"x-test-as": ""},
                   "a wrong robot key": {"x-robot-key": "guess"}, "an empty robot key": {"x-robot-key": ""}, "a robot key without the sign-in": ROBOT | {"x-test-as": "nobody"}}.items():
     ask(403, f"{name} is refused", "GET", "items", who)
-r, j = new(), new()
+r, j, j2 = new(), new(), new()
+wakes = lambda: requests.get(URL.replace("/api/", "/_wake"), timeout=30).json()["n"]
+refuse = lambda yes: requests.put(URL.replace("/api/", "/_wake"), data=b"refuse" if yes else b"", timeout=30)
+refuse(False)
 ask(403, "another website cannot act", "POST", f"items/{r}", headers={"sec-fetch-site": "cross-site"}, **order())
 ask(400, "a file without an end date is refused", "PUT", f"items/{r}/in/0/0", data=b"x")
 ask(400, "a made-up end date is refused", "PUT", f"items/{r}/in/0/0?keep=forever", data=b"x")
@@ -40,7 +43,15 @@ for method, path in (("GET", f"items/{r}"), ("GET", f"items/{r}/in/0/0"), ("DELE
 if any(m["id"] == r for m in ask(200, "the robot sees only jobs", "GET", "items", ROBOT).json()):
     bad.append("the robot sees a reserve")
 ask(200, "a job's file goes in", "PUT", f"items/{j}/in/0/0?keep=job", data=b"job")
-ask(200, "a job is saved", "POST", f"items/{j}", **order("job", "post"))
+if wakes():
+    bad.append("something other than a job woke the robot")
+if ask(200, "a job is saved", "POST", f"items/{j}", **order("job", "post")).json().get("woken") is not True or wakes() != 1:
+    bad.append("the job did not wake the robot once")
+refuse(True)
+if ask(200, "a job is saved even when the robot cannot be woken", "POST", f"items/{j2}", **order("job", "post")).json().get("woken") is not False:
+    bad.append("the page was not told that the robot sleeps")
+refuse(False)
+ask(200, "wiping works", "DELETE", f"items/{j2}")
 ask(403, "the robot cannot delete", "DELETE", f"items/{j}", ROBOT)
 ask(403, "the robot cannot change the original files", "PUT", f"items/{j}/in/0/0?keep=job", ROBOT, data=b"x")
 ask(200, "the robot reads its job", "GET", f"items/{j}/in/0/0", ROBOT)

@@ -127,6 +127,29 @@ class Desk(unittest.TestCase):
         with mock.patch("sys.stdout", out):
             state, _ = desk.job(d, "0" * 32, NOW, RECS)
         self.assertEqual(state, "failed"); self.assertNotIn("SECRET", out.getvalue() + str(d.ask.call_args))
+    def run_main(self, lists, states, event="workflow_dispatch"):
+        """Runs the robot against a store that shows `lists` one after another (the last one stays), with a clock that only moves when it sleeps."""
+        clock, lists, states = [0], list(lists), iter(states)
+        d = mock.Mock()
+        d.ask.side_effect = lambda *a: mock.Mock(json=lambda: [{"id": i, "state": "job"} for i in (lists.pop(0) if len(lists) > 1 else lists[0])])
+        with mock.patch.object(desk, "Desk", return_value=d), mock.patch.object(desk, "job", side_effect=lambda *a: (next(states), "post")) as job, \
+                mock.patch.object(desk.analyse, "load", return_value=[]), mock.patch("autopost.__main__.notify") as told, mock.patch("sys.stdout", io.StringIO()), \
+                mock.patch.object(desk.time, "monotonic", lambda: clock[0]), mock.patch.object(desk.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s)), \
+                mock.patch.dict("os.environ", {"DESK_URL": "https://example.test", "DESK_ROBOT_KEY": "x", "GITHUB_EVENT_NAME": event}):
+            desk.main()
+        return [c[0][1] for c in job.call_args_list], told.call_count, clock[0]
+    def test_a_woken_run_waits_for_its_job(self):
+        self.assertEqual(self.run_main([[], [], ["a"]], ["ready"]), (["a"], 1, 20))
+        self.assertEqual(self.run_main([[]], []), ([], 0, desk.WAIT))
+        self.assertEqual(self.run_main([[]], [], "schedule"), ([], 0, 0))
+    def test_a_job_sent_meanwhile_is_made_and_none_twice(self):
+        self.assertEqual(self.run_main([["a"], ["b", "a"]], ["ready", "failed"]), (["a", "b"], 2, 0))
+    def test_a_job_that_is_not_there_yet_is_tried_again(self):
+        self.assertEqual(self.run_main([["a"]], [None, "ready"]), (["a", "a"], 1, 10))
+    def test_a_wiped_job_is_left_alone(self):
+        d = mock.Mock()
+        d.ask.side_effect = desk.Gone
+        self.assertEqual(desk.job(d, "0" * 32, NOW, RECS)[0], None); self.assertEqual(d.ask.call_count, 1)
 
 
 if __name__ == "__main__":

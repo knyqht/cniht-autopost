@@ -14,6 +14,7 @@ import requests
 from PIL import Image
 
 API = "https://api.dvidshub.net"
+SITE = "https://github.com"  # the website the key was registered for: DVIDS refuses a key used without naming it
 DISCLAIMER = "The appearance of U.S. Department of War (DoW) visual information does not imply or constitute DoW endorsement."
 # the US command that covers each watched region
 COMMAND = {"Caribbean and Florida": "USSOUTHCOM", "Middle East": "USCENTCOM", "Eastern Europe": "USEUCOM", "Taiwan and East Asia": "USPACOM",
@@ -41,7 +42,10 @@ def usable(a, event):
 def ask(path, **q):
     """One question to the library. Errors never carry the address, because it holds the key."""
     try:
-        r = requests.get(f"{API}/{path}", params=q | {"api_key": os.environ["DVIDS_KEY"].strip()}, timeout=20)
+        for headers in ({"Referer": SITE}, {}):  # a key without a website needs none
+            r = requests.get(f"{API}/{path}", params=q | {"api_key": os.environ["DVIDS_KEY"].strip()}, headers=headers, timeout=20)
+            if r.status_code != 403:
+                break
     except requests.RequestException as x:
         raise RuntimeError(f"DVIDS could not be reached ({type(x).__name__})") from None
     if r.status_code != 200:
@@ -121,7 +125,8 @@ def main():
     try:
         ask("search", type="video", max_results=1)
     except (RuntimeError, KeyError, ValueError) as x:
-        raise SystemExit(f"FAILED: {x}." + (" The key was refused." if "403" in str(x) else ""))
+        shape = "does" if os.environ["DVIDS_KEY"].strip().startswith("key-") else "does NOT"
+        raise SystemExit(f"FAILED: {x}." + (f" The key was refused, both as {SITE} and without a website. The saved value {shape} start with key-." if "403" in str(x) else ""))
     print("OK: DVIDS accepts the key.")
     got = None
     for region in COMMAND:

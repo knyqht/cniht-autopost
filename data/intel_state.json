@@ -24,9 +24,15 @@
    "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/03-pizza-carousel.zip",
    "kind": "carousel",
    "first": "Does the Pentagon Pizza Index work? We counted."
+  },
+  "04-pizza-index-reel": {
+   "at": "2026-12-30T15:15:30+00:00",
+   "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/04-pizza-index-reel.zip",
+   "kind": "reel",
+   "first": "Does the Pentagon Pizza Index work? We counted."
   }
  },
  "tries": {},
- "last_day": "",
+ "last_day": "2026-12-30",
  "last_report": ""
 }

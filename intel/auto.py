@@ -25,11 +25,12 @@ def day(d):
 
 
 def satellite(folder, now, state, handle):
-    """Newest clear pass of the next place in line, beside a clear one from at least 20 days earlier."""
-    from . import satellite as S
+    """Reel: the newest clear pass of the next place in line, and how it differs from a clear one at least 20 days earlier. The place is the subject here."""
+    from . import pieces as P, satellite as S
     seen = state["posted"]
     order = sorted(PLACES, key=lambda p: max((v["at"] for k, v in seen.items() if k.startswith(f"satellite-{p['id']}-")), default=""))
-    W, H, M = 1080, 1350, 80
+    R = P.Size(True)
+    W, H = R.W, R.H
     stop = time.monotonic() + 300  # a slow server must not hold up the hourly run
     for p in order[:4]:
         if time.monotonic() > stop:
@@ -49,33 +50,17 @@ def satellite(folder, now, state, handle):
     else:
         raise Skip("no clear satellite pair")
     t1 = datetime.fromisoformat(o["at"])
-    fade = Image.linear_gradient("L").resize((W, H)).point(lambda v: min(255, max(0, round((v - 120) * 2.6))))
     apart = (t2.date() - t1.date()).days  # calendar days, to match the dates shown
-    shots = {x["at"]: S.picture(x, b, W, H) for x in (a, o)}
-    if any(S.hole(im) > .01 for im in shots.values()):
+    big, before = S.picture(a, b, round(W * 1.15), round(H * 1.15)), S.picture(o, b, W, H)
+    if any(S.hole(im) > .01 for im in (big, before)):
         raise Skip(f"part of the {p['id']} picture is missing")
-    slides = []
-    for i, (x, head, sub) in enumerate(((a, p["name"], f"Seen from space on {day(t2)}"),
-                                        (o, f"The same place, {apart} days earlier", f"{day(t1)}. Swipe back and compare.")), 1):
-        im = Image.composite(D.canvas(W, H), shots[x["at"]], fade)
-        D.chip(im, (M, 80), day(datetime.fromisoformat(x["at"])).upper(), 34)
-        y = D.write(im, (M, 975), head, 78, W - 2 * M, gap=1.08)
-        D.write(im, (M, y + 14), sub, 34, W - 2 * M, "mono")
-        D.footer(im, f"Copernicus Sentinel data {t2.year}", handle, f"{i}/3")
-        slides.append(im)
-    im = D.canvas(W, H)
-    D.write(im, (M, 80), "WHY THIS PLACE", 30, W - 2 * M, "mono", D.HOT)
-    y = D.write(im, (M, 150), p["why"], 70, W - 2 * M, gap=1.12)
-    y = D.write(im, (M, y + 60), "What the pictures can show", 46, W - 2 * M, fill=D.HOT)
-    D.write(im, (M, y + 20), "Large ships, docks, water and new building work. Each dot is 10 metres wide, so people, cars and small damage "
-            "are invisible.", 40, W - 2 * M, "mono", D.INK, 1.35)
-    D.footer(im, f"Copernicus Sentinel data {t2.year}", handle, "3/3")
-    slides.append(im)
-    for i, im in enumerate(slides, 1):
-        im.save(folder / f"slide-{i}.jpg", quality=93, subsampling=0)
+    src, now_at, then_at = f"Copernicus Sentinel data {t2.year}", day(t2).upper(), day(t1).upper()
+    P.reel(folder, [P.space(R, src, handle, big, now_at, p["name"], f"Seen from space on {day(t2)}"),
+                    P.text(R, src, handle, "WHY THIS PLACE", p["why"]),
+                    P.compare(R, src, handle, (before, then_at), (big.resize((W, H), Image.LANCZOS), now_at), "What changed?", f"{apart} days apart, the same place")], R)
     (folder / "caption.txt").write_text(
         f"{p['name']}, seen from space on {day(t2)}, and {apart} days earlier.\n\n{p['why']}\n\n"
-        "Swipe between the two pictures. What changed? Tell us in the comments.\n\nEach dot is 10 metres wide, so only large things show. "
+        "The reel turns the earlier picture into the newer one. What changed? Tell us in the comments.\n\nEach dot is 10 metres wide, so only large things show. "
         f"A difference between two pictures does not tell you why it happened.\n\nContains modified Copernicus Sentinel data {t2.year}.\n\n"
         "Send this to someone who loves maps.\n\n#osint #satellite #geopolitics #maps #shipping", "utf8")
     return f"satellite-{p['id']}-{a['at'][:10]}"
@@ -201,7 +186,7 @@ def board(folder, now, state, handle):
     res = analyse.judge(recs, at)
     if not analyse.ready(res):
         raise Skip("still learning what is normal")
-    post_daily.build(res, at, folder, handle)
+    post_daily.build(recs, res, at, folder, handle)
     return f"board-{now:%Y-%m-%d}"
 
 

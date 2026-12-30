@@ -43,7 +43,7 @@ class Desk(unittest.TestCase):
 
     def test_someone_elses_file_is_never_used(self):
         bad, slides, cap = self.make(files=[self.file("other", "NOT THIS")])
-        self.assertEqual((bad, len(slides)), ([], 3)); self.assertNotIn("NOT THIS", cap)
+        self.assertEqual((bad, len(slides)), ([], 2)); self.assertNotIn("NOT THIS", cap)
     def test_unknown_owner_is_never_used(self):
         self.assertNotIn("NOT THIS", self.make(files=[self.file("", "NOT THIS")])[2])
     def test_without_a_statement_it_says_unverified(self):
@@ -51,7 +51,7 @@ class Desk(unittest.TestCase):
         self.assertIn("Unverified", cap); self.assertNotIn("Test Office", cap)
     def test_ticked_statement_becomes_the_source(self):
         bad, slides, cap = self.make(backs=[URL])
-        self.assertEqual((bad, len(slides)), ([], 4)); self.assertIn(f"Source: Test Office, {URL}", cap); self.assertNotIn("Unverified", cap)
+        self.assertEqual((bad, len(slides)), ([], 3)); self.assertIn(f"Source: Test Office, {URL}", cap); self.assertNotIn("Unverified", cap)
     def test_unknown_statement_does_not_count(self): self.assertIn("Unverified", self.make(backs=["https://example.test/other"])[2])
     def test_credit_is_given(self): self.assertIn("Credit: A Person", self.make(files=[self.file("permission", "", "A Person")])[2])
     def test_overclaiming_is_held_back(self): self.assertTrue(self.make(headline="An attack is imminent")[0])
@@ -59,6 +59,8 @@ class Desk(unittest.TestCase):
     def test_meme_may_be_one_picture_and_joke(self):
         bad, slides, cap = self.make(type="meme", headline="Breaking: cat confirmed asleep \U0001F639", context="", files=[self.file()])
         self.assertEqual((bad, len(slides)), ([], 1)); self.assertIn("\U0001F639", cap); self.assertLessEqual(cap.count("#"), 5)
+    def test_headline_alone_is_enough(self):
+        bad, slides, _ = self.make(context=""); self.assertEqual((bad, len(slides)), ([], 1))
     def test_meme_of_words_alone(self): self.assertEqual(self.make(type="meme")[0], [])
     def test_hidden_photo_details_are_dropped(self):
         _, slides, _ = self.make(files=[self.file()])
@@ -67,7 +69,7 @@ class Desk(unittest.TestCase):
         seen = []
         with mock.patch.object(design, "footer", lambda im, src, *a, **k: seen.append(src)):
             self.make(backs=[URL], files=[self.file("screenshot", "x")])
-        self.assertEqual(seen, ["", "", "", "Test Office", "Test Office"])
+        self.assertEqual(seen, ["", "", "", "Test Office"])
     def test_longest_texts_stay_on_the_page(self):
         S, low = P.Size(False), []
         real = design.write

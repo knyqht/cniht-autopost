@@ -201,6 +201,50 @@ def space(S, src, handle, picture, chip, head, note):
     return draw
 
 
+def compare(S, src, handle, old, new, head, note):
+    """Two pictures of the same place, each as (picture, date): a line sweeps across and turns the earlier one into the later one."""
+    fade = Image.linear_gradient("L").resize((S.W, S.H)).point(lambda v: min(255, max(0, round((v - 120) * 2.6))))
+    sides = []
+    for im, date in (old, new):
+        im = Image.composite(D.canvas(S.W, S.H), im, fade)
+        D.chip(im, (S.M, S.top), date, 34)
+        y = D.write(im, (S.M, S.bottom - tall(head, 62, S.w, gap=1.08) - tall(note, 34, S.w, "mono") - 20), head, 62, S.w, gap=1.08)
+        D.write(im, (S.M, y + 14), note, 34, S.w, "mono")
+        S.foot(im, src, handle)
+        sides.append(im)
+
+    def draw(q, z):
+        x = round(S.W * min(1, max(0, (z - .25) / .45)))
+        im = sides[0].copy()
+        im.paste(sides[1].crop((0, 0, x, S.H)), (0, 0))
+        if 0 < x < S.W:
+            ImageDraw.Draw(im).rectangle((x - 4, 0, x + 4, S.H), fill=D.HOT)
+        return im
+    draw.live, draw.words, draw.secs = True, 0, 8
+    return draw
+
+
+def board(S, src, handle, label, rows):
+    """One line per signal: (name, small print, word, state). They appear one after the other."""
+    def draw(q, z):
+        im, y = S.page(label, src, handle)
+        d, step = ImageDraw.Draw(im), min(130, (S.bottom - y) // len(rows))
+        for name, small, word, state in rows[:max(1, round(len(rows) * q))]:
+            d.line((S.M, y, S.M + S.w, y), fill=D.LINE, width=2)
+            d.text((S.M, y + 10), name, font=D.font("bold", 34), fill=D.INK)
+            d.text((S.M, y + 52), small, font=D.font("mono", 25), fill=D.MUTE)
+            hot = state in ("up", "down")
+            f = D.font("bold" if hot else "mono", 30)
+            x = S.M + S.w - f.getlength(word)
+            d.text((x, y + 12), word, font=f, fill={"up": D.UP, "down": D.DOWN}.get(state, D.MUTE))
+            if hot:
+                D.arrow(im, x - 40, y + 18, 24, state == "up")
+            y += step
+        return im
+    draw.live, draw.words, draw.secs = False, 0, 9
+    return draw
+
+
 def clip(S, src, handle, shots, chip, head, note):
     """Real footage in the upper part of a reel, with what it is and what it is not below it. `shots` are JPEG frames, one per reel frame."""
     from .footage import picture
@@ -285,7 +329,7 @@ def seconds(draw):
     if getattr(draw, "secs", None):  # a video of the owner plays in full
         return draw.secs
     if getattr(draw, "typed", 0):  # long texts stay readable for a moment after the last letter
-        return min(9, max(building(draw) + 1.8, 1.6 + draw.words / 4))
+        return min(13, max(building(draw) + 1.8, 1.6 + draw.words / 4))
     return min(6.5, max(3.2, 1.6 + draw.words / 4))
 
 

@@ -1,7 +1,7 @@
 """Instant pieces: when a reading stands out, make one at once instead of waiting for the evening piece. Rules: intel/ROBOT.md.
 
-`find` looks for an event. `gather` then collects whatever helps to show it (statement, screenshot, satellite picture, charts), so a piece has as many
-pages as its story needs. `build` makes a reel when the event is best seen moving, otherwise a carousel.
+`find` looks for an event. `gather` then collects what is about that event itself (statement, screenshot, charts of its own counts), so a piece has as
+many pages as its story needs. Pictures that only show the place are never used. `build` makes a reel.
 """
 import json
 import re
@@ -14,8 +14,7 @@ from .collect import SOURCES
 
 FRESH, A_DAY, STRONG = timedelta(hours=12), 3, 4.0
 ET = ZoneInfo("America/New_York")
-PLACES = json.loads((collect.ROOT / "data" / "gazetteer.json").read_text("utf8"))
-# what a statement is about, and the watched region it belongs to
+# what a statement is about, and the watched region it belongs to (only `footage.py` needs the region, and alerts do not use it now)
 TOPICS = {"cuba": ("cuban?s?", "Caribbean and Florida"), "venezuela": ("venezuelan?s?", "Northern South America"), "iran": ("iran(ian)?s?", "Middle East"),
           "yemen": ("yemen|houthis?", "Middle East"), "gaza": ("gaza|hamas", "Middle East"), "israel": ("israelis?|israel", "Middle East"),
           "syria": ("syrian?s?", "Middle East"), "iraq": ("iraqi?s?", "Middle East"), "lebanon": ("lebanon|hezbollah", "Middle East"),
@@ -56,14 +55,6 @@ def topic(*texts):
                 return slug(c)
 
 
-def place(*texts):
-    """A watched place that the statement names as a location, not as a word for its government."""
-    for t in texts:
-        for n, at in PLACES.items():
-            if re.search(rf"\b(?i:(in|at|near|off|over|outside|around|from) (the )?((port|city|harbou?r) of )?){n}\b|\b{n} (State|Province|Governorate|Oblast)\b", t):
-                return n, *at
-
-
 def named(by):
     return by if by.startswith("The ") else f"the {by}"
 
@@ -77,9 +68,8 @@ def official(recs, now):
         t = topic(a["title"], a["text"])
         more = [b for b in items if b is not a and t and topic(b["title"], b["text"]) == t]
         by = a["by"]
-        yield {"key": "official-" + (t or slug(a["title"])), "again": bool(t), "chip": by.upper().removeprefix("THE ") + " SAYS", "head": a["title"], "photo": by.startswith("US D"), "topic": t, "at": when(a),
+        yield {"key": "official-" + (t or slug(a["title"])), "again": bool(t), "chip": by.upper().removeprefix("THE ") + " SAYS", "head": a["title"], "topic": t, "at": when(a),
                "label": "WHAT WAS PUBLISHED", "text": a["text"], "note": f"Published by {named(by)}", "statements": [a, *more[:2]],
-               "region": TOPICS[t][1] if t in TOPICS else None, "place": place(*(x[k] for x in (a, *more) for k in ("title", "text"))),
                "limits": ("This is the publisher's own account. We have not checked it independently.", "First reports often change. Read the full statement before you share."),
                "src": f"{by}, {a['url']}"}
 
@@ -114,19 +104,19 @@ def fighting(recs, now):
             continue  # the last test keeps a story that goes on for days from coming back every day
         t, where = topic(c) or slug(c), ("the " if re.match("United|Neth|Phil|Gaza S|West B|Dem|Dom|Central", c) else "") + c
         said = [a for a in (data(recs[-1], "official") or {}).get("action", []) if topic(a["title"], a["text"]) == t]
-        yield {"key": f"force-{t}", "topic": t, "again": True, "reel": True, "chip": "WORLD NEWS SIGNAL", "head": f"Reports of armed force in {where}: far above normal.", "at": at,
+        yield {"key": f"force-{t}", "topic": t, "again": True, "chip": "WORLD NEWS SIGNAL", "head": f"Reports of armed force in {where}: far above normal.", "at": at,
                "label": "THE READING", "bars": (("Last hour", d["n"]), ("Normal hour" if m >= 2 else "Normal hour (0 or 1)", m)), "series": s, "normal": m, "words": d.get("words"), "statements": said[:2],
                "text": f"{d['n']} news sites reported armed force in {where} within one hour. The usual number is {P.num(m) if m >= 2 else '0 or 1'}.", "note": "Counted from world news, two readings in a row",
-               "place": d.get("place"), "region": TOPICS[t][1] if t in TOPICS else None, "links": d.get("links", []),
+               "links": d.get("links", []),
                "limits": ("A computer reads the news and sorts it by place. It makes mistakes, and it counts reports, not events.", "Many reports can come from one story. Read the reports before you share."),
                "src": "GDELT Project, https://www.gdeltproject.org"}
 
 
 def explosion(recs, now):
     for i, x in fresh_items(recs, now, "quakes", lambda d: [(x["id"], x) for x in d["explosions"] if isinstance(x, dict)], key=lambda v: v[0]):
-        yield {"key": "explosion-" + slug(i), "chip": "SEISMIC EVENT", "head": f"Explosion on the seismic list: {x['place']}", "label": "THE READING", "reel": True,
+        yield {"key": "explosion-" + slug(i), "chip": "SEISMIC EVENT", "head": f"Explosion on the seismic list: {x['place']}", "label": "THE READING",
                "text": f"The US Geological Survey lists this event as \"{x['type']}\", not an earthquake. Magnitude {x['mag']}. Place: {x['place']}.",
-               "at": datetime.fromisoformat(x["at"]), "place": (x["place"], x["lat"], x["lon"]), "note": "Automatic listings are sometimes corrected later",
+               "at": datetime.fromisoformat(x["at"]), "note": "Automatic listings are sometimes corrected later",
                "src": "US Geological Survey",
                "limits": ("Large mining blasts can also be listed as explosions.", "The list does not say who or what caused it.")}
 
@@ -139,7 +129,7 @@ def pizza(recs, now):
     at = datetime.strptime(f"{now.astimezone(ET).year} {d['reading_time'][:-3]}", "%Y %a %b %d %H:%M").replace(tzinfo=ET)
     if not timedelta(0) <= now - at < timedelta(minutes=100):
         return
-    yield {"key": "pizza", "again": True, "reel": True, "chip": "PENTAGON PIZZA INDEX", "head": "Places near the Pentagon are busier than usual.", "photo": True, "at": at,
+    yield {"key": "pizza", "again": True, "chip": "PENTAGON PIZZA INDEX", "head": "Places near the Pentagon are busier than usual.", "at": at,
            "label": "HOW FULL THEY ARE", "rows": sorted(busy.items(), key=lambda x: -x[1]), "note": f"{len(busy)} of {d['of']} tracked places have a reading",
            "text": f"The tracker's level is {d['level']} on a scale from 5 (normal) to 1 (highest), against the same half hour on past days.",
            "limits": ("Between January and July 2026 this index jumped 37 times. 68% of those jumps were around lunch.",
@@ -149,7 +139,7 @@ def pizza(recs, now):
 
 def airspace(recs, now):
     for i, text in fresh_items(recs, now, "airspace", lambda d: [(x["id"], x["text"]) for x in d["washington"]]):
-        yield {"key": "airspace-" + slug(i), "chip": "AIRSPACE NOTICE", "head": "New security flight restriction listed for Washington DC.", "photo": True, "region": "Washington DC",
+        yield {"key": "airspace-" + slug(i), "chip": "AIRSPACE NOTICE", "head": "New security flight restriction listed for Washington DC.", 
                "label": "THE NOTICE", "text": text, "note": f"Notice {i}, US Federal Aviation Administration", "src": "US Federal Aviation Administration, tfr.faa.gov",
                "limits": ("Many of these notices are routine: visits, ceremonies, sports events or renewals.", "The notice does not give the reason beyond its own words.")}
 
@@ -161,7 +151,7 @@ def signal(recs, now):
             continue
         before = next(b for b in analyse.judge([x for x in recs if datetime.fromisoformat(x["at"]) < at], now) if b["key"] == r["key"])
         if before["state"] == "up":
-            yield {"key": slug(r["key"]), "again": True, "reel": True, "signal": r["key"], "normal": r["normal"], "chip": "SIGNAL ALERT", "head": f"{r['label']}: far above normal.", "at": at, "label": "THE READING",
+            yield {"key": slug(r["key"]), "again": True, "signal": r["key"], "normal": r["normal"], "chip": "SIGNAL ALERT", "head": f"{r['label']}: far above normal.", "at": at, "label": "THE READING",
                    "bars": (("Now", r["value"]), ("Normal at this hour", r["normal"])), "unit": r["unit"], "note": "Two readings in a row",
                    "text": f"{P.num(r['value'])} {r['unit']} now. The usual figure at this hour is {P.num(r['normal'])}, from the last {r['days']} days on record.",
                    "limits": ("A high count does not say why. Exercises, weather and better coverage can all raise it.", "One signal alone proves nothing about what comes next."),
@@ -205,20 +195,12 @@ def day(t):
     return f"{t.day} {t:%B %Y}"
 
 
-def aircraft(recs, now, region, days=7):
-    """Recent counts of military aircraft in a region, or None while there is too little to draw."""
-    s = [(datetime.fromisoformat(r["at"]), d["regions"][region]["all"]) for r in recs if (d := data(r, "aircraft")) and region in d["regions"]]
-    s = [(t, v) for t, v in s if now - t < timedelta(days=days)]
-    return s if len(s) >= 24 and s[-1][0] - s[0][0] > timedelta(hours=24) and max(v for _, v in s) >= 3 else None
-
-
 def gather(e, recs, now, S, handle):
-    """Every page that has real material behind it. A source that fails only costs its own page. Returns (pages, credits)."""
-    from .post_daily import PHOTO
+    """Every page that has real material about the event itself. A source that fails only costs its own page. Returns (pages, credits, time)."""
     src, at = re.split(r", (?=https?:|\w+\.gov)", e["src"])[0], e.get("at", now)
     et = at.astimezone(ET)
     stamp = f"{day(et)}, {et:%I:%M %p} ET".replace(", 0", ", ")
-    pages, credits = [P.cover(S, src, handle, e["chip"], e["head"], stamp, PHOTO if e.get("photo") else None, "Photo: USGS" if e.get("photo") else "")], []
+    pages, credits = [P.cover(S, src, handle, e["chip"], e["head"], stamp)], []
 
     def add(what, make):
         try:
@@ -228,50 +210,13 @@ def gather(e, recs, now, S, handle):
         except Exception as x:
             print("page left out:", what, type(x).__name__, x)
 
-    def seen_from_space():
-        from . import satellite as X
-        name, la, lo = e["place"]
-        w, h = round(S.W * 1.15), round(S.H * 1.15)
-        b = X.box(la, lo, 6, h / w)
-        a = X.newest_clear(b, f"{now - timedelta(30):%Y-%m-%d}", f"{now:%Y-%m-%d}")
-        if not a:
-            return print("no clear satellite picture of", name)
-        im, t = X.picture(a, b, w, h), datetime.fromisoformat(a["at"]).replace(tzinfo=timezone.utc)
-        if X.hole(im) > .01:
-            return print("satellite picture incomplete:", name)
-        when = "before" if t < at else "after"
-        credits.append(f"Contains modified Copernicus Sentinel data {t.year}. The satellite picture is from {day(t)}, {when} this was published.")
-        return P.space(S, f"Copernicus Sentinel data {t.year}", handle, im, day(t).upper(), name if len(name) < 60 else name[:57] + "...",
-                       f"Seen from space {when} the event was published. It shows the place, not the event.")
-
-    def footage():
-        import tempfile
-        from . import footage as F
-        clip = F.find(e["region"], at.date())
-        if not clip:
-            return
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
-            path = collect.Path(t) / "clip.mp4"
-            F.fetch(clip["file"], path)
-            shots = F.frames(path, S.W, 1240, P.FPS)
-        on = F.filmed(clip)
-        ago = (at.date() - on).days
-        credits.append(f"Video: \"{F.title(clip)}\", filmed {day(on)}, released by the US military. It is file footage and does not show the event. {clip['url']}\n{F.DISCLAIMER}")
-        return P.clip(S, "Video: US military, DVIDS", handle, shots, f"FILE FOOTAGE, {day(on).upper()}", F.title(clip),
-                      f"Released by the US military. Filmed {ago} day{'s' * (ago != 1)} earlier. It does not show the event itself.")
-
     def shots(a):
-        """Screenshots of the page: its headline, then its first paragraphs. True if there is at least one."""
+        """Screenshots of the page: its headline, then its first paragraphs. True if they carry the words, so no text page is needed.
+        A reel shows only the headline: a page of small print cannot be read in a few seconds, so its words are typed out instead."""
         got = P.screenshot(a["url"], " ".join(re.split(r"[^\w :]", a["title"])[0].split()[:5])) or []
-        for im, label in zip(got, ("THE STATEMENT ITSELF", "IN ITS OWN WORDS")):
+        for im, label in zip(got[:1] if S.reel else got, ("THE STATEMENT ITSELF", "IN ITS OWN WORDS")):
             pages.append(P.paper(S, "whitehouse.gov", handle, label, im, f"Screenshot of whitehouse.gov, {day(now)}"))
-        return bool(got)
-
-    def flights():
-        if s := aircraft(recs, now, e["region"]):
-            credits.append("Aircraft counts: adsb.lol (ODbL).")
-            return P.chart(S, "Data: adsb.lol (ODbL)", handle, "WHAT OUR COUNTS SHOW", f"Military aircraft in view: {e['region']}", s, median(v for _, v in s), "now",
-                           "Only aircraft that broadcast. This does not show a link to the event.", ET)
+        return bool(got) and not S.reel
 
     def history():
         s = e.get("series") or [(t, v) for t, v in analyse.series(recs, e["signal"]) if now - t < timedelta(days=14)]
@@ -293,8 +238,6 @@ def gather(e, recs, now, S, handle):
         return len(r) >= 3 and P.text(S, "Sources in caption", handle, "THE OTHER SIGNALS", ("Also above normal: " + ", ".join(up) + ".") if up else
                                       f"None of the other {len(r)} signals we could check is above normal.", "Each one is compared with its own past days")
 
-    if S.reel and e.get("statements") and e.get("region"):
-        add("footage", footage)
     if e.get("rows"):
         add("places", lambda: P.bars(S, src, handle, e["label"], "How full each place is, in percent", e["rows"][:7], "%", 100, e["note"]))
         add("level", lambda: P.text(S, src, handle, "THE LEVEL", e["text"]))
@@ -312,13 +255,15 @@ def gather(e, recs, now, S, handle):
         if e.get("signal"):
             add("others", others)
     if e.get("statements") or not (e.get("rows") or e.get("bars")):
-        shown = False
-        for a in e.get("statements", ()):
+        seen = False
+        for a in e.get("statements", ())[:2 if S.reel else 3]:  # a third one makes a reel too long to watch
             if a["url"] not in e["src"]:
                 credits.append(f"Also: {a['by']}, {a['url']}")
             try:
-                if a["url"].startswith("https://www.whitehouse.gov/") and not shown and (shown := shots(a)):
-                    continue  # the screenshots carry the same words
+                if a["url"].startswith("https://www.whitehouse.gov/") and not seen:
+                    seen = True
+                    if shots(a):
+                        continue
             except Exception as x:
                 print("page left out: screenshot", type(x).__name__, x)
             add("text", lambda: P.text(S, a["by"], handle, "WHAT WAS PUBLISHED", a["text"],
@@ -327,20 +272,9 @@ def gather(e, recs, now, S, handle):
             add("text", lambda: P.text(S, src, handle, e["label"], e["text"], e["note"]))
         if e.get("listed"):
             add("list", lambda: P.points(S, src, handle, "THE FULL LIST", f"{len(e['listed'])} places on level 4", (", ".join(e["listed"]) + ".",)))
-    if e.get("place"):
-        add("satellite", seen_from_space)
     if e.get("topic") and not e.get("series"):
         add("coverage", coverage)
-    if e.get("region"):
-        add("aircraft", flights)
-    if not S.reel:  # a reel ends on its last real page; the same words are always in the caption
-        pages.append(P.points(S, src, handle, "BEFORE YOU SHARE", "What this does not tell you.", e["limits"]))
     return pages, credits, stamp
-
-
-def as_reel(e):
-    """Moving charts and pictures suit a reel. A statement is for reading, so it stays a carousel unless its place can be shown and there is little to read."""
-    return bool(e.get("reel")) or bool(e.get("place") and len(e.get("statements", ())) == 1 and not e["statements"][0]["url"].startswith("https://www.whitehouse.gov/"))
 
 
 def licences(e):
@@ -350,11 +284,11 @@ def licences(e):
 
 
 def build(e, recs, now, folder, handle):
-    S = P.Size(as_reel(e))
+    S = P.Size(True)
     pages, credits, stamp = gather(e, recs, now, S, handle)
-    (P.reel if S.reel else P.carousel)(folder, pages[:10], S)
+    P.reel(folder, pages[:10], S)
     readings = "\n".join(f"{n}: {v}%" for n, v in e.get("rows", ()))
     (folder / "caption.txt").write_text(
         f"{e['head']}\n\n{stamp}. {e['note']}.\n\n{e['text']}\n\n" + (readings + "\n\n" if readings else "") + " ".join(e["limits"])
-        + f"\n\nSource: {e['src']}\n" + "".join(c + "\n" for c in credits + [f"Report: {u}" for u in e.get("links", ())] + licences(e)) + ("Photo: US Geological Survey.\n" if e.get("photo") else "")
+        + f"\n\nSource: {e['src']}\n" + "".join(c + "\n" for c in credits + [f"Report: {u}" for u in e.get("links", ())] + licences(e))
         + "\nSend this to someone who follows the news closely. What do you make of it?\n\n#osint #geopolitics #defense #worldnews #" + (e.get("topic") or "pentagon").replace("-", ""), "utf8")

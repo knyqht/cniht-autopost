@@ -260,11 +260,11 @@ def meme(a, S, think):
 
 
 def info(a, S, recs, now, tmp, think):
-    """The owner's files, with words shaped by their context. A statement they ticked adds what the robot knows about it: its text, the place from space, our counts."""
+    """The owner's files, with words shaped by their context. A statement they ticked adds what the robot knows about it: its text and our counts."""
     items = (A.data(recs[-1], "official") or {}).get("action", []) if recs else []
     said = [x for x in items if x["url"] in a["backs"]][:3]
     w = words(a, said, S.reel, think)
-    head, about = w["headline"], " ".join((a["context"], *w["points"]))  # the context helps to find the topic and the place, and is not shown
+    head, about = w["headline"], " ".join((a["context"], *w["points"]))  # the context helps to find the topic, and is not shown
     today, texts = A.day(now.astimezone(A.ET)), [x[k] for x in said for k in ("title", "text")]
     credits = list(dict.fromkeys(filter(None, map(by, a["files"]))))
     src = f"{said[0]['by']}, {said[0]['url']}" if said else ""
@@ -272,7 +272,7 @@ def info(a, S, recs, now, tmp, think):
     limits = ("This is the publisher's own account. We have not checked it independently." if said else f"We found no official statement for this when we looked on {today}.",
               "First reports often change. Look at the source before you share.")
     e = {"chip": "WHAT WE KNOW" if said else "UNVERIFIED", "head": drawable(head), "label": "IN SHORT", "text": " ".join(w["points"]), "note": f"Written by {HANDLE}, {today}", "at": now, "statements": said,
-         "topic": t, "region": A.TOPICS[t][1] if t in A.TOPICS else None, "place": A.place(head, about, *texts) if said else None, "limits": limits, "src": src}
+         "topic": t, "limits": limits, "src": src}
     rest, more, _ = A.gather(e, recs, now, S, HANDLE)
     photo = next((f for f in a["files"] if f["whose"] != "screenshot"), None)
     if photo:  # a page only ever carries the credit of what is on it: the owner's words never look like somebody else's
@@ -281,9 +281,8 @@ def info(a, S, recs, now, tmp, think):
     cover = P.cover(S, "", HANDLE, e["chip"], e["head"], today, tmp / "cover.png" if photo else None, by(photo) if photo else "")
     mine = [show(S, by(f), LABEL[f["whose"]] or "WHAT IT SHOWS", f, drawable(t)) for f, t in zip(a["files"], w["lines"])]
     short = [P.text(S, "", HANDLE, e["label"], drawable(t), e["note"]) for t in w["points"]]
-    end = [] if S.reel else rest[-1:]  # only a carousel closes with what it does not tell; a reel's caption says it
-    others = rest[1:len(rest) - len(end)] if said else []  # without a statement `gather` only repeats the points
-    pages = [cover, *short, *mine, *others][:9] + end
+    others = rest[1:] if said else []  # without a statement `gather` only repeats the points
+    pages = [cover, *short, *mine, *others][:10]
     cap = [head, f"{today}. " + ("" if said else "Unverified: we found no official statement for this."), w["caption"], " ".join(limits if said else limits[1:]),
            "\n".join([f"Source: {src if said else (', '.join(credits) or 'shown in the pictures')}", *(f"Also: {x['by']}, {x['url']}" for x in said[1:]), *(f"Credit: {c}" for c in credits), *more, *(A.licences(e) if said else ())]),
            "Send this to someone who follows the news. What do you make of it?", "#news #worldnews #explained #currentaffairs"]
@@ -291,11 +290,11 @@ def info(a, S, recs, now, tmp, think):
 
 
 def problems(folder, is_meme):
-    """The robot's own gate. The words may hold a brace or the word None, and a meme makes no claims and may be one picture."""
+    """The robot's own gate. The words may hold a brace or the word None, and a meme makes no claims. One picture is enough."""
     skip = r"unfilled" + (r"|banned|no source|no date" if is_meme else "")
     bad = [p for p in check.problems(folder) if not re.match(skip, p)]
     one = [check.size(s) for s in folder.glob("slide-*.jpg")] == [(1080, 1350)]
-    return [p for p in bad if not (is_meme and one and p.startswith("slides"))]
+    return [p for p in bad if not (one and p.startswith("slides"))]
 
 
 def make(a, reel, folder, recs, now, think):

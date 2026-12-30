@@ -10,6 +10,8 @@ on:
     - cron: "0 3 * * 1"
   workflow_dispatch:
 
+permissions: {}   # it only uses the keys named below
+
 jobs:
   refresh:
     runs-on: ubuntu-latest

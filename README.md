@@ -85,7 +85,7 @@ send and a comment. Instagram allows at most 5 hashtags:
 ## Local preview
 
 ```
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.lock
 python -m autopost preview --n 6
 ```
 

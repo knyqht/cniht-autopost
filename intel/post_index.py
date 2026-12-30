@@ -3,14 +3,13 @@ import json
 import subprocess
 import sys
 import tempfile
-import wave
 from pathlib import Path
 
 import imageio_ffmpeg
-import numpy as np
 from PIL import Image, ImageDraw
 
 from . import design as D
+from . import sounds
 from .events import pizza
 
 ROOT = D.ROOT
@@ -128,22 +127,6 @@ def carousel():
     sheet.save(OUT / "sheet.png")
 
 
-def sound(path, dur, hits, sr=48000):
-    """Quiet low drone with a soft knock on each scene change. Generated here, so nobody else's music is used."""
-    t = np.arange(int(dur * sr)) / sr
-    a = sum(g * np.sin(2 * np.pi * f * t + np.sin(2 * np.pi * r * t)) for f, g, r in
-            ((55, .5, .07), (82.4, .28, .05), (110, .16, .11), (164.8, .06, .09)))
-    a *= .32 * np.minimum(1, t / 1.5) * np.minimum(1, (dur - t) / 1.5)
-    for h in hits:
-        k = t >= h
-        u = t[k] - h
-        a[k] += .5 * np.exp(-u * 7) * np.sin(2 * np.pi * (48 * u + 5 * (1 - np.exp(-u * 18))))
-    a = np.tanh(a) * .8
-    with wave.open(str(path), "wb") as f:
-        f.setnchannels(1), f.setsampwidth(2), f.setframerate(sr)
-        f.writeframes((a * 32767).astype("<i2").tobytes())
-
-
 def reel():
     OUT.mkdir(parents=True, exist_ok=True)
     W, H, M, FPS = 1080, 1920, 90, 30
@@ -192,7 +175,7 @@ def reel():
         return Image.blend(blank, im, ease(u / .35)) if u < .35 else im
     with tempfile.TemporaryDirectory() as tmp:
         wav = Path(tmp) / "a.wav"
-        sound(wav, cuts[-1], cuts[:-1])
+        sounds.track(wav, cuts[-1], cuts[:-1])
         p = subprocess.Popen([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt",
                               "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-i", str(wav), "-c:v", "libx264",
                               "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k",

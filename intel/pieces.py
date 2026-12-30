@@ -46,6 +46,11 @@ def fit(im, xy, text, sizes, width, bottom, kind="bold", gap=1.18, **k):
     return D.write(im, xy, text, s, width, kind, gap=gap, **k)
 
 
+def typed(S, t):
+    """Letters to type out in a reel; 0 for short lines and carousels, which show at once."""
+    return len(t) if S.reel and len(t) >= 45 else 0
+
+
 def cover(S, src, handle, chip, head, stamp, picture=None, credit=""):
     base = D.photo(picture, round(S.W * 1.1), round(S.H * 1.1), .3) if picture else None
     room = S.bottom - 60 - (S.top + (330 if picture else 170))
@@ -70,40 +75,47 @@ def cover(S, src, handle, chip, head, stamp, picture=None, credit=""):
 
 
 def text(S, src, handle, label, body, note=""):
+    n = typed(S, body)
+
     def draw(q, z):
         im, y = S.page(label, src, handle)
-        y = fit(im, (S.M, y), body, (72, 64, 56, 50, 44, 38, 34), S.w, S.bottom - 90, gap=1.25)
+        y = fit(im, (S.M, y), body, (72, 64, 56, 50, 44, 38, 34), S.w, S.bottom - 90, gap=1.25, shown=round(n * q) if n and q < 1 else None)
         D.write(im, (S.M, y + 26), note, 32, S.w, "mono", D.MUTE, 1.3)
         return im
-    draw.live, draw.words = False, len((body + " " + note).split())
+    draw.live, draw.words, draw.typed = False, len((body + " " + note).split()), n
     return draw
 
 
 def points(S, src, handle, label, head, items):
     """A short headline and separate paragraphs."""
+    n = typed(S, "".join(items))
+
     def draw(q, z):
         im, y = S.page(label, src, handle)
         y = D.write(im, (S.M, y), head, 84, S.w, gap=1.08)
         size = next((s for s in (46, 42, 38, 34) if y + sum(48 + tall(t, s, S.w, "mono", 1.35) for t in items) <= S.bottom), 30)
+        left = round(n * q)
         for t in items:
-            y = D.write(im, (S.M, y + 48), t, size, S.w, "mono", D.INK, 1.35)
+            y = D.write(im, (S.M, y + 48), t, size, S.w, "mono", D.INK, 1.35, shown=max(0, left) if n and q < 1 else None)
+            left -= len(t)
         return im
-    draw.live, draw.words = False, len(" ".join((head, *items)).split())
+    draw.live, draw.words, draw.typed = False, len(" ".join((head, *items)).split()), n
     return draw
 
 
 def bars(S, src, handle, label, head, rows, unit="", top=None, note=""):
     """Horizontal bars from zero. The first bar is highlighted unless they all share one scale."""
     peak = top or max(v for _, v in rows) or 1
+    n = typed(S, head)
 
     def draw(q, z):
         im, y = S.page(label, src, handle)
-        y = fit(im, (S.M, y), head, (64, 56, 48, 42), S.w, y + 240, gap=1.12) + 40
+        y = fit(im, (S.M, y), head, (64, 56, 48, 42), S.w, y + 240, gap=1.12, shown=round(n * q) if n and q < 1 else None) + 40
         d, f = ImageDraw.Draw(im), D.font("bold", 40)
         thick = max(24, min(90, (S.bottom - 90 - y) // len(rows) - 86))
-        for i, (n, v) in enumerate(rows):
+        for i, (name, v) in enumerate(rows):
             t = f"{num(v)}{unit}"
-            d.text((S.M, y), n, font=f, fill=D.INK)
+            d.text((S.M, y), name, font=f, fill=D.INK)
             d.text((S.M + S.w - f.getlength(t), y), t, font=f, fill=D.INK)
             d.rectangle((S.M, y + 56, S.M + S.w, y + 56 + thick), fill=D.LINE)
             if v and q:
@@ -111,7 +123,7 @@ def bars(S, src, handle, label, head, rows, unit="", top=None, note=""):
             y += thick + 86
         D.write(im, (S.M, y + 6), note, 32, S.w, "mono", D.MUTE, 1.3)
         return im
-    draw.live, draw.words = False, len((head + note).split()) + 2 * len(rows)
+    draw.live, draw.words, draw.typed = False, len((head + note).split()) + 2 * len(rows), n
     return draw
 
 
@@ -119,10 +131,11 @@ def chart(S, src, handle, label, head, series, normal=None, unit="", note="", zo
     """Readings over real time from a zero line, with holes left open where readings are missing."""
     t0, t1 = series[0][0], series[-1][0]
     peak = max(max(v for _, v in series), normal or 0, 1) * 1.12
+    n = typed(S, head)
 
     def draw(q, z):
         im, y = S.page(label, src, handle)
-        y = fit(im, (S.M, y), head, (72, 64, 56, 48, 42), S.w, y + 300, gap=1.1)
+        y = fit(im, (S.M, y), head, (72, 64, 56, 48, 42), S.w, y + 300, gap=1.1, shown=round(n * q) if n and q < 1 else None)
         x0, y0, x1, y1 = S.M + 70, y + 90, S.M + S.w, S.bottom - 190
         d, f = ImageDraw.Draw(im), D.font("mono", 28)
         px = lambda t: x0 + (x1 - x0) * (t - t0) / (t1 - t0)
@@ -153,7 +166,7 @@ def chart(S, src, handle, label, head, series, normal=None, unit="", note="", zo
                 d.text((x1 - b.getlength(t), y0 - 64), t, font=b, fill=D.INK)
         D.write(im, (S.M, y1 + 66), note, 30, S.w, "mono", D.MUTE, 1.3)
         return im
-    draw.live, draw.words = False, len((head + " " + note).split()) + 4
+    draw.live, draw.words, draw.typed = False, len((head + " " + note).split()) + 4, n
     return draw
 
 
@@ -262,27 +275,37 @@ def carousel(folder, pages, S):
         im.save(folder / f"slide-{i}.jpg", quality=94, subsampling=0)
 
 
+def building(draw):
+    """Seconds a page needs to build up: typing at a steady pace, or the short growth of a chart."""
+    n = getattr(draw, "typed", 0)
+    return min(5, max(1.6, n / 38)) if n else 1.6
+
+
 def seconds(draw):
+    if getattr(draw, "typed", 0):  # long texts stay readable for a moment after the last letter
+        return min(9, max(building(draw) + 1.8, 1.6 + draw.words / 4))
     return min(6.5, max(3.2, 1.6 + draw.words / 4))
 
 
 def reel(folder, pages, S):
-    from .post_index import sound
+    from . import sounds
     secs = [seconds(draw) for draw in pages]
     ease = lambda v: 1 - (1 - min(1, max(0, v))) ** 3
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         wav = Path(tmp) / "a.wav"
         frames = [round(s * FPS) for s in secs]
-        sound(wav, sum(frames) / FPS, [sum(frames[:i]) / FPS for i in range(len(frames))])
+        starts = [sum(frames[:i]) / FPS for i in range(len(frames))]
+        sounds.track(wav, sum(frames) / FPS, starts, [(t, min(building(p), n / FPS)) for t, p, n in zip(starts, pages, frames) if getattr(p, "typed", 0)])
         p = subprocess.Popen([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{S.W}x{S.H}",
                               "-r", str(FPS), "-i", "-", "-i", str(wav), "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
                               "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", str(folder / "reel.mp4")], stdin=subprocess.PIPE)
         try:
             for draw, n in zip(pages, frames):
-                build, raw = round(1.6 * FPS), None
+                build, raw = round(building(draw) * FPS), None
+                pace = (lambda v: min(1, v)) if getattr(draw, "typed", 0) else ease
                 for i in range(n):
                     if raw is None or i <= build or draw.live:
-                        raw = draw(ease(i / build), i / n).tobytes()
+                        raw = draw(pace(i / build), i / n).tobytes()
                     p.stdin.write(raw)
         finally:
             p.stdin.close()

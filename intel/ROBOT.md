@@ -4,7 +4,7 @@ Twice an hour: 1) collect the public signals, 2) update how past posts performed
 4) from 19:30 India time, make the day's normal piece if none was made today.
 
 `autopost = false` in `intel.toml` (since 29 December 2026): nothing is posted. The piece goes to the owner as a zip link by ntfy, with its caption,
-and reels come with and without sound. The owner posts it; the robot finds it on Instagram by its first caption line and tracks it from there.
+with one reel in it. The owner posts it; the robot finds it on Instagram by its first caption line and tracks it from there.
 Everything below applies to both ways of working.
 
 ## Alerts (`intel/alert.py`)
@@ -21,7 +21,8 @@ Google Maps crowd and traffic data is never read directly: Google's terms forbid
 
 An alert has as many pages as it has real material (up to 10), and a page whose source fails is left out (`gather` in `intel/alert.py`, drawn by `intel/pieces.py`):
 statements as text, screenshots of whitehouse.gov (not war.gov, which refuses automated readers, and not social media), the newest clear satellite picture
-of the named place with its date and whether it is from before or after, charts of our own counts, past patterns, other signals, and always what it does not tell.
+of the named place with its date and whether it is from before or after, charts of our own counts, past patterns, other signals. Carousels end with what it does not tell; reels do not, their caption carries it.
+In reels, longer texts are typed out letter by letter, with quiet computer typing; page changes get a soft sweep (`intel/sounds.py`). No music.
 Signals, pizza and explosions become reels, because their charts and pictures move. Statements stay carousels for reading, unless there is only one short
 statement and a place to show. Place positions in `data/gazetteer.json`: OpenStreetMap contributors (ODbL).
 

@@ -6,6 +6,12 @@
    "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/01-pizza-reel.zip",
    "kind": "reel",
    "first": "Does the Pentagon Pizza Index work? We counted."
+  },
+  "alert-official-sudan-2026-12-30": {
+   "at": "2026-12-30T10:32:00+00:00",
+   "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/alert-official-sudan-2026-12-30.zip",
+   "kind": "reel",
+   "first": "Foreign Secretary statement on the Rapid Support Forces offensive into Sudan from Ethiopian territory"
   }
  },
  "tries": {},

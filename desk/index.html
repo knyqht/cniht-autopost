@@ -117,11 +117,11 @@ main.wiped { animation:wiped .45s steps(6); }
   </section>
 
   <section>
-    <div id="head-box"><label for="head">Headline</label><input type="text" id="head" maxlength="120" autocomplete="off" placeholder="What happened, in one line"></div>
+    <div id="head-box"><label for="head">Headline</label><input type="text" id="head" maxlength="120" autocomplete="off" placeholder="Leave empty and the robot writes it"></div>
     <label for="context">My context</label>
     <textarea id="context" maxlength="1200" autocomplete="off"></textarea>
     <p class="small" id="context-hint"></p>
-    <label class="tick" id="on-box"><input type="checkbox" id="on" checked><span>Show these words on the meme. Untick to use them only as the caption.</span></label>
+    <label class="tick" id="on-box"><input type="checkbox" id="on" checked><span>Put words on the meme. Untick for the picture alone, with the words in the caption.</span></label>
     <p class="warn" id="warn" role="status"></p>
   </section>
 
@@ -136,7 +136,7 @@ main.wiped { animation:wiped .45s steps(6); }
       <button id="reserve">Keep in reserve</button><button id="wipe" class="risk">Wipe now</button>
     </div>
     <p class="small" id="why"></p>
-    <p class="small">Until you press a button, your files stay only in this tab. Closing it, or leaving it alone for 30 minutes, wipes them. Reserve items are deleted within 30 days. Copies in your phone's gallery are yours to delete.</p>
+    <p class="small">Until you press a button, your files stay only in this tab. Closing it, or leaving it alone for 30 minutes, wipes them. The robot reads your context with an AI model on Cloudflare, which keeps nothing. Reserve items are deleted within 30 days. Copies in your phone's gallery are yours to delete.</p>
   </section>
   <div id="say" role="status" hidden></div>
 </main>
@@ -191,7 +191,7 @@ function drawFiles() {
     thumb.className = "thumb";
     const credit = el("input", { type: "text", maxLength: 40, value: f.credit, placeholder: f.whose === "official" ? "Which office, e.g. NASA" : "Name to credit", autocomplete: "off", oninput: e => { f.credit = e.target.value; ready(); } });
     credit.setAttribute("aria-label", "Credit for file " + (n + 1));
-    const words = el("textarea", { maxLength: 300, value: f.context, placeholder: "What this shows, in your words", autocomplete: "off", oninput: e => { f.context = e.target.value; ready(); check(); } });
+    const words = el("textarea", { maxLength: 300, value: f.context, placeholder: "What this shows, for the robot", autocomplete: "off", oninput: e => { f.context = e.target.value; ready(); check(); } });
     words.setAttribute("aria-label", "My context for file " + (n + 1));
     const chips = el("fieldset", { className: "chips" }, ...Object.entries(WHOSE).filter(([k]) => !(video && k === "screenshot")).map(([k, t]) =>
       el("label", {}, el("input", { type: "radio", name, value: k, checked: f.whose === k, onchange: () => { f.whose = k; drawFiles(); ready(); $("files").querySelector(`[name=${name}]:checked`).focus(); } }), t)));
@@ -218,15 +218,14 @@ function add(list) {
 // ---- what may be pressed, and why not
 function ready() {
   const meme = type() === "meme", text = $("context").value.trim(), head = $("head").value.trim(), usable = files.filter(f => f.whose && f.whose !== "other");
-  $("head-box").hidden = meme; $("on-box").hidden = !meme;
-  $("context-hint").textContent = meme ? "The joke, or a line about it. Emojis go in the caption, not on the picture." : "Your own words, printed on the piece as you write them.";
+  $("on-box").hidden = !meme;
+  $("context-hint").textContent = "Only for the robot, never printed. Tell it the facts, the idea or the mood: it shapes the piece from this and puts what helps in the caption.";
   $("file-hint").textContent = meme ? "A meme also works with words alone." : "Up to 8 files. A reel uses the first 30 seconds of a video; a post uses one still from it.";
-  const words = [meme ? "" : head, text, ...usable.map(f => f.context)].join("\n"), bad = !meme && words.match(BANNED);
-  $("warn").textContent = bad ? `Please reword "${bad[0]}". Info pieces must not predict or overclaim.` : UNDRAWN.test(words) ? "Emojis and non-Latin letters show in the caption only, not on the pictures." : "";
+  const told = text || usable.some(f => f.context.trim()), bad = !meme && head.match(BANNED);
+  $("warn").textContent = bad ? `Please reword "${bad[0]}". Info pieces must not predict or overclaim.` : UNDRAWN.test(head) ? "Emojis and non-Latin letters in the headline do not show on the pictures." : "";
   const why = files.some(f => !f.whose) ? "Say whose each file is first." : files.some(f => ["permission", "official"].includes(f.whose) && !f.credit.trim()) ? "Add who to credit." :
-    words.length > 1400 ? "That is too much text for one Instagram caption. Shorten it to about 1,400 letters in all." :
-    meme && $("on").checked && text.length > 300 ? "Shorten the words on the meme to 300 letters, or use them only as the caption." :
-    meme ? (usable.length || (text && $("on").checked) ? "" : "Add a file you may use, or words to show.") : !head ? "Write a headline first." : !usable.length && !text ? "Add a file you may use, or some context." : bad ? "Reword the marked word first." : "";
+    meme ? (usable.length || ((text || head) && $("on").checked) ? "" : "Add a file you may use, a headline or some context.") :
+    !head && !told ? "Write some context for the robot, or a headline." : !usable.length && !text ? "Add a file you may use, or some context." : bad ? "Reword the marked word first." : "";
   $("why").textContent = why;
   $("post").disabled = $("reel").disabled = busy || !!why;
   $("reserve").disabled = busy || !(files.length || text || head);

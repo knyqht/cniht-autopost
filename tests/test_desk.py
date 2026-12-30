@@ -27,10 +27,18 @@ class Desk(unittest.TestCase):
     def file(self, whose="mine", context="", credit=""):
         return {"n": 1, "parts": 1, "type": "image/jpeg", "whose": whose, "credit": credit, "context": context, "sound": True, "path": self.t / "a.jpg"}
 
+    def think(self, talk):
+        """Stands in for the language model."""
+        self.asked = talk
+        n = len(json.loads(talk[1]["content"])["files"])
+        return json.dumps({"headline": "Written by robot", "points": ["Short point."], "lines": ["Robot line."] * n, "caption": "Robot caption."} | self.says)
+
+    says = {}
+
     def make(self, reel=False, **k):
         a = {"type": "info", "headline": "Lights out", "context": "It was dark.", "show": True, "backs": [], "files": []} | k
         out = Path(tempfile.mkdtemp(dir=self.t))
-        bad = desk.make(copy.deepcopy(a), reel, out, RECS, NOW)
+        bad = desk.make(copy.deepcopy(a), reel, out, RECS, NOW, self.think)
         return bad, sorted(out.glob("slide-*")), (out / "caption.txt").read_text("utf8")
 
     def test_someone_elses_file_is_never_used(self):
@@ -46,10 +54,10 @@ class Desk(unittest.TestCase):
         self.assertEqual((bad, len(slides)), ([], 4)); self.assertIn(f"Source: Test Office, {URL}", cap); self.assertNotIn("Unverified", cap)
     def test_unknown_statement_does_not_count(self): self.assertIn("Unverified", self.make(backs=["https://example.test/other"])[2])
     def test_credit_is_given(self): self.assertIn("Credit: A Person", self.make(files=[self.file("permission", "", "A Person")])[2])
-    def test_overclaiming_is_held_back(self): self.assertTrue(self.make(context="An attack is imminent.")[0])
-    def test_owner_words_may_say_none(self): self.assertEqual(self.make(context="None of {this} is new.")[0], [])
+    def test_overclaiming_is_held_back(self): self.assertTrue(self.make(headline="An attack is imminent")[0])
+    def test_owner_words_may_say_none(self): self.assertEqual(self.make(headline="None of {this} is new.")[0], [])
     def test_meme_may_be_one_picture_and_joke(self):
-        bad, slides, cap = self.make(type="meme", context="Breaking: cat confirmed asleep \U0001F639", files=[self.file()])
+        bad, slides, cap = self.make(type="meme", headline="Breaking: cat confirmed asleep \U0001F639", context="", files=[self.file()])
         self.assertEqual((bad, len(slides)), ([], 1)); self.assertIn("\U0001F639", cap); self.assertLessEqual(cap.count("#"), 5)
     def test_meme_of_words_alone(self): self.assertEqual(self.make(type="meme")[0], [])
     def test_hidden_photo_details_are_dropped(self):
@@ -64,8 +72,9 @@ class Desk(unittest.TestCase):
         S, low = P.Size(False), []
         real = design.write
         with mock.patch.object(design, "write", lambda *a, **k: low.append(real(*a, **k)) or low[-1]):
-            self.make(headline="Word " * 24, context="Some words " * 109, files=[self.file("mine", "Some words " * 27)])
-            self.make(type="meme", context="Some words " * 109, files=[self.file()])
+            self.says = {"points": ["Other text " * 20] * 3, "lines": ["Other text " * 11], "caption": "Other text " * 80}
+            self.make(headline="Word " * 24, files=[self.file("mine", "x")])
+            self.make(type="meme", headline="Word " * 24, files=[self.file()])
         self.assertLess(max(low), S.H - 100)
     def test_sound_sits_at_its_page(self):
         sounds.track(self.t / "s.wav", 3, [0], (), [(1.5, np.full(48000, 9, "<i2"))])
@@ -76,8 +85,36 @@ class Desk(unittest.TestCase):
         with mock.patch.object(P, "reel") as r:
             for backs, n in (([], 2), ([URL], 3)):
                 a = {"type": "info", "headline": "Lights out", "context": "It was dark.", "show": True, "backs": backs, "files": []}
-                desk.make(a, True, self.t, RECS, NOW)
+                desk.make(a, True, self.t, RECS, NOW, self.think)
                 self.assertEqual(len(r.call_args[0][1]), n)
+    def drawn(self, **k):
+        seen, real = [], design.write
+        with mock.patch.object(design, "write", lambda im, xy, text, *a, **kk: seen.append(text) or real(im, xy, text, *a, **kk)):
+            bad, _, cap = self.make(**k)
+        self.assertEqual(bad, [])
+        return " ".join(seen), cap
+    def test_context_is_never_printed(self):
+        for kind in ("meme", "info"):
+            piece, cap = self.drawn(type=kind, headline="", context="PRIVATE note", files=[self.file("mine", "PRIVATE too")])
+            self.assertNotIn("PRIVATE", piece + cap); self.assertIn("Written by robot", piece); self.assertIn("Robot caption.", cap)
+            self.assertIn("PRIVATE note", self.asked[1]["content"]); self.assertIn("PRIVATE too", self.asked[1]["content"])
+    def test_the_owners_headline_stays(self):
+        piece, _ = self.drawn(type="meme", headline="My own joke")
+        self.assertIn("My own joke", piece); self.assertNotIn("Written by robot", piece)
+    def test_a_meme_can_be_the_picture_alone(self):
+        piece, cap = self.drawn(type="meme", headline="", show=False, files=[self.file()])
+        self.assertEqual(piece.strip(), ""); self.assertIn("Robot caption.", cap)
+    def test_bad_words_from_the_writer_go_back(self):
+        a = {"type": "info", "headline": "", "context": "The lights in the old harbour went out on Tuesday evening at 9.", "files": []}
+        good = {"headline": "Harbour goes dark", "points": ["No light since 9."], "lines": [], "caption": "It was Tuesday."}
+        for wrong in ({"headline": ""}, {"points": ["The lights in the old harbour went out on Tuesday."]}, {"points": ["17 people saw it."]}, {"caption": "War is imminent."},
+                      {"points": []}, {"lines": ["one too many"]}, {"headline": "x" * 121}, {"caption": "Dark. #news"}, {"headline": "Dark \U0001F639"}):
+            answers = iter([json.dumps(good | wrong), "no json", "```json\n" + json.dumps(good) + "\n```"])
+            self.assertEqual(desk.words(a, [], True, lambda talk: next(answers)), good, wrong)
+    def test_without_a_writer_the_job_is_held_and_nothing_leaks(self):
+        with mock.patch("time.sleep"), self.assertRaises(desk.Held) as x:
+            desk.words({"type": "meme", "headline": "", "context": "SECRET", "files": []}, [], True, mock.Mock(side_effect=RuntimeError))
+        self.assertNotIn("SECRET", str(x.exception))
     def test_page_and_robot_share_their_lists(self):
         words = re.search(r"const BANNED = /\\b\((.*)\)\\b/i", PAGE)[1]
         self.assertEqual(words, check.BANNED)

@@ -7,7 +7,7 @@ A private page where the owner uploads screenshots, photos or videos and writes 
 - `dev/` tests it on this PC: `python desk/dev/serve.py`, open `/_bridge` and `/`, then `python desk/dev/check_worker.py`. Also `python -m unittest tests.test_desk`.
 
 ## Online (the site since 2026-12-30; the robot's part waits for its keys)
-- Cloudflare worker `cniht-desk` with the KV store `cniht-desk`. Access app `cniht desk` covers the whole worker: `Owner only` (code by email) and `Robot` (service token).
+- Cloudflare worker `cniht-desk` with the KV store `cniht-desk`. Access app `cniht desk` covers the whole worker: `Owner only` (passkey, or a code by email as the backup) and `Robot` (service token).
 - Worker secrets: `OWNERS` (allowed addresses), `DESK_KEY` (made on Cloudflare, never seen by anyone; replacing it makes everything stored unreadable),
   `ROBOT_KEY` (set by the owner, same value as GitHub's `DESK_ROBOT_KEY`).
 - GitHub secrets: `DESK_URL`, `DESK_ROBOT_KEY`, `DESK_ACCESS_ID`, `DESK_ACCESS_SECRET`. With all of them set, uncomment the schedule in `desk.yml`.

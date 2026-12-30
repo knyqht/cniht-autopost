@@ -263,11 +263,13 @@ def carousel(folder, pages, S):
 
 
 def seconds(draw):
-    return min(6.5, max(3.2, 1.6 + draw.words / 4))
+    return getattr(draw, "secs", None) or min(6.5, max(3.2, 1.6 + draw.words / 4))
 
 
-def reel(folder, pages, S):
-    from .post_index import sound
+def reel(folder, pages, S, sound=None):
+    """`sound` writes the sound track: (wav path, seconds, start of each page). The default is the quiet generated one."""
+    from . import post_index
+    sound = sound or post_index.sound
     secs = [seconds(draw) for draw in pages]
     ease = lambda v: 1 - (1 - min(1, max(0, v))) ** 3
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:

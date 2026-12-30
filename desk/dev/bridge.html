@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8"><title>bridge</title><body style="font:16px system-ui;padding:20px">Test bridge. Keep this tab open.
+<script type="module">
+// Stand-ins for what Cloudflare provides: the store, the sign-in and the clock. The worker itself is the real file.
+const real = Date.now, me = real(); window.skip = 0; Date.now = () => real() + window.skip * 1000;
+const data = window.store = new Map(), alive = k => { const v = data.get(k); if (v && v.expiration <= Date.now() / 1000) data.delete(k); return data.get(k); };
+const STORE = {
+  async put(k, value, { expiration, metadata }) { if (!(expiration > Date.now() / 1000 + 60)) throw Error("no end date"); if (JSON.stringify(metadata ?? null).length > 1024) throw Error("metadata too long"); data.set(k, { value, expiration, metadata }); },
+  async get(k, type) { const v = alive(k)?.value; return v && type === "stream" ? new Blob([v]).stream() : v ?? null; },
+  async getWithMetadata(k) { const v = alive(k); return { value: v?.value ?? null, metadata: v?.metadata ?? null }; },
+  async delete(k) { data.delete(k); },
+  async list({ prefix, cursor = 0 }) { const all = [...data.keys()].filter(k => k.startsWith(prefix) && alive(k)).sort(), keys = all.slice(0, 1000).map(name => ({ name, metadata: data.get(name).metadata })); return { keys, list_complete: all.length <= 1000, cursor: 1 }; },
+};
+const env = { STORE, OWNERS: "owner@example.test", ROBOT_KEY: "test-robot", DESK_KEY: btoa("0123456789abcdef0123456789abcdef"), READINGS: location.origin + "/_readings/" };
+const worker = (await import("/_worker.js")).default;
+async function serve() {
+  for (;;) {
+    try {
+      const r = await fetch("/_next?" + me); if (r.status !== 200) continue;
+      const n = r.headers.get("x-n"), h = JSON.parse(r.headers.get("x-head")), body = await r.arrayBuffer();
+      const headers = new Map(Object.entries(h.headers)), as = h.headers["x-test-as"] ?? "owner@example.test"; // browsers drop some headers from a Request, so the worker reads this copy
+      const q = new Request(h.url, { method: h.method, body: body.byteLength ? body : undefined });
+      Object.defineProperty(q, "headers", { value: { get: k => headers.get(k) ?? null, has: k => headers.has(k) } });
+      const a = await worker.fetch(q, env, { access: as === "nobody" ? undefined : { getIdentity: async () => ({ email: as }) } });
+      await fetch("/_answer/" + n, { method: "POST", headers: { "x-head": JSON.stringify({ status: a.status, headers: Object.fromEntries(a.headers) }) }, body: await a.arrayBuffer() });
+    } catch (e) { console.error(e); await new Promise(f => setTimeout(f, 500)); }
+  }
+}
+for (let i = 0; i < 3; i++) serve();
+document.body.append(" Ready.");
+</script>

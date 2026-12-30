@@ -1,0 +1,77 @@
+"""The desk on this PC only, for testing: python desk/dev/serve.py, then open http://localhost:8787/_bridge and http://localhost:8787/
+The real worker.js runs inside the bridge tab, with a store that lives in that tab's memory. Nothing is saved and nothing goes online."""
+import json
+import queue
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+WAITING, ANSWERS, COUNT, NEWEST = queue.Queue(), {}, iter(range(1, 1 << 40)), [""]
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def reply(self, status, headers, body):
+        self.send_response(status)
+        for k, v in headers.items():
+            self.send_header(k, v)
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def handle_all(self):
+        body = self.rfile.read(int(self.headers.get("content-length") or 0))
+        path = self.path.split("?")[0]
+        if path == "/_bridge":
+            return self.reply(200, {"content-type": "text/html"}, (HERE / "bridge.html").read_bytes())
+        if path == "/_page":
+            return self.reply(200, {"content-type": "text/plain; charset=utf-8", "cache-control": "no-store"}, (HERE.parent / "index.html").read_bytes())
+        if path == "/_font":
+            return self.reply(200, {}, (ROOT / "intel" / "fonts" / "ChakraPetch-Bold.ttf").read_bytes())
+        if path == "/_worker.js":
+            code = (HERE.parent / "worker.js").read_text("utf8").replace('import PAGE from "./index.html";', 'const PAGE = await (await fetch("/_page")).text();')
+            code = code.replace('import FONT from "../intel/fonts/ChakraPetch-Bold.ttf";', 'const FONT = await (await fetch("/_font")).arrayBuffer();')
+            return self.reply(200, {"content-type": "text/javascript", "cache-control": "no-store"}, code.encode())
+        if path.startswith("/_readings/"):
+            f = ROOT / "data" / "signals" / Path(path).name
+            return self.reply(200, {}, f.read_bytes()) if f.exists() else self.reply(404, {}, b"")
+        if path == "/_next":
+            me = self.path.split("?")[-1]
+            NEWEST[0] = max(NEWEST[0], me)
+            for _ in range(40):  # a bridge tab that was reloaded must not take requests any more
+                try:
+                    if me != NEWEST[0]:
+                        return self.reply(204, {}, b"")
+                    n, head, b = WAITING.get(timeout=.25)
+                    break
+                except queue.Empty:
+                    pass
+            else:
+                return self.reply(204, {}, b"")
+            return self.reply(200, {"x-n": str(n), "x-head": json.dumps(head)}, b)
+        if path.startswith("/_answer/"):
+            slot = ANSWERS[int(path.split("/")[-1])]
+            slot[1] = (json.loads(self.headers["x-head"]), body)
+            slot[0].set()
+            return self.reply(200, {}, b"")
+        n, slot = next(COUNT), [threading.Event(), None]
+        ANSWERS[n] = slot
+        WAITING.put((n, {"method": self.command, "url": f"http://localhost:8787{self.path}", "headers": {k.lower(): v for k, v in self.headers.items()}}, body))
+        ok = slot[0].wait(60)
+        del ANSWERS[n]
+        if not ok:
+            return self.reply(504, {}, b"Open /_bridge in another tab first.")
+        head, body = slot[1]
+        self.reply(head["status"], head["headers"], body)
+
+    do_GET = do_PUT = do_POST = do_DELETE = handle_all
+
+
+if __name__ == "__main__":
+    ThreadingHTTPServer(("127.0.0.1", 8787), Handler).serve_forever()

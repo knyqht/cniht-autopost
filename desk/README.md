@@ -1,0 +1,14 @@
+# The desk
+A private page where the owner uploads screenshots, photos or videos and writes the context, and gets a post, a reel or a meme back.
+
+- `index.html` the page. Files stay in the open tab until a button is pressed; closing the tab or 30 idle minutes wipes them. It encrypts before sending.
+- `worker.js` the site and its locked store on Cloudflare. End dates: reserve 30 days, orders 2, finished pieces 3. Wiping deletes the item's key first.
+- `../intel/desk.py` the robot's part, run by `.github/workflows/desk.yml`. It never prints anything about an item, because that log is public.
+- `dev/` tests it on this PC: `python desk/dev/serve.py`, open `/_bridge` and `/`, then `python desk/dev/check_worker.py`. Also `python -m unittest tests.test_desk`.
+
+## Online (the site since 2026-12-30; the robot's part waits for its keys)
+- Cloudflare worker `cniht-desk` with the KV store `cniht-desk`. Access app `cniht desk` covers the whole worker: `Owner only` (code by email) and `Robot` (service token).
+- Worker secrets: `OWNERS` (allowed addresses), `DESK_KEY` (made on Cloudflare, never seen by anyone; replacing it makes everything stored unreadable),
+  `ROBOT_KEY` (set by the owner, same value as GitHub's `DESK_ROBOT_KEY`).
+- GitHub secrets: `DESK_URL`, `DESK_ROBOT_KEY`, `DESK_ACCESS_ID`, `DESK_ACCESS_SECRET`. With all of them set, uncomment the schedule in `desk.yml`.
+- When changing the worker, keep its secrets (`keep_bindings: ["secret_text"]` in the API) and check from outside that a stranger still gets only the login page.

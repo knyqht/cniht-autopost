@@ -1,0 +1,11 @@
+{
+  // Set up: see README.md in this folder. Secrets are never written here.
+  "name": "cniht-desk",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "rules": [{ "type": "Data", "globs": ["**/*.ttf"] }],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false }, // no visit logs
+  "kv_namespaces": [{ "binding": "STORE", "id": "a3efac17eaa84189b1f7c82c3f5958dc" }]
+}

@@ -1,0 +1,57 @@
+"""Tries the real worker.js for ways in. Start serve.py and open /_bridge first: python desk/dev/check_worker.py"""
+import base64
+import secrets
+
+import requests
+
+URL, bad = "http://127.0.0.1:8787/api/", []
+OWNER, ROBOT = {}, {"x-robot-key": "test-robot"}
+
+
+def ask(want, what, method, path, who=OWNER, **k):
+    got = requests.request(method, URL + path, headers=who | k.pop("headers", {}), timeout=30, **k)
+    if got.status_code != want:
+        bad.append(what)
+    print("ok  " if got.status_code == want else "BAD ", got.status_code, what)
+    return got
+
+
+new = lambda: secrets.token_hex(16)
+order = lambda state="reserve", kind="", key=None: {"json": {"key": key or base64.b64encode(secrets.token_bytes(32)).decode(), "state": state, "kind": kind}}
+for name, who in {"no sign-in": {"x-test-as": "nobody"}, "an address not on the list": {"x-test-as": "stranger@example.test"}, "a sign-in without an address": {"x-test-as": ""},
+                  "a wrong robot key": {"x-robot-key": "guess"}, "an empty robot key": {"x-robot-key": ""}, "a robot key without the sign-in": ROBOT | {"x-test-as": "nobody"}}.items():
+    ask(403, f"{name} is refused", "GET", "items", who)
+r, j = new(), new()
+ask(403, "another website cannot act", "POST", f"items/{r}", headers={"sec-fetch-site": "cross-site"}, **order())
+ask(400, "a file without an end date is refused", "PUT", f"items/{r}/in/0/0", data=b"x")
+ask(400, "a made-up end date is refused", "PUT", f"items/{r}/in/0/0?keep=forever", data=b"x")
+ask(413, "a part that is too large is refused", "PUT", f"items/{r}/in/0/0?keep=job", data=b"x" * (18 << 20))
+ask(403, "the page cannot write finished pieces", "PUT", f"items/{r}/out/0/0?keep=job", data=b"x")
+ask(200, "a file goes in", "PUT", f"items/{r}/in/0/0?keep=reserve", data=b"reserve")
+key = base64.b64encode(secrets.token_bytes(32)).decode()
+ask(400, "a short key is refused", "POST", f"items/{r}", **order(key="AAAA"))
+ask(200, "a reserve is saved", "POST", f"items/{r}", **order(key=key))
+if ask(200, "its key comes back", "GET", f"items/{r}").json().get("key") != key:
+    bad.append("the key changed")
+ask(409, "it cannot be overwritten", "POST", f"items/{r}", **order())
+ask(403, "its files cannot be renewed past 30 days", "PUT", f"items/{r}/in/0/0?keep=reserve", data=b"again")
+for method, path in (("GET", f"items/{r}"), ("GET", f"items/{r}/in/0/0"), ("DELETE", f"items/{r}"), ("POST", f"items/{r}/done")):
+    ask(404, f"the robot cannot touch a reserve: {method} {path.replace(r, 'ID')}", method, path, ROBOT, json={"state": "ready"} if method == "POST" else None)
+if any(m["id"] == r for m in ask(200, "the robot sees only jobs", "GET", "items", ROBOT).json()):
+    bad.append("the robot sees a reserve")
+ask(200, "a job's file goes in", "PUT", f"items/{j}/in/0/0?keep=job", data=b"job")
+ask(200, "a job is saved", "POST", f"items/{j}", **order("job", "post"))
+ask(403, "the robot cannot delete", "DELETE", f"items/{j}", ROBOT)
+ask(403, "the robot cannot change the original files", "PUT", f"items/{j}/in/0/0?keep=job", ROBOT, data=b"x")
+ask(200, "the robot reads its job", "GET", f"items/{j}/in/0/0", ROBOT)
+ask(200, "the robot returns a piece", "PUT", f"items/{j}/out/0/0", ROBOT, data=b"piece")
+ask(200, "the job is done", "POST", f"items/{j}/done", ROBOT, json={"state": "ready", "note": ""})
+ask(404, "the originals went with the job", "GET", f"items/{j}/in/0/0")
+ask(404, "the robot cannot reach it again", "GET", f"items/{j}", ROBOT)
+for i, f in ((r, "in"), (j, "out")):
+    ask(200, "wiping works", "DELETE", f"items/{i}")
+    ask(404, "the key is gone", "GET", f"items/{i}")
+    ask(404, "the files are gone", "GET", f"items/{i}/{f}/0/0")
+ask(404, "odd addresses lead nowhere", "GET", "items/../../m:x")
+print("all good" if not bad else f"FAILED: {bad}")
+raise SystemExit(bool(bad))

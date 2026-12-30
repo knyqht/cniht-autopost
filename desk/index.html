@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>cniht desk</title>
+<style nonce="__NONCE__">
+@font-face { font-family:Chakra; src:url(/font) format("truetype"); font-weight:700; }
+:root { --bg:#06080b; --panel:#0d1217; --raise:#18212a; --ink:#eef3f6; --mute:#93a1ac; --line:#22303b; --hot:#ffe600; --up:#2ee37a; --down:#ff6b78;
+  --mono:ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace; --big:Chakra,"Segoe UI",system-ui,sans-serif; --cut:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,12px 100%,0 calc(100% - 12px)); }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body { margin:0; color:var(--ink); font:16px/1.5 system-ui,"Segoe UI",sans-serif; background:var(--bg); min-height:100vh; }
+body::before { content:""; position:fixed; inset:0; z-index:-1; background:linear-gradient(#16212b 1px,transparent 1px) 0 0/100% 36px,linear-gradient(90deg,#16212b 1px,transparent 1px) 50% 0/36px 100%;
+  -webkit-mask:radial-gradient(120% 70% at 50% 0,#000,transparent); mask:radial-gradient(120% 70% at 50% 0,#000,transparent); }
+main { max-width:720px; margin:0 auto; padding:22px 16px 72px; }
+header { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:16px; }
+h1 { font:700 30px/1 var(--big); margin:0; }
+h1::after { content:""; display:inline-block; width:.5em; height:.72em; margin-left:.22em; background:var(--hot); animation:blink 1.2s steps(1) infinite; }
+@keyframes blink { 50% { opacity:0; } }
+h2 { font:700 20px/1.2 var(--big); margin:0 0 12px; }
+section { margin:0 0 30px; }
+p { margin:0 0 10px; }
+.small { font-size:14px; color:var(--mute); }
+.mono { font-family:var(--mono); font-size:13px; color:var(--mute); }
+#state { display:grid; grid-template-columns:repeat(3,1fr); background:var(--panel); border:1px solid var(--line); margin:0 0 30px; }
+#state div { padding:10px 12px; min-width:0; }
+#state div + div { border-left:1px solid var(--line); }
+#state dt { font-size:12px; color:var(--mute); }
+#state dd { margin:2px 0 0; font:15px/1.3 var(--mono); font-variant-numeric:tabular-nums; }
+#lock::before { content:""; display:inline-block; width:8px; height:8px; margin-right:7px; background:var(--up); }
+#lock.off::before { background:var(--down); }
+#lock.busy::before { background:var(--hot); animation:blink .6s steps(1) infinite; }
+#left.soon { color:var(--down); }
+label { display:block; font-weight:600; margin:16px 0 6px; }
+#head-box label, [for=context] { font:700 20px/1.2 var(--big); margin-bottom:10px; }
+input[type=text], textarea { width:100%; background:var(--panel); color:var(--ink); border:1px solid var(--line); border-left:3px solid var(--line); border-radius:0; padding:12px 13px; font:inherit; }
+input[type=text]:focus, textarea:focus { border-color:var(--hot); outline:none; background:#10171d; }
+textarea { min-height:120px; resize:vertical; }
+.card textarea { min-height:68px; }
+::placeholder { color:#7e8b96; }
+button { font:700 16px/1.2 var(--big); border:0; background:var(--raise); color:var(--ink); clip-path:var(--cut); padding:13px 18px; min-height:48px; cursor:pointer; }
+button:hover:not(:disabled) { background:#25323e; }
+button:disabled { color:#6d7a85; cursor:default; }
+button.main { background:var(--hot); color:#0a0b00; }
+button.main:hover:not(:disabled) { background:#fff27a; }
+button.main:disabled { background:#39371a; color:#a39f68; }
+button.risk { color:var(--down); }
+button:focus-visible { outline:2px solid currentColor; outline-offset:-6px; }
+a:focus-visible, .tick :focus-visible, .shots:focus-visible { outline:2px solid var(--hot); outline-offset:3px; }
+/* corner brackets */
+.pick, .card { --c:var(--line); background:linear-gradient(var(--c),var(--c)) 0 0/22px 2px,linear-gradient(var(--c),var(--c)) 0 0/2px 22px,linear-gradient(var(--c),var(--c)) 100% 0/22px 2px,linear-gradient(var(--c),var(--c)) 100% 0/2px 22px,
+  linear-gradient(var(--c),var(--c)) 0 100%/22px 2px,linear-gradient(var(--c),var(--c)) 0 100%/2px 22px,linear-gradient(var(--c),var(--c)) 100% 100%/22px 2px,linear-gradient(var(--c),var(--c)) 100% 100%/2px 22px,var(--panel); background-repeat:no-repeat; }
+.pick { --c:var(--hot); position:relative; overflow:hidden; display:block; margin:0 0 10px; padding:34px 16px; text-align:center; font:700 18px/1.3 var(--big); cursor:pointer; }
+.pick::after { content:""; position:absolute; left:0; right:0; top:0; height:46px; background:linear-gradient(transparent,#ffe60026); border-bottom:1px solid var(--hot); transform:translateY(-50px); }
+.pick:hover::after, .pick.over::after { animation:sweep 1.4s linear infinite; }
+@keyframes sweep { to { transform:translateY(130px); } }
+.pick:focus-within { outline:2px solid var(--hot); outline-offset:3px; }
+.pick input { position:absolute; opacity:0; width:1px; height:1px; }
+.chips { display:flex; flex-wrap:wrap; gap:8px; border:0; margin:0; padding:0; min-width:0; }
+.chips label { margin:0; font-weight:500; font-size:14px; background:var(--raise); padding:9px 14px; cursor:pointer; }
+.chips input { position:absolute; opacity:0; }
+.chips label:hover { background:#25323e; }
+.chips label:has(:checked) { background:var(--ink); color:var(--bg); font-weight:600; }
+.chips label:focus-within { outline:2px solid var(--hot); outline-offset:2px; }
+#type label { font:700 16px/1.2 var(--big); padding:13px 20px; }
+#type label:has(:checked) { background:var(--hot); color:#0a0b00; }
+.card { padding:16px; margin:14px 0; }
+.card input[type=text], .card textarea { background:var(--bg); }
+.top { display:grid; grid-template-columns:92px 1fr; gap:14px; }
+.thumb { width:92px; height:116px; object-fit:contain; background:var(--bg); }
+.row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.row.spread { justify-content:space-between; }
+.gap { height:10px; }
+.tick { display:flex; gap:10px; align-items:flex-start; font-weight:400; margin:12px 0; }
+.tick input { width:20px; height:20px; margin:2px 0 0; accent-color:var(--hot); flex:none; }
+.go { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+#why { margin-top:12px; }
+.shots { display:flex; gap:10px; overflow-x:auto; padding-bottom:6px; }
+.shots img { height:300px; }
+.shots video { max-height:480px; max-width:100%; }
+pre { white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.5 system-ui,"Segoe UI",sans-serif; margin:12px 0; color:var(--mute); max-height:220px; overflow:auto; }
+a { color:var(--hot); overflow-wrap:anywhere; }
+#say { --done:0%; position:sticky; bottom:12px; background:linear-gradient(var(--hot),var(--hot)) 0 100%/var(--done) 4px no-repeat,var(--ink); color:var(--bg); padding:13px 16px; font-weight:600; clip-path:var(--cut); }
+.warn { color:var(--down); font-size:14px; }
+main.wiped { animation:wiped .45s steps(6); }
+@keyframes wiped { 0% { clip-path:inset(0 0 0 0); } 35% { clip-path:inset(18% 0 34% 0); transform:translateX(6px); } 70% { clip-path:inset(46% 0 8% 0); transform:translateX(-6px); } }
+@media (max-width:420px) { #state dd { font-size:13px; } #state div { padding:9px; } }
+@media (prefers-reduced-motion:reduce) { *, *::before, *::after { animation:none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>cniht desk</h1><button id="wipe-top" class="risk">Wipe now</button></header>
+  <dl id="state">
+    <div><dt>In this tab</dt><dd id="holds">Empty</dd></div>
+    <div><dt>Wipes itself in</dt><dd id="left">30:00</dd></div>
+    <div><dt>Store</dt><dd id="lock" class="busy">Checking</dd></div>
+  </dl>
+
+  <section id="waiting" hidden><h2>Saved items</h2><div id="items"></div></section>
+
+  <section>
+    <h2>What is it?</h2>
+    <fieldset class="chips" id="type">
+      <label><input type="radio" name="type" value="info" checked>Info piece</label>
+      <label><input type="radio" name="type" value="meme">Meme</label>
+    </fieldset>
+  </section>
+
+  <section>
+    <h2>Files</h2>
+    <label class="pick">Add screenshots, photos or videos<input id="add" type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm"></label>
+    <p class="small" id="file-hint"></p>
+    <div id="files"></div>
+  </section>
+
+  <section>
+    <div id="head-box"><label for="head">Headline</label><input type="text" id="head" maxlength="120" autocomplete="off" placeholder="What happened, in one line"></div>
+    <label for="context">My context</label>
+    <textarea id="context" maxlength="1200" autocomplete="off"></textarea>
+    <p class="small" id="context-hint"></p>
+    <label class="tick" id="on-box"><input type="checkbox" id="on" checked><span>Show these words on the meme. Untick to use them only as the caption.</span></label>
+    <p class="warn" id="warn" role="status"></p>
+  </section>
+
+  <section id="check" hidden>
+    <h2>What we could check</h2>
+    <div id="found"></div>
+  </section>
+
+  <section>
+    <div class="go">
+      <button class="main" id="post">Make a post</button><button class="main" id="reel">Make a reel</button>
+      <button id="reserve">Keep in reserve</button><button id="wipe" class="risk">Wipe now</button>
+    </div>
+    <p class="small" id="why"></p>
+    <p class="small">Until you press a button, your files stay only in this tab. Closing it, or leaving it alone for 30 minutes, wipes them. Reserve items are deleted within 30 days. Copies in your phone's gallery are yours to delete.</p>
+  </section>
+  <div id="say" role="status" hidden></div>
+</main>
+
+<script nonce="__NONCE__">
+"use strict";
+const $ = id => document.getElementById(id), PART = 16 * 1024 * 1024, MOST = 100 * 1024 * 1024, IDLE = 30 * 60e3;
+const WHOSE = { mine: "Mine", permission: "I have permission", official: "Official government", screenshot: "Screenshot of a post's words", other: "Someone else's" };
+const BANNED = /\b(imminent|confirmed|proof|proves that|will (attack|strike|invade|bomb)|about to|world war|guaranteed|breaking|odds|polymarket|kalshi)\b/i; // same list as intel/check.py
+const UNDRAWN = /[^\n\x20-\x7e\u00a0-\u017f\u2013\u2014\u2018\u2019\u201c\u201d\u2026\u20ac\u20b9]/u; // letters the piece's font does not have; same list as intel/desk.py
+let files = [], from = null, busy = false, reading = null, urls = [], last = Date.now();
+
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const link = b => { const u = URL.createObjectURL(b); urls.push(u); return u; };
+const date = s => new Date(s * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+const type = () => document.querySelector("[name=type]:checked").value;
+function say(text, ms = 6000) { clearTimeout(say.t); $("say").textContent = text; $("say").hidden = !text; $("say").style.setProperty("--done", "0%"); if (text && ms) say.t = setTimeout(() => say(""), ms); }
+
+// ---- store: every part is encrypted here, before it leaves the tab
+const enc = new TextEncoder(), dec = new TextDecoder();
+const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))), raw = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function api(path, options = {}) {
+  let r;
+  try { r = await fetch("/api/" + path, { ...options, redirect: "error" }); } catch { throw new Error("No connection, or your sign-in has ended. Reload the page to sign in again; that also wipes this tab."); }
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Something went wrong.");
+  return r;
+}
+const open = k => crypto.subtle.importKey("raw", raw(k), "AES-GCM", false, ["encrypt", "decrypt"]);
+async function put(key, id, n, blob, keep, step) {
+  for (let i = 0; i * PART < blob.size; i++) {
+    const at = `${id}/in/${n}/${i}`, iv = crypto.getRandomValues(new Uint8Array(12));
+    const body = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc.encode(at) }, key, await blob.slice(i * PART, (i + 1) * PART).arrayBuffer());
+    await api(`items/${at}?keep=${keep}`, { method: "PUT", body: new Blob([iv, body]) });
+    step?.(Math.min(PART, blob.size - i * PART));
+  }
+  return Math.ceil(blob.size / PART);
+}
+async function get(key, id, side, n, parts, mime) {
+  const out = [];
+  for (let i = 0; i < parts; i++) {
+    const at = `${id}/${side}/${n}/${i}`, b = new Uint8Array(await (await api("items/" + at)).arrayBuffer());
+    out.push(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b.slice(0, 12), additionalData: enc.encode(at) }, key, b.slice(12)));
+  }
+  return new Blob(out, { type: mime });
+}
+
+// ---- files
+function drawFiles() {
+  $("files").replaceChildren(...files.map((f, n) => {
+    const video = f.blob.type.startsWith("video"), name = "whose" + n;
+    const thumb = video ? el("video", { src: f.url, muted: true, playsInline: true, preload: "metadata" }) : el("img", { src: f.url, alt: "File " + (n + 1) });
+    thumb.className = "thumb";
+    const credit = el("input", { type: "text", maxLength: 40, value: f.credit, placeholder: f.whose === "official" ? "Which office, e.g. NASA" : "Name to credit", autocomplete: "off", oninput: e => { f.credit = e.target.value; ready(); } });
+    credit.setAttribute("aria-label", "Credit for file " + (n + 1));
+    const words = el("textarea", { maxLength: 300, value: f.context, placeholder: "What this shows, in your words", autocomplete: "off", oninput: e => { f.context = e.target.value; ready(); check(); } });
+    words.setAttribute("aria-label", "My context for file " + (n + 1));
+    const chips = el("fieldset", { className: "chips" }, ...Object.entries(WHOSE).filter(([k]) => !(video && k === "screenshot")).map(([k, t]) =>
+      el("label", {}, el("input", { type: "radio", name, value: k, checked: f.whose === k, onchange: () => { f.whose = k; drawFiles(); ready(); $("files").querySelector(`[name=${name}]:checked`).focus(); } }), t)));
+    chips.setAttribute("aria-label", "Whose is file " + (n + 1));
+    const card = el("div", { className: "card" }, el("div", { className: "top" }, thumb, el("div", {},
+      el("div", { className: "row spread" }, el("strong", { textContent: "Whose is it?" }), el("button", { textContent: "Remove", onclick: () => { URL.revokeObjectURL(f.url); files.splice(n, 1); drawFiles(); ready(); check(); } })), el("div", { className: "gap" }), chips)));
+    if (f.whose === "other") card.append(el("p", { className: "small", textContent: "It stays private: for you to look at, never on the finished piece. To use it, ask its owner first." }));
+    if (f.whose === "permission" || f.whose === "official") card.append(el("label", { textContent: "Credit" }), credit);
+    card.append(el("label", { textContent: "My context for this file" }), words);
+    if (video && f.whose !== "other") card.append(el("label", { className: "tick" }, el("input", { type: "checkbox", checked: f.sound, onchange: e => { f.sound = e.target.checked; } }), el("span", { textContent: "Keep its sound in a reel. Untick it if music plays in it." })));
+    return card;
+  }));
+}
+function add(list) {
+  for (const b of list) {
+    if (!/^(image\/(jpeg|png|webp)|video\/(mp4|quicktime|webm))$/.test(b.type)) { say("That kind of file does not work here. Use a JPG, PNG, WebP, MP4 or MOV."); continue; }
+    if (files.length >= 8) { say("At most 8 files in one piece."); break; }
+    if (files.reduce((s, f) => s + f.blob.size, b.size) > MOST) { say("That is too much for one piece. Keep all files together under 100 MB."); continue; }
+    files.push({ blob: b, url: link(b), whose: "", credit: "", context: "", sound: true });
+  }
+  drawFiles(); ready();
+}
+
+// ---- what may be pressed, and why not
+function ready() {
+  const meme = type() === "meme", text = $("context").value.trim(), head = $("head").value.trim(), usable = files.filter(f => f.whose && f.whose !== "other");
+  $("head-box").hidden = meme; $("on-box").hidden = !meme;
+  $("context-hint").textContent = meme ? "The joke, or a line about it. Emojis go in the caption, not on the picture." : "Your own words, printed on the piece as you write them.";
+  $("file-hint").textContent = meme ? "A meme also works with words alone." : "Up to 8 files. A reel uses the first 30 seconds of a video; a post uses one still from it.";
+  const words = [meme ? "" : head, text, ...usable.map(f => f.context)].join("\n"), bad = !meme && words.match(BANNED);
+  $("warn").textContent = bad ? `Please reword "${bad[0]}". Info pieces must not predict or overclaim.` : UNDRAWN.test(words) ? "Emojis and non-Latin letters show in the caption only, not on the pictures." : "";
+  const why = files.some(f => !f.whose) ? "Say whose each file is first." : files.some(f => ["permission", "official"].includes(f.whose) && !f.credit.trim()) ? "Add who to credit." :
+    words.length > 1400 ? "That is too much text for one Instagram caption. Shorten it to about 1,400 letters in all." :
+    meme && $("on").checked && text.length > 300 ? "Shorten the words on the meme to 300 letters, or use them only as the caption." :
+    meme ? (usable.length || (text && $("on").checked) ? "" : "Add a file you may use, or words to show.") : !head ? "Write a headline first." : !usable.length && !text ? "Add a file you may use, or some context." : bad ? "Reword the marked word first." : "";
+  $("why").textContent = why;
+  $("post").disabled = $("reel").disabled = busy || !!why;
+  $("reserve").disabled = busy || !(files.length || text || head);
+  $("reserve").textContent = from ? `In reserve until ${date(from.ends)}` : "Keep in reserve";
+  if (from) $("reserve").disabled = true;
+}
+
+// ---- compare the words with the robot's newest public reading
+const stems = t => new Set((t.toLowerCase().match(/[a-z]{4,}/g) || []).filter(w => !STOP.has(w)).map(w => w.slice(0, 5).replace(/n$|s$/, "")));
+const STOP = new Set("this that with from have been were will they their about after says said into over more than when what which people president united states government official statement today news country countries world first also only just some very being could would should american".split(" "));
+let ticked = new Set();
+function check() {
+  const words = [$("head").value, $("context").value, ...files.map(f => f.context)].join(" "), mine = stems(words);
+  $("check").hidden = type() === "meme" || !mine.size;
+  if ($("check").hidden) return;
+  if (!reading) return $("found").replaceChildren(el("p", { className: "small", textContent: "Our readings could not be loaded, so nothing was checked." }));
+  const near = (reading.official || []).map(a => ({ a, n: [...stems(a.title + " " + a.text)].filter(s => mine.has(s)).length })).filter(x => x.n >= 2 || ticked.has(x.a.url)).sort((x, y) => y.n - x.n).slice(0, 4);
+  const out = near.map(({ a }) => el("label", { className: "tick" }, el("input", { type: "checkbox", checked: ticked.has(a.url), onchange: e => ticked[e.target.checked ? "add" : "delete"](a.url) }),
+    el("span", {}, el("strong", { textContent: a.title }), el("br"), el("span", { className: "small" }, `${a.by}, ${new Date(a.at).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}. `, el("a", { href: a.url, target: "_blank", rel: "noreferrer", textContent: "Read it" })))));
+  out.unshift(el("p", { className: "small", textContent: near.length ? "Tick a statement only if it backs up what you wrote. It then goes on the piece as the source." :
+    reading.official ? "No matching official statement in our newest reading. The piece will say it is unverified." : "The list of official statements was not available. The piece will say it is unverified." }));
+  for (const [c, d] of Object.entries(reading.force || {})) if (new RegExp(`\\b${c.replace(/[^\w ]/g, ".")}`, "i").test(words)) out.push(el("p", { className: "small", textContent: `${c}: ${d.n} news sites reported armed force there in the last hour we counted.` }));
+  if (reading.at) out.push(el("p", { className: "mono", textContent: "Reading of " + new Date(reading.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) }));
+  $("found").replaceChildren(...out);
+}
+
+// ---- send, keep, wipe
+async function send(state, kind) {
+  busy = true; ready(); lock("busy", "Sending");
+  const id = b64hex(16), k = b64(crypto.getRandomValues(new Uint8Array(32))), total = files.reduce((s, f) => s + f.blob.size, 1);
+  let sent = 0;
+  const step = n => { sent += n; const p = Math.min(100, Math.round(100 * sent / total)); say(`Sending, ${p}%`, 0); $("say").style.setProperty("--done", p + "%"); };
+  try {
+    const key = await open(k), list = [], use = state === "reserve" ? files : files.filter(f => f.whose !== "other"); // someone else's files never reach the robot
+    say("Sending, 0%", 0);
+    for (const [i, f] of use.entries()) list.push({ n: i + 1, parts: await put(key, id, i + 1, f.blob, state, step), type: f.blob.type, whose: f.whose, credit: f.credit.trim(), context: f.context.trim(), sound: f.sound });
+    const about = { type: type(), headline: $("head").value.trim(), context: $("context").value.trim(), show: $("on").checked, backs: [...ticked], files: list };
+    await put(key, id, 0, new Blob([JSON.stringify(about)]), state);
+    await api("items/" + id, { method: "POST", body: JSON.stringify({ key: k, state, kind }) });
+    if (from) await api("items/" + from.id, { method: "DELETE" });
+    wipe();
+    say(state === "reserve" ? "In reserve. This tab is wiped." : `The robot has it. Your ${kind} will appear here, and this tab is wiped.`);
+  } catch (e) { say(e.message, 0); }
+  busy = false; last = Date.now(); ready(); items();
+}
+const b64hex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, "0")).join("");
+function wipe() {
+  urls.forEach(u => URL.revokeObjectURL(u));
+  files = []; urls = []; from = null; ticked = new Set();
+  $("head").value = $("context").value = ""; $("add").value = ""; $("on").checked = true;
+  document.querySelector("[name=type][value=info]").checked = true;
+  drawFiles(); ready(); check(); say("");
+  if (wipe.ran) { const m = document.querySelector("main"); m.classList.remove("wiped"); void m.offsetWidth; m.classList.add("wiped"); }
+  wipe.ran = true;
+}
+
+// ---- saved items
+const STATE = { job: "Being made", ready: "Ready", failed: "Did not work", reserve: "In reserve" };
+async function items() {
+  let list;
+  try { list = await (await api("items")).json(); } catch (e) { lock("off", "No answer"); return say(e.message, 0); }
+  lock("", list.length ? `${list.length} locked` : "Locked");
+  $("waiting").hidden = !list.length;
+  $("items").replaceChildren(...list.map(m => {
+    const view = el("div"), gone = async () => { try { await api("items/" + m.id, { method: "DELETE" }); if (from?.id === m.id) wipe(); say("Wiped."); } catch (e) { say(e.message, 0); } items(); };
+    const buttons = el("div", { className: "row" });
+    if (m.state === "ready") buttons.append(el("button", { className: "main", textContent: "Show", onclick: e => { e.target.disabled = true; show(m, view).catch(x => { e.target.disabled = false; say(x.message, 0); }); } }));
+    if (m.state === "reserve" || m.state === "failed") buttons.append(el("button", { textContent: "Open", onclick: () => reopen(m).catch(x => say(x.message, 0)) }));
+    buttons.append(el("button", { className: "risk", textContent: "Wipe", onclick: gone }));
+    return el("div", { className: "card" }, el("div", { className: "row spread" }, el("div", {}, el("strong", { textContent: STATE[m.state] + (m.kind ? `: ${m.kind}` : "") }),
+      el("div", { className: "small", textContent: (m.note ? m.note + " " : "") + `From ${date(m.made)}, wiped by ${date(m.ends)}.` })), buttons), view);
+  }));
+  clearTimeout(items.t);
+  if (list.some(m => m.state === "job")) items.t = setTimeout(function again() { document.querySelector("#items .shots") ? items.t = setTimeout(again, 60e3) : items(); }, 60e3); // not while a piece is open
+}
+async function show(m, view) {
+  const { key: k } = await (await api("items/" + m.id)).json(), key = await open(k), out = JSON.parse(await (await get(key, m.id, "out", 0, 1)).text()), got = [];
+  for (const f of out.files) got.push(new File([await get(key, m.id, "out", f.n, f.parts, f.type)], f.name, { type: f.type }));
+  const shots = el("div", { className: "shots", tabIndex: 0 }, ...got.map((f, i) => f.type.startsWith("video") ? el("video", { src: link(f), controls: true, playsInline: true }) : el("img", { src: link(f), alt: "Slide " + (i + 1) })));
+  const keep = el("button", { className: "main", textContent: "Save to post it", onclick: async () => {
+    if (matchMedia("(pointer:coarse)").matches && navigator.canShare?.({ files: got })) return navigator.share({ files: got }).catch(() => {});
+    for (const f of got) el("a", { href: link(f), download: f.name }).click();
+  } });
+  const copy = el("button", { textContent: "Copy caption", onclick: () => navigator.clipboard.writeText(out.caption).then(() => say("Caption copied."), () => say("Copying was blocked. Select the caption and copy it.")) });
+  view.replaceChildren(el("div", { className: "gap" }), shots, el("pre", { textContent: out.caption }), el("div", { className: "row" }, keep, copy));
+}
+async function reopen(m) {
+  if ((files.length || $("context").value || $("head").value) && !confirm("Opening this wipes what is in the tab now. Go on?")) return;
+  say("Opening", 0);
+  const { key: k } = await (await api("items/" + m.id)).json(), key = await open(k), a = JSON.parse(await (await get(key, m.id, "in", 0, 1)).text()), got = [];
+  for (const f of a.files) { const blob = await get(key, m.id, "in", f.n, f.parts, f.type); got.push({ ...f, blob }); }
+  wipe();
+  files = got.map(f => ({ ...f, url: link(f.blob) })); from = m; ticked = new Set(a.backs);
+  document.querySelector(`[name=type][value=${a.type}]`).checked = true;
+  $("head").value = a.headline; $("context").value = a.context; $("on").checked = a.show;
+  drawFiles(); ready(); check(); say("Opened.");
+}
+
+$("add").onchange = e => { add(e.target.files); e.target.value = ""; };
+const over = on => document.querySelector(".pick").classList.toggle("over", on);
+addEventListener("dragover", e => { e.preventDefault(); over(true); });
+addEventListener("dragleave", e => { if (!e.relatedTarget) over(false); });
+addEventListener("drop", e => { e.preventDefault(); over(false); if (!busy) add(e.dataTransfer.files); });
+$("type").onchange = () => { ready(); check(); };
+$("head").oninput = $("context").oninput = $("on").onchange = () => { ready(); check(); };
+$("post").onclick = () => send("job", "post"); $("reel").onclick = () => send("job", "reel"); $("reserve").onclick = () => send("reserve", "");
+$("wipe").onclick = $("wipe-top").onclick = () => { if (!busy) { wipe(); $("items").querySelectorAll(".shots").forEach(s => s.parentNode.replaceChildren()); items(); say("This tab is wiped."); } };
+for (const t of ["pointerdown", "keydown", "scroll"]) addEventListener(t, () => { last = Date.now(); }, { passive: true });
+// the readouts at the top show only what is true right now
+function lock(state, text) { $("lock").className = state; $("lock").textContent = text; }
+function clock() {
+  const some = files.length || $("head").value || $("context").value, t = Math.max(0, Math.ceil((IDLE - (Date.now() - last)) / 1000));
+  $("holds").textContent = files.length ? `${files.length} file${files.length > 1 ? "s" : ""}, ${(files.reduce((n, f) => n + f.blob.size, 0) / 1e6).toFixed(1)} MB` : some ? "Words only" : "Empty";
+  $("left").textContent = busy ? "On hold" : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+  $("left").className = !busy && t < 120 ? "soon" : "";
+}
+setInterval(clock, 1000);
+const idle = () => { if (!busy && Date.now() - last > IDLE) location.reload(); };
+setInterval(idle, 30e3); document.addEventListener("visibilitychange", idle);
+addEventListener("pageshow", e => { if (e.persisted) location.reload(); }); // a page brought back by the Back button starts empty
+wipe(); items();
+api("latest").then(r => r.json()).then(r => { reading = r; check(); }).catch(() => {});
+</script>
+</body>
+</html>

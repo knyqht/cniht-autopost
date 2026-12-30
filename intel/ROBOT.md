@@ -30,6 +30,12 @@ by the command that covers the region. It is always labelled file footage, with 
 Never strikes, weapons being loaded, people hurt, or other people's clips (X, Telegram, TikTok, news). The clip's own sound is dropped. No suitable clip = no video page.
 Needs the free `DVIDS_KEY` secret; without it nothing changes.
 
+## The desk (`intel/desk.py`, page in `desk/`)
+The owner uploads media, says whose each file is and writes the context; the robot makes the post, reel or meme and returns it to the private page only.
+Someone else's photo or video is never used. Screenshots of a post's words are shown whole. Every page carries only the credit of what is on it.
+Without an official statement ticked by the owner, an info piece says UNVERIFIED. With one, the robot adds its text, the place from space and our counts.
+Memes make no claims, so they need no source, but the ownership rule stays. No music is added; a video keeps its own sound unless it is unticked.
+
 ## Choosing
 1. Pieces in `queue/` first. 2. Otherwise a format it makes itself: `satellite`, `news` or `board` (needs 14 days of history).
 3. Never the same format twice in a row if another works. 7 times in 10 it takes the format with the most sends and saves per person

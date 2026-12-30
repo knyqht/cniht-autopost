@@ -12,9 +12,21 @@
    "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/alert-official-sudan-2026-12-30.zip",
    "kind": "reel",
    "first": "Foreign Secretary statement on the Rapid Support Forces offensive into Sudan from Ethiopian territory"
+  },
+  "alert-official-cuba-2026-12-30": {
+   "at": "2026-12-30T14:39:21+00:00",
+   "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/alert-official-cuba-2026-12-30.zip",
+   "kind": "carousel",
+   "first": "Latin American Leaders Rally Behind President Trump's Decisive Strike on Cuba"
+  },
+  "03-pizza-carousel": {
+   "at": "2026-12-30T14:39:21+00:00",
+   "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/03-pizza-carousel.zip",
+   "kind": "carousel",
+   "first": "Does the Pentagon Pizza Index work? We counted."
   }
  },
  "tries": {},
- "last_day": "2026-12-29",
+ "last_day": "2026-12-30",
  "last_report": ""
 }

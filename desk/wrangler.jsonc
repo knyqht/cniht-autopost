@@ -7,5 +7,6 @@
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": false }, // no visit logs
-  "kv_namespaces": [{ "binding": "STORE", "id": "a3efac17eaa84189b1f7c82c3f5958dc" }]
+  "kv_namespaces": [{ "binding": "STORE", "id": "a3efac17eaa84189b1f7c82c3f5958dc" }],
+  "ai": { "binding": "AI" } // writes the words from the owner's context
 }

@@ -33,6 +33,8 @@ Needs the free `DVIDS_KEY` secret; without it nothing changes.
 
 ## The desk (`intel/desk.py`, page in `desk/`)
 The owner uploads media, says whose each file is and writes the context; the robot makes the post, reel or meme and returns it to the private page only.
+The context is guidance and is never printed or copied. A language model writes from it: the headline if none was given, short texts, a line per file and the caption.
+`faults` in `intel/desk.py` sends its words back when they copy the context, are too long, or (info pieces) hold a banned word or a number that was not given.
 Someone else's photo or video is never used. Screenshots of a post's words are shown whole. Every page carries only the credit of what is on it.
 Without an official statement ticked by the owner, an info piece says UNVERIFIED. With one, the robot adds its text, the place from space and our counts.
 Memes make no claims, so they need no source, but the ownership rule stays. Reels use the same typing and page sounds, no music; a video keeps its own sound unless it is unticked.

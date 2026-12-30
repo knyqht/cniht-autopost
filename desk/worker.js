@@ -7,6 +7,9 @@ import FONT from "../intel/fonts/ChakraPetch-Bold.ttf";
 const DAY = 86400, HOUR = 3600;
 const KEEP = { reserve: 30 * DAY, job: 2 * DAY, failed: 2 * DAY, ready: 3 * DAY }; // the longest anything may stay
 const PART = 17 * 1024 * 1024;
+const WRITER = "@cf/google/gemma-4-26b-a4b-it"; // Workers AI: works on the free plan, keeps nothing, trains on nothing
+const text = { type: "string" }, list = { type: "array", items: text };
+const ANSWER = { type: "object", properties: { headline: text, points: list, lines: list, caption: text }, required: ["headline", "points", "lines", "caption"] };
 const READINGS = "https://raw.githubusercontent.com/knyqht/cniht-autopost/main/data/signals/";
 const SAFE = {
   "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": "DENY",
@@ -81,7 +84,7 @@ async function api(request, env, role, path) {
     const { keys } = await env.STORE.list({ prefix: "m:" });
     return json(keys.map(k => ({ id: k.name.slice(2), ...k.metadata })).filter(m => m.ends > now() && (owner || m.state === "job")).sort((a, b) => b.made - a.made));
   }
-  const m = path.match(/^items\/([0-9a-f]{32})(?:\/(done|(in|out)\/(\d{1,3})\/(\d{1,3})))?$/);
+  const m = path.match(/^items\/([0-9a-f]{32})(?:\/(done|think|(in|out)\/(\d{1,3})\/(\d{1,3})))?$/);
   if (!m) stop(404, "No such page.");
   const [, id, rest, side, n, i] = m, it = await item(env, id);
   if (!owner && it?.state !== "job") stop(404, "Not a job.");
@@ -109,6 +112,12 @@ async function api(request, env, role, path) {
     await save(env, id, it.sealed, { state, kind: it.kind, note: String(note || "").slice(0, 200), made: it.made, ends });
     if (state === "ready") await clear(env, `f:${id}:in:`);
     return json({ ok: true });
+  }
+  if (rest === "think" && method === "POST" && !owner) { // words for the piece, from the owner's context; nothing is stored or logged here
+    const { messages } = await request.json();
+    if (!Array.isArray(messages) || JSON.stringify(messages).length > 60000) stop(413, "Too much to read.");
+    const r = await env.AI.run(WRITER, { messages, max_completion_tokens: 4000, response_format: { type: "json_schema", json_schema: { name: "piece", schema: ANSWER } } });
+    return json({ text: r.choices?.[0]?.message?.content || "" });
   }
   if (rest) stop(405, "Not possible.");
   if (method === "GET") {

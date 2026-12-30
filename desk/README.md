@@ -1,8 +1,10 @@
 # The desk
 A private page where the owner uploads screenshots, photos or videos and writes the context, and gets a post, a reel or a meme back.
+The context is never printed. The robot reads it, writes the headline (if left empty), the short texts and the caption from it, and shapes the piece to fit.
 
 - `index.html` the page. Files stay in the open tab until a button is pressed; closing the tab or 30 idle minutes wipes them. It encrypts before sending.
 - `worker.js` the site and its locked store on Cloudflare. End dates: reserve 30 days, orders 2, finished pieces 3. Wiping deletes the item's key first.
+- `items/ID/think` in `worker.js` is the robot's writer: a language model on Workers AI (free up to a daily limit; Cloudflare keeps nothing and trains on nothing), only for an open job.
 - `../intel/desk.py` the robot's part, run by `.github/workflows/desk.yml`. It never prints anything about an item, because that log is public.
 - `dev/` tests it on this PC: `python desk/dev/serve.py`, open `/_bridge` and `/`, then `python desk/dev/check_worker.py`. Also `python -m unittest tests.test_desk`.
 
@@ -11,4 +13,5 @@ A private page where the owner uploads screenshots, photos or videos and writes 
 - Worker secrets: `OWNERS` (allowed addresses), `DESK_KEY` (made on Cloudflare, never seen by anyone; replacing it makes everything stored unreadable),
   `ROBOT_KEY` (set by the owner, same value as GitHub's `DESK_ROBOT_KEY`).
 - GitHub secrets: `DESK_URL`, `DESK_ROBOT_KEY`, `DESK_ACCESS_ID`, `DESK_ACCESS_SECRET`. With all of them set, uncomment the schedule in `desk.yml`.
+- Bindings: `STORE` (KV) and `AI` (Workers AI).
 - When changing the worker, keep its secrets (`keep_bindings: ["secret_text"]` in the API) and check from outside that a stranger still gets only the login page.

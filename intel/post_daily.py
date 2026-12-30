@@ -42,6 +42,8 @@ def build(res, now, out: Path, handle):
     d = ImageDraw.Draw(im)
     D.write(im, (M, 80), "THE BOARD", 30, w, "mono", D.HOT)
     y = 150
+    keep = sorted(res, key=lambda r: (r["state"] not in ("up", "down"), r["value"] is None))[:12]  # what fits: moved signals first, silent ones last
+    res = [r for r in res if any(r is k for k in keep)]
     for r in res:
         d.line((M, y, W - M, y), fill=D.LINE, width=2)
         d.text((M, y + 12), r["label"], font=D.font("bold", 36), fill=D.INK)

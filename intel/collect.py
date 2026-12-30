@@ -6,14 +6,18 @@ source. Aircraft and ships are only ever stored as regional counts: no names, ca
 from __future__ import annotations
 
 import html
+import io
 import json
 import re
 import sys
 import time
+import zipfile
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
+from urllib.parse import urlparse
 
 import requests
 
@@ -30,6 +34,11 @@ REGIONS = {
     "Eastern Europe": (43, 14, 60, 42),
     "Taiwan and East Asia": (15, 110, 46, 146),
     "Washington DC": (38.3, -77.8, 39.5, -76.3),
+    # added 30 December 2026; the boxes may overlap the ones above, so never add regions together
+    "South Asia": (5, 60, 37, 97),
+    "Northern Europe": (54, 4, 71, 32),
+    "East Africa and Red Sea": (-5, 29, 18, 52),
+    "Northern South America": (-5, -82, 15, -50),
 }
 ROLES = {
     "tanker": {"K35R", "K35T", "K35E", "B762", "A332", "KC10", "K46"},
@@ -109,6 +118,64 @@ def news():
     return {"topic": name, "last_6h": round(sum(new) / len(new), 4), "week_mean": week, "points": len(d), "until": end}
 
 
+# GDELT event codes for armies using force: general, blockade, occupation, artillery and tanks, air weapons, broken ceasefire.
+# Small-arms fighting (193) is left out because crime reports fill it.
+FORCE = {"190", "191", "192", "194", "195", "1951", "1952", "196"}
+
+
+def force_file(t):
+    """One 15-minute file of world events: (country, exact place or None, lat, lon, news site, link) for every report of force."""
+    z = zipfile.ZipFile(io.BytesIO(get(f"http://data.gdeltproject.org/gdeltv2/{t:%Y%m%d%H%M}00.export.CSV.zip").content))
+    out = []
+    for f in (x.split("\t") for x in z.read(z.namelist()[0]).decode("utf8", "replace").splitlines()):
+        if len(f) > 60 and f[26] in FORCE and f[51] != "0" and f[52]:  # 51: 0 means no place was recognised
+            c = f[52].split(",")[-1].strip()
+            if c in ("The", "Republic Of", "Oceans", "Jersey"):  # split names and places that are no country
+                continue
+            out.append((c, f[52] if f[51] in "345" else None, f[56], f[57], (urlparse(f[60]).hostname or "").removeprefix("www."), f[60]))
+    return out
+
+
+FILLER = set("""about after against also amid been before being between could does during from have hits into just killed kills latest life live more most near news
+    over president reports said says shows since some still than that their them there these they this three through today told under update updates video what when where
+    which while will with world would year years html article articles story index home page 2025 2026 2027 politics international national local opinion""".split())
+
+
+def link_words(link):
+    return {w for w in re.findall(r"[a-z]{4,}", urlparse(link).path.lower()) if w not in FILLER}
+
+
+def force_count(rows):
+    """How many different news sites report force in each country; for larger counts also the words their links share, some links, and the exact
+    place most reports agree on. That place must also be in several links, because the source tends to answer with a capital city."""
+    out = {}
+    for c in {x[0] for x in rows}:
+        mine = [x for x in rows if x[0] == c]
+        sites = sorted({x[4] for x in mine})
+        if len(sites) < 2:
+            continue
+        out[c] = {"n": len(sites)}
+        if len(sites) >= 8:
+            one = {x[4]: x for x in mine}.values()  # one link per site, so no site counts twice
+            words = Counter(w for x in one for w in link_words(x[5]) if w not in c.lower())
+            best = sorted(one, key=lambda x: -sum(words[w] for w in link_words(x[5])))
+            top, n = Counter(x[1:4] for x in one if x[1]).most_common(1)[0] if any(x[1] for x in one) else (None, 0)
+            named = top and sum(top[0].split(",")[0].lower() in x[5].lower().replace("-", " ") for x in one) >= 3
+            out[c] |= {"sites": sites[:12], "links": [x[5] for x in best[:3]], "words": [[w, k] for w, k in words.most_common(6) if k >= 3],
+                       "place": [top[0], float(top[1]), float(top[2])] if named and n >= 4 else None}
+    return out
+
+
+def force():
+    """Reports of military force in every country, over the last hour of world news (four files)."""
+    last = datetime.strptime(re.search(r"/(\d{14})\.export", get("http://data.gdeltproject.org/gdeltv2/lastupdate.txt").text)[1], "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
+    if datetime.now(timezone.utc) - last > timedelta(hours=2):
+        raise ValueError("files are old")
+    with ThreadPoolExecutor(4) as ex:
+        rows = [x for f in ex.map(force_file, (last - timedelta(minutes=15 * i) for i in range(4))) for x in f]
+    return {"until": last.isoformat(), "countries": force_count(rows)}
+
+
 def ships():
     """Moving ships in the northern Baltic and Gulf of Finland (Fintraffic open AIS feed, CC BY 4.0)."""
     h = UA | {"Digitraffic-User": "signal-log", "Accept-Encoding": "gzip"}
@@ -150,7 +217,7 @@ def advisories():
 
 
 # Official headlines that report force being used. Training, tests, awards and casualty names never count.
-ACTION = re.compile(r"\b((precision|air|missile|drone) ?strikes?|airstrikes?|strikes? (on|against|in|kills?)|forces (strike|disable|destroy|sink|seize|intercept|attack)|"
+ACTION = re.compile(r"\b((precision|air|missile|drone) ?strikes?|airstrikes?|strikes? (on|against|in|kills?)|offensive (in|into|on|against)|incursions?|violat\w+ .*airspace|forces (strike|disable|destroy|sink|seize|intercept|attack)|"
                     r"attack(s|ed)? (on|against|in)|(eliminat|neutraliz|destroy)\w* .*(threat|target|missile|drone|facilit)\w*|shot down|shoots? down|blockade|cease-?fire|"
                     r"retaliat\w+|invasion|martial law)\b", re.I)
 ROUTINE = re.compile(r"\b(exercises?|drills?|tests?|train\w*|anniversary|history|historic|workout|awards?|capabilit\w+|identif\w+|remember\w*|contract|production|"
@@ -171,23 +238,29 @@ def plain(x):
 
 
 def official():
-    """Statements about force being used, from the news feeds of the US Department of War and the White House. Only those are kept."""
+    """Statements about force being used, from official news feeds that allow robots and commercial reuse. Only those statements are kept.
+    Left out for their terms: the UN (must be told first), NATO, IAEA and India's foreign ministry; Taiwan's ministry refuses robots."""
     feeds = [("US Department of War", f"https://www.war.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType={k}&Site=945&max=10") for k in (1, 9)]
-    feeds.append(("The White House", "https://www.whitehouse.gov/news/feed/"))
+    feeds += [("The White House", "https://www.whitehouse.gov/news/feed/"), ("US State Department", "https://www.state.gov/rss-feed/press-releases/feed/"),
+              ("UK Foreign Office", "https://www.gov.uk/government/organisations/foreign-commonwealth-development-office.atom"),
+              ("UK Ministry of Defence", "https://www.gov.uk/government/organisations/ministry-of-defence.atom"),
+              ("European Commission", "https://ec.europa.eu/commission/presscorner/api/rss?language=en")]
     read, keep, bad = 0, {}, []
     for by, url in feeds:
         try:
-            items = re.findall(r"<item>([\s\S]*?)</item>", get(url).content.decode("utf8", "ignore"))
+            items = re.findall(r"<(?:item|entry)>([\s\S]*?)</(?:item|entry)>", get(url).content.decode("utf8", "ignore"))
         except requests.RequestException as e:
             bad.append(f"{by}: {type(e).__name__}")
             continue
         for it in items:
             f = lambda k: m[1] if (m := re.search(rf"<{k}>([\s\S]*?)</{k}>", it)) else ""
-            read, title, at = read + 1, plain(f("title")), parsedate_to_datetime(f("pubDate")).astimezone(timezone.utc)
+            when = f("pubDate") or f("updated")
+            at = (parsedate_to_datetime(when) if "," in when else datetime.fromisoformat(when.replace("Z", "+00:00"))).astimezone(timezone.utc)
+            read, title, link = read + 1, plain(f("title")), plain(f("link")) or (m[1] if (m := re.search(r'<link [^>]*href="([^"]+)"', it)) else "")
             if datetime.now(timezone.utc) - at > timedelta(hours=48) or not ACTION.search(title) or ROUTINE.search(title):
                 continue
-            paras = [plain(x) for x in re.findall(r"<p(?: [^>]*)?>([\s\S]*?)</p>", f("content:encoded"))] or [plain(f("description"))]
-            keep[plain(f("link"))] = {"by": by, "title": title, "url": plain(f("link")), "text": clip(next((x for x in paras if len(x) > 80), title), 420),
+            paras = [plain(x) for x in re.findall(r"<p(?: [^>]*)?>([\s\S]*?)</p>", f("content:encoded"))] or [plain(f("description") or f("summary"))]
+            keep[link] = {"by": by, "title": title, "url": link, "text": clip(next((x for x in paras if len(x) > 80), title), 420),
                                       "at": at.isoformat()}
     if not read:
         raise ValueError("; ".join(bad) or "feed layout changed")
@@ -206,11 +279,12 @@ def airspace():
 SOURCES = {
     "pizza": (pizza, "Pentagon Pizza Alert / Google Popular Times"),
     "aircraft": (aircraft, "adsb.lol (ODbL)"),
+    "force": (force, "GDELT Project"),
     "ships": (ships, "Fintraffic / digitraffic.fi (CC BY 4.0)"),
     "news": (news, "GDELT Project"),
     "quakes": (quakes, "US Geological Survey"),
     "advisories": (advisories, "US State Department"),
-    "official": (official, "US Department of War, The White House"),
+    "official": (official, "US Department of War, US State Department, The White House, UK government (OGL v3.0), European Commission (CC BY 4.0)"),
     "airspace": (airspace, "US Federal Aviation Administration"),
 }
 

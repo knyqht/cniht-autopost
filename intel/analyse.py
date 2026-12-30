@@ -23,12 +23,12 @@ def _pizza(d):
 SIGNALS = {"pizza": ("Places near the Pentagon", "% full", 15, "pizza", _pizza)}
 for _r in REGIONS:
     if _r != "Washington DC":
-        SIGNALS[f"tanker:{_r}"] = (f"Refuel planes: {_r}", "in view", 4, "aircraft", lambda d, r=_r: d["regions"][r]["tanker"])
+        SIGNALS[f"tanker:{_r}"] = (f"Refuel planes: {_r}", "in view", 4, "aircraft", lambda d, r=_r: d["regions"].get(r, {}).get("tanker"))
 for _t in TOPICS:
     SIGNALS[f"news:{_t}"] = (f"News volume: {_t}", "% of coverage", .5, "news",
                              lambda d, t=_t: d["last_6h"] if d["topic"] == t else None)
 SIGNALS["drones"] = ("Military drones broadcasting", "in watched areas", 3, "aircraft",
-                     lambda d: sum(r["drone"] for r in d["regions"].values()) if "drone" in d["regions"]["Middle East"] else None)
+                     lambda d: sum(d["regions"][r]["drone"] for r in list(REGIONS)[:5] if r in d["regions"]) if "drone" in d["regions"]["Middle East"] else None)
 SIGNALS["ships"] = ("Tanker ships: Baltic", "moving", 8, "ships", lambda d: d["tankers_moving"])
 SIGNALS["advisories"] = ("Do-not-travel countries", "countries", 1, "advisories", lambda d: len(d["level4"]))
 

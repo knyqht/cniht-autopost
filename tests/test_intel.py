@@ -89,9 +89,46 @@ class Alert(unittest.TestCase):
                       for i, (t, h) in enumerate([(t, 2) for t, _ in titles] + [("Airstrike on X", 60)]))
         with mock.patch.object(collect, "get", return_value=mock.Mock(content=xml.encode())):
             got = collect.official()
-        self.assertEqual({a["title"] for a in got["action"]}, {collect.plain(t) for t, ok in titles if ok}); self.assertEqual(got["read"], 27)
+        self.assertEqual({a["title"] for a in got["action"]}, {collect.plain(t) for t, ok in titles if ok}); self.assertEqual(got["read"], 9 * 7)
         self.assertTrue(all(a["text"].startswith("Real words.") for a in got["action"]))
         self.assertEqual(collect.clip("One sentence that is long enough to stand on its own feet here. Second one.", 70), "One sentence that is long enough to stand on its own feet here.")
+    def test_british_feed_format_is_read(self):
+        from intel import collect
+        now = datetime.now(timezone.utc)
+        xml = f"<feed><entry><updated>{now:%Y-%m-%dT%H:%M:%SZ}</updated><link rel='alternate' href=\"https://www.gov.uk/x\"/><title>Statement on the offensive into Sudan</title><summary>{"Long enough. " * 8}</summary></entry></feed>"
+        with mock.patch.object(collect, "get", return_value=mock.Mock(content=xml.encode())):
+            a = collect.official()["action"][0]
+        self.assertEqual((a["url"], a["text"][:12]), ("https://www.gov.uk/x", "Long enough."))
+    def force(self, *n, country="Lebanon", gap=1, base=0):
+        """300 quiet hours, then one reading per number in n."""
+        from intel import alert
+        t = NOW.replace(minute=0)
+        old = {"hours": [(t - timedelta(hours=300 + len(n) - i)).isoformat() for i in range(300)], "countries": {country: {str(i): base for i in range(300) if base}}}
+        recs = [one("force", {"until": (t - timedelta(hours=(len(n) - 1 - i) * gap)).isoformat(), "countries": {country: {
+            "n": v, "sites": ["a.com"], "links": ["https://a.com/x"], "words": [["bekaa", 5], ["strikes", 4]], "place": ["Beirut", 33.9, 35.5]}}}, (len(n) - 1 - i) * gap) for i, v in enumerate(n)]
+        return recs, mock.patch.dict(alert.FORCE_PAST, old)
+    def test_fighting_anywhere_must_jump_and_hold(self):
+        for n, kw, hit in (((9, 11), {}, "alert-force-lebanon-2026-12-29"), ((0, 11), {}, None), ((5, 7), {}, None), ((9, 11), {"country": "United States"}, None),
+                           ((9, 11), {"country": "Chad"}, "alert-force-chad-2026-12-29"), ((9, 11), {"base": 4}, None), ((14, 16), {"base": 4}, "alert-force-lebanon-2026-12-29"),
+                           ((12, 12, 3, 3, 3, 9, 11), {"gap": 2}, None)):
+            recs, past = self.force(*n, **kw)
+            with past: self.assertEqual(self.find(recs), hit, (n, kw))
+    def test_one_country_alerts_once_a_day_whatever_the_source(self):
+        recs, past = self.force(9, 11)
+        old = lambda k, h: {f"alert-{k}-lebanon-2026-12-29": {"at": (NOW - timedelta(hours=h)).isoformat()}}
+        with past:
+            self.assertIsNone(self.find(recs, old("official", 3))); self.assertTrue(self.find(recs, {"alert-official-cuba-2026-12-29": {"at": NOW.isoformat()}}))
+    def test_force_counts_sites_not_stories(self):
+        from intel import collect
+        row = lambda site, link, spot="Beirut, Beyrouth, Lebanon": ("Lebanon", spot, "33.8", "35.5", site, f"https://{site}/{link}")
+        got = collect.force_count([row(f"s{i}.com", "israeli-airstrikes-hit-bekaa") for i in range(9)] + [row("s1.com", "beirut-again")])["Lebanon"]
+        self.assertEqual((got["n"], got["place"]), (9, None)); self.assertIn(["bekaa", 9], [[w, k + (k == 8)] for w, k in got["words"]])
+        got = collect.force_count([row(f"s{i}.com", "strike-on-beirut") for i in range(9)])["Lebanon"]; self.assertEqual(got["place"][0], "Beirut, Beyrouth, Lebanon")
+        self.assertEqual(collect.force_count([row("s1.com", "x")]), {})
+    def test_topics(self):
+        from intel import alert
+        for t, k in (("offensive into Sudan from Ethiopian territory", "sudan"), ("South Sudan", "south-sudan"), ("violation of the Finnish airspace", "finland"), ("Mali", "mali"), ("Indiana", None)):
+            self.assertEqual(alert.topic(t), k)
     def test_official_is_fresh_and_one_topic_a_day(self):
         t = NOW - timedelta(hours=1)
         self.assertIsNone(self.find([said("Airstrike on X", NOW - timedelta(hours=13))])); self.assertEqual(self.find([said("Strike on Cuban base", t)]), "alert-official-cuba-2026-12-29")
@@ -99,6 +136,7 @@ class Alert(unittest.TestCase):
     def test_place_is_a_location_not_a_government(self):
         from intel import alert
         self.assertEqual(alert.place("A strike at the Port of Havana today")[0], "Havana"); self.assertIsNone(alert.place("Tehran rejects the talks", "Havana said no"))
+        self.assertEqual(alert.place("into Sudan's Gedaref State from")[0], "Gedaref")
     def test_pizza_needs_level_places_and_a_fresh_reading(self):
         self.assertEqual(self.find([self.pizza()]), "alert-pizza-2026-12-29")
         for bad in (self.pizza(level=4), self.pizza(level=None), self.pizza(busy=2, zero=5), self.pizza(at="TUE DEC 29 01:45 ET"), self.pizza(at=None)):
@@ -135,11 +173,21 @@ class Alert(unittest.TestCase):
     def test_statement_gets_what_exists_and_nothing_else(self):
         at = NOW - timedelta(hours=1)
         bad, cap, n = self.make([said("Strike on Cuba", at, "At the Port of Havana.", self.WH)])
-        self.assertEqual((bad, n), ([], 6)); self.assertIn("25 December 2026, before", cap); self.assertIn("whitehouse.gov/x", cap)
+        self.assertEqual((bad, n), ([], 7)); self.assertIn("News count: GDELT Project", cap); self.assertIn("25 December 2026, before", cap); self.assertIn("whitehouse.gov/x", cap)
         bad, cap, n = self.make([said("Strike on Cuba", at, "At the Port of Havana.", self.WH)], sat=False, shot=False)
-        self.assertEqual((bad, n), ([], 4)); self.assertNotIn("Copernicus", cap)
+        self.assertEqual((bad, n), ([], 5)); self.assertNotIn("Copernicus", cap)
         self.assertEqual(self.make([said("Airstrike on X", at)])[::2], ([], 3))
         self.assertEqual(self.make([said("Strike on Cuba", at, "At the Port of Havana.")])[::2], ([], "reel"))
+    def test_fighting_reel_uses_words_place_and_statements(self):
+        recs, past = self.force(9, 11)
+        recs[-1]["signals"] |= said("UK statement on the strikes in Lebanon", NOW - timedelta(hours=30))["signals"]
+        with past: bad, cap, n = self.make(recs)
+        self.assertEqual((bad, n), ([], "reel")); self.assertIn("Report: https://a.com/x", cap); self.assertIn("Also: US Department of War", cap)
+    def test_old_readings_without_new_regions_still_work(self):
+        from intel import alert
+        old = history(20)
+        for x in old: x["signals"]["aircraft"]["data"]["regions"].pop("South Asia")
+        self.assertEqual(state(old + [rec(NOW, 19)], "tanker:South Asia"), "learning"); self.assertIsNone(alert.aircraft(old, NOW, "South Asia"))
     def test_signals_and_pizza_become_reels(self):
         bad, cap, n = self.make(history(20) + [rec(NOW - timedelta(minutes=30), 18), rec(NOW, 19)]); self.assertEqual((bad, n), ([], "reel"))
         bad, cap, n = self.make([self.pizza(busy=9)]); self.assertEqual((bad, n), ([], "reel"))

@@ -9,9 +9,14 @@ Everything below applies to both ways of working.
 
 ## Alerts (`intel/alert.py`)
 Made at once, beside the daily piece, at most 3 in 24 hours, never the same event twice. In order of importance:
-1. The US earthquake list shows an explosion. 2. The US Department of War or the White House publishes a headline about force being used (not training, tests or casualty names).
-3. The Pentagon pizza tracker is at level 3 or higher with at least 3 places reporting, in a fresh reading. 4. A new security flight restriction for Washington DC.
-5. A counted signal is far above its normal (4 deviations, needs 14 days of history) in two readings in a row. 6. A country is new on the US do-not-travel list.
+1. The US earthquake list shows an explosion. 2. An official source publishes a headline about force being used (not training, tests or casualty names):
+US Department of War, White House, US State Department, UK Foreign Office and Ministry of Defence (Open Government Licence), European Commission (CC BY 4.0).
+3. News about armed force in any country except the US jumps: at least 8 news sites in one hour, 4 times that country's normal, in two readings in a row, and above the last two days.
+Counted from GDELT's 15-minute files; it counts reports, not events. Until the robot has 14 days of its own, `data/studies/force_history.json` fills in.
+4. The Pentagon pizza tracker is at level 3 or higher with at least 3 places reporting, in a fresh reading. 5. A new security flight restriction for Washington DC.
+6. A counted signal is far above its normal (4 deviations, needs 14 days of history) in two readings in a row. 7. A country is new on the US do-not-travel list.
+One country gets at most one alert in 24 hours, whether it came from a statement or from the news count.
+Not used because of their terms: UN (wants to be told first), NATO, IAEA, India's foreign ministry, Taiwan's ministry (refuses robots).
 Google Maps crowd and traffic data is never read directly: Google's terms forbid it.
 
 An alert has as many pages as it has real material (up to 10), and a page whose source fails is left out (`gather` in `intel/alert.py`, drawn by `intel/pieces.py`):

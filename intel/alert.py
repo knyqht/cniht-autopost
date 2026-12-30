@@ -16,11 +16,18 @@ FRESH, A_DAY, STRONG = timedelta(hours=12), 3, 4.0
 ET = ZoneInfo("America/New_York")
 PLACES = json.loads((collect.ROOT / "data" / "gazetteer.json").read_text("utf8"))
 # what a statement is about, and the watched region it belongs to
-TOPICS = {"cuba": ("cuban?s?", "Caribbean and Florida"), "venezuela": ("venezuelan?s?", "Caribbean and Florida"), "iran": ("iran(ian)?s?", "Middle East"),
+TOPICS = {"cuba": ("cuban?s?", "Caribbean and Florida"), "venezuela": ("venezuelan?s?", "Northern South America"), "iran": ("iran(ian)?s?", "Middle East"),
           "yemen": ("yemen|houthis?", "Middle East"), "gaza": ("gaza|hamas", "Middle East"), "israel": ("israelis?|israel", "Middle East"),
           "syria": ("syrian?s?", "Middle East"), "iraq": ("iraqi?s?", "Middle East"), "lebanon": ("lebanon|hezbollah", "Middle East"),
           "ukraine": ("ukrain(e|ian)s?", "Eastern Europe"), "russia": ("russian?s?", "Eastern Europe"), "taiwan": ("taiwan(ese)?", "Taiwan and East Asia"),
-          "north-korea": ("north korean?s?|dprk", "Taiwan and East Asia"), "china": ("china|chinese", "Taiwan and East Asia")}
+          "north-korea": ("north korean?s?|dprk", "Taiwan and East Asia"), "china": ("china|chinese", "Taiwan and East Asia"),
+          "sudan": ("sudan(ese)?", "East Africa and Red Sea"), "ethiopia": ("ethiopian?s?", "East Africa and Red Sea"), "somalia": ("somali(a|as|s)?", "East Africa and Red Sea"),
+          "saudi-arabia": ("saudis?|saudi arabian?", "Middle East"), "pakistan": ("pakistani?s?", "South Asia"), "india": ("indian?s?", "South Asia"),
+          "bangladesh": ("bangladeshi?s?", "South Asia"), "afghanistan": ("afghan(istan)?s?|taliban", "South Asia"), "finland": ("finland|finnish", "Northern Europe"),
+          "poland": ("poland|polish", "Eastern Europe"), "colombia": ("colombian?s?", "Northern South America"), "haiti": ("haitian?s?", "Caribbean and Florida"),
+          "south-korea": ("south korean?s?", "Taiwan and East Asia"), "japan": ("japan(ese)?", "Taiwan and East Asia"), "philippines": ("philippines?|filipino", "Taiwan and East Asia")}
+FORCE_PAST = json.loads((collect.ROOT / "data" / "studies" / "force_history.json").read_text("utf8"))
+COUNTRIES = sorted(FORCE_PAST["countries"], key=len, reverse=True)  # longest first, so South Sudan is not read as Sudan
 
 
 def slug(s):
@@ -42,15 +49,18 @@ def fresh_items(recs, now, src, read, key=lambda v: v):
 def topic(*texts):
     for t in texts:  # the headline decides before the text does
         for k, (words, _) in TOPICS.items():
-            if re.search(rf"\b({words})\b", t, re.I):
+            if re.search(rf"\b({words})\b", t.replace("South Sudan", ""), re.I):
                 return k
+        for c in COUNTRIES:
+            if c != "United States" and re.search(rf"\b{re.escape(c)}\b", t):
+                return slug(c)
 
 
 def place(*texts):
     """A watched place that the statement names as a location, not as a word for its government."""
     for t in texts:
         for n, at in PLACES.items():
-            if re.search(rf"\b(?i:(in|at|near|off|over|outside|around|from) (the )?((port|city|harbou?r) of )?){n}\b", t):
+            if re.search(rf"\b(?i:(in|at|near|off|over|outside|around|from) (the )?((port|city|harbou?r) of )?){n}\b|\b{n} (State|Province|Governorate|Oblast)\b", t):
                 return n, *at
 
 
@@ -67,11 +77,49 @@ def official(recs, now):
         t = topic(a["title"], a["text"])
         more = [b for b in items if b is not a and t and topic(b["title"], b["text"]) == t]
         by = a["by"]
-        yield {"key": "official-" + (t or slug(a["title"])), "again": bool(t), "chip": by.upper().removeprefix("THE ") + " SAYS", "head": a["title"], "photo": True, "at": when(a),
+        yield {"key": "official-" + (t or slug(a["title"])), "again": bool(t), "chip": by.upper().removeprefix("THE ") + " SAYS", "head": a["title"], "photo": by.startswith("US D"), "topic": t, "at": when(a),
                "label": "WHAT WAS PUBLISHED", "text": a["text"], "note": f"Published by {named(by)}", "statements": [a, *more[:2]],
-               "region": TOPICS[t][1] if t else None, "place": place(*(x[k] for x in (a, *more) for k in ("title", "text"))),
-               "limits": ("This is one government's own account. We have not checked it independently.", "First reports often change. Read the full statement before you share."),
+               "region": TOPICS[t][1] if t in TOPICS else None, "place": place(*(x[k] for x in (a, *more) for k in ("title", "text"))),
+               "limits": ("This is the publisher's own account. We have not checked it independently.", "First reports often change. Read the full statement before you share."),
                "src": f"{by}, {a['url']}"}
+
+
+def force_series(recs, country):
+    """(time, number of news sites reporting force there), hour by hour. A country missing from a good reading had fewer than two sites."""
+    old = FORCE_PAST["countries"].get(country, {})
+    s = {datetime.fromisoformat(t): old.get(str(i), 0) for i, t in enumerate(FORCE_PAST["hours"])}
+    for r in recs:
+        if d := data(r, "force"):
+            s[datetime.fromisoformat(d["until"])] = d["countries"].get(country, {}).get("n", 0)
+    return sorted(s.items())
+
+
+def fighting(recs, now):
+    """News about military force in any country jumps far above what is usual for that country, in two readings in a row."""
+    cur = data(recs[-1], "force")
+    if not cur or now - (at := datetime.fromisoformat(cur["until"])) > timedelta(hours=3):
+        return
+    for c, d in sorted(cur["countries"].items(), key=lambda x: -x[1]["n"]):
+        if d["n"] < 8 or c == "United States":  # it is named in most stories as the one acting, not as the place
+            continue
+        s = [(t, v) for t, v in force_series(recs, c) if t <= at and at - t <= timedelta(days=14)]
+        past = [v for t, v in s if at - t > timedelta(hours=3)]
+        if len(past) < 150:
+            continue
+        m = median(past)
+        spread = max(1.4826 * median(abs(v - m) for v in past), 1.5)
+        recent = [v for t, v in s if timedelta(hours=3) < at - t <= timedelta(hours=48)]
+        before = [v for t, v in s if t < at][-1]
+        if d["n"] < (4 if m < 3 else 3) * (m + 1) or (d["n"] - m) / spread < STRONG or before < 2 * (m + 1) or d["n"] <= 1.25 * max(recent, default=0):
+            continue  # the last test keeps a story that goes on for days from coming back every day
+        t, where = topic(c) or slug(c), ("the " if re.match("United|Neth|Phil|Gaza S|West B|Dem|Dom|Central", c) else "") + c
+        said = [a for a in (data(recs[-1], "official") or {}).get("action", []) if topic(a["title"], a["text"]) == t]
+        yield {"key": f"force-{t}", "topic": t, "again": True, "reel": True, "chip": "WORLD NEWS SIGNAL", "head": f"Reports of armed force in {where}: far above normal.", "at": at,
+               "label": "THE READING", "bars": (("Last hour", d["n"]), ("Normal hour" if m >= 2 else "Normal hour (0 or 1)", m)), "series": s, "normal": m, "words": d.get("words"), "statements": said[:2],
+               "text": f"{d['n']} news sites reported armed force in {where} within one hour. The usual number is {P.num(m) if m >= 2 else '0 or 1'}.", "note": "Counted from world news, two readings in a row",
+               "place": d.get("place"), "region": TOPICS[t][1] if t in TOPICS else None, "links": d.get("links", []),
+               "limits": ("A computer reads the news and sorts it by place. It makes mistakes, and it counts reports, not events.", "Many reports can come from one story. Read the reports before you share."),
+               "src": "GDELT Project, https://www.gdeltproject.org"}
 
 
 def explosion(recs, now):
@@ -130,7 +178,7 @@ def advisory(recs, now):
                "src": "US State Department, travel.state.gov"}
 
 
-FINDERS = (explosion, official, pizza, airspace, signal, advisory)  # most important first
+FINDERS = (explosion, official, fighting, pizza, airspace, signal, advisory)  # most important first
 
 
 def find(recs, state, now):
@@ -144,7 +192,8 @@ def find(recs, state, now):
         try:
             for e in f(recs, now):
                 name = f"alert-{e['key']}" + (f"-{now:%Y-%m-%d}" if e.get("again") else "")
-                recent = e.get("again") and any(n.startswith(f"alert-{e['key']}-") and now - t < timedelta(hours=24) for n, t in past.items())
+                same = rf"alert-({re.escape(e['key'])}" + (rf"|(official|force)-{e['topic']}" if e.get("topic") else "") + r")-\d{4}-"  # one alert per country a day
+                recent = e.get("again") and any(re.match(same, n) and now - t < timedelta(hours=24) for n, t in past.items())
                 if name not in past and not recent and state["tries"].get(name, 0) < 3:
                     return name, e
         except Exception as x:  # one broken reading must not hide the others
@@ -158,7 +207,7 @@ def day(t):
 
 def aircraft(recs, now, region, days=7):
     """Recent counts of military aircraft in a region, or None while there is too little to draw."""
-    s = [(datetime.fromisoformat(r["at"]), d["regions"][region]["all"]) for r in recs if (d := data(r, "aircraft"))]
+    s = [(datetime.fromisoformat(r["at"]), d["regions"][region]["all"]) for r in recs if (d := data(r, "aircraft")) and region in d["regions"]]
     s = [(t, v) for t, v in s if now - t < timedelta(days=days)]
     return s if len(s) >= 24 and s[-1][0] - s[0][0] > timedelta(hours=24) and max(v for _, v in s) >= 3 else None
 
@@ -209,8 +258,18 @@ def gather(e, recs, now, S, handle):
                            "Only aircraft that broadcast. This does not show a link to the event.", ET)
 
     def history():
-        s = [(t, v) for t, v in analyse.series(recs, e["signal"]) if now - t < timedelta(days=14)]
-        return len(s) >= 12 and P.chart(S, src, handle, "THE LAST 14 DAYS", e["head"].split(": far")[0], s, e["normal"], "now", "Gaps are times without a reading.", ET)
+        s = e.get("series") or [(t, v) for t, v in analyse.series(recs, e["signal"]) if now - t < timedelta(days=14)]
+        return len(s) >= 12 and P.chart(S, src, handle, "THE LAST 14 DAYS", e["head"].split(": far")[0], s, e["normal"], "now",
+                                        "Zero means none or only one site." if e.get("series") else "Gaps are times without a reading.", ET)
+
+    def coverage():
+        """For a statement: how much world news reported force in that country, hour by hour."""
+        c = {**{slug(c): c for c in COUNTRIES}, "gaza": "Gaza Strip"}.get(e.get("topic"))
+        s = [(t, v) for t, v in force_series(recs, c) if timedelta(0) <= now - t <= timedelta(days=14)] if c else []
+        if len(s) >= 150 and max(v for _, v in s) >= 4:
+            credits.append("News count: GDELT Project, https://www.gdeltproject.org")
+            return P.chart(S, "Data: GDELT Project", handle, "HOW MUCH THE NEWS REPORTS", f"News sites reporting armed force in {c}, per hour", s, median(v for _, v in s), "now",
+                           "Counted by computer from world news. It counts reports, not events. Zero means none or only one site.", ET)
 
     def others():
         r = [x for x in analyse.judge(recs, now) if x["key"] != e["signal"] and x["state"] in ("up", "down", "normal")]
@@ -229,19 +288,22 @@ def gather(e, recs, now, S, handle):
                                     "Washington time, January to July 2026"))
     elif e.get("bars"):
         add("reading", lambda: P.bars(S, src, handle, e["label"], e["text"], e["bars"], note=e["note"]))
+        if e.get("words"):
+            add("words", lambda: P.bars(S, src, handle, "WHAT THE REPORTS ARE ABOUT", "Words the news links share, and in how many links", e["words"], note="Taken from the links of the reports we counted"))
         add("history", history)
-        add("others", others)
-    else:
+        if e.get("signal"):
+            add("others", others)
+    if e.get("statements") or not (e.get("rows") or e.get("bars")):
         shown = False
-        for i, a in enumerate(e.get("statements", ())):
-            if i:
+        for a in e.get("statements", ()):
+            if a["url"] not in e["src"]:
                 credits.append(f"Also: {a['by']}, {a['url']}")
             try:
                 if a["url"].startswith("https://www.whitehouse.gov/") and not shown and (shown := shots(a)):
                     continue  # the screenshots carry the same words
             except Exception as x:
                 print("page left out: screenshot", type(x).__name__, x)
-            add("text", lambda: P.text(S, a["by"], handle, e["label"], a["text"],
+            add("text", lambda: P.text(S, a["by"], handle, "WHAT WAS PUBLISHED", a["text"],
                                        f"Published by {named(a['by'])}, {day(datetime.fromisoformat(a['at']).astimezone(ET))}"))
         if not e.get("statements"):
             add("text", lambda: P.text(S, src, handle, e["label"], e["text"], e["note"]))
@@ -249,6 +311,8 @@ def gather(e, recs, now, S, handle):
             add("list", lambda: P.points(S, src, handle, "THE FULL LIST", f"{len(e['listed'])} places on level 4", (", ".join(e["listed"]) + ".",)))
     if e.get("place"):
         add("satellite", seen_from_space)
+    if e.get("topic") and not e.get("series"):
+        add("coverage", coverage)
     if e.get("region"):
         add("aircraft", flights)
     pages.append(P.points(S, src, handle, "BEFORE YOU SHARE", "What this does not tell you.", e["limits"]))
@@ -260,6 +324,12 @@ def as_reel(e):
     return bool(e.get("reel")) or bool(e.get("place") and len(e.get("statements", ())) == 1 and not e["statements"][0]["url"].startswith("https://www.whitehouse.gov/"))
 
 
+def licences(e):
+    by = " ".join([e["src"], *(a["by"] for a in e.get("statements", ()))])
+    return (["Contains public sector information licensed under the Open Government Licence v3.0."] if "UK " in by else []) \
+        + (["European Commission text: CC BY 4.0, shortened."] if "European Commission" in by else [])
+
+
 def build(e, recs, now, folder, handle):
     S = P.Size(as_reel(e))
     pages, credits, stamp = gather(e, recs, now, S, handle)
@@ -267,5 +337,5 @@ def build(e, recs, now, folder, handle):
     readings = "\n".join(f"{n}: {v}%" for n, v in e.get("rows", ()))
     (folder / "caption.txt").write_text(
         f"{e['head']}\n\n{stamp}. {e['note']}.\n\n{e['text']}\n\n" + (readings + "\n\n" if readings else "") + " ".join(e["limits"])
-        + f"\n\nSource: {e['src']}\n" + "".join(c + "\n" for c in credits) + ("Photo: US Geological Survey.\n" if e.get("photo") else "")
-        + "\nSend this to someone who follows the news closely. What do you make of it?\n\n#osint #geopolitics #defense #worldnews #pentagon", "utf8")
+        + f"\n\nSource: {e['src']}\n" + "".join(c + "\n" for c in credits + [f"Report: {u}" for u in e.get("links", ())] + licences(e)) + ("Photo: US Geological Survey.\n" if e.get("photo") else "")
+        + "\nSend this to someone who follows the news closely. What do you make of it?\n\n#osint #geopolitics #defense #worldnews #" + (e.get("topic") or "pentagon").replace("-", ""), "utf8")

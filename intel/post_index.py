@@ -1,21 +1,17 @@
 """Explainer: does the Pizza Index work?  python -m intel.post_index [carousel|reel]"""
 import json
-import subprocess
 import sys
-import tempfile
-from pathlib import Path
 
-import imageio_ffmpeg
 from PIL import Image, ImageDraw
 
 from . import design as D
-from . import sounds
+from . import pieces as P
 from .events import pizza
 
 ROOT = D.ROOT
 OUT = ROOT / "previews" / "pizza-index"
 S = json.loads((ROOT / "data" / "studies" / "pizza_index.json").read_text("utf8"))
-EP, N, MID = S["episodes"], len(S["episodes"]), S["midday"]
+EP, N, MID, DAYS = S["episodes"], len(S["episodes"]), S["midday"], S["days"]
 COUNT = [sum(e["hour"] == h for e in EP) for h in range(24)]
 LUNCH = set(range(10, 15))
 PHOTO = ROOT / "assets" / "photos" / "pentagon-usgs.jpg"
@@ -127,77 +123,53 @@ def carousel():
     sheet.save(OUT / "sheet.png")
 
 
+def strikes(S):
+    """The two dated operations, coming up one after the other, then how often luck alone would match."""
+    ev = pizza()
+    luck = f"Pure luck would match {ev['chance']:.0%} of days. One out of {ev['of']} proves nothing."
+
+    def draw(q, z):
+        im, y = S.page("THE REAL EVENTS", SRC, HANDLE)
+        y = D.write(im, (S.M, y), "Did it see the strikes coming?", 78, S.w, gap=1.1) + 60
+        d = ImageDraw.Draw(im)
+        for i, r in enumerate(ev["rows"]):
+            if q < i * .5:
+                break
+            up = bool(r["spikes"])
+            d.line((S.M, y, S.M + S.w, y), fill=D.LINE, width=2)
+            D.write(im, (S.M, y + 28), r["event"], 46, S.w)
+            D.write(im, (S.M, y + 94), {"2026-01-10": "10 January 2026", "2026-02-28": "28 February 2026"}[r["date"]], 34, S.w, "mono", D.MUTE)
+            D.arrow(im, S.M, y + 162, 30, up)
+            d.text((S.M + 48, y + 152), "Spike in the 2 days before" if up else "No spike in the 2 days before", font=D.font("bold", 42), fill=D.UP if up else D.DOWN)
+            y += 250
+        if q >= 1:
+            d.line((S.M, y, S.M + S.w, y), fill=D.LINE, width=2)
+            D.write(im, (S.M, y + 34), luck, 40, S.w, "mono", D.INK, 1.35)
+        return im
+    draw.live, draw.words, draw.secs = False, 0, 7.5
+    return draw
+
+
 def reel():
     OUT.mkdir(parents=True, exist_ok=True)
-    W, H, M, FPS = 1080, 1920, 90, 30
-    w = W - 2 * M - 40
-    cuts = [0, 3.6, 8.0, 14.5, 20.0]
-    base = D.photo(PHOTO, round(W * 1.12), round(H * 1.12), .35)
-    ease = lambda v: 1 - (1 - min(1, max(0, v))) ** 3
-
-    def still(n):
-        im = D.canvas(W, H)
-        if n == 1:
-            D.write(im, (M, 300), "THE THEORY", 34, w, "mono", D.HOT)
-            y = D.write(im, (M, 370), "Late nights at the Pentagon mean more pizza.", 88, w, gap=1.1)
-            D.write(im, (M, y + 50), "But the index only sees phones near a restaurant. Not orders. Not who is eating.",
-                    46, w, "mono", D.MUTE, 1.35)
-        if n == 2:
-            D.write(im, (M, 300), f"{N} SPIKES IN {S['days']} DAYS", 34, w, "mono", D.HOT)
-            D.write(im, (M, 370), f"{MID} of {N} began between 10am and 3pm.", 72, w, gap=1.1, hot=(str(MID),))
-            D.write(im, (M, 690), "By starting hour, Washington time", 34, w, "mono", D.MUTE)
-        if n == 3:
-            D.write(im, (M, 300), "THE VERDICT", 34, w, "mono", D.HOT)
-            y = D.write(im, (M, 370), "Mostly, it found lunch.", 128, w, gap=1.05, hot=("lunch",))
-            y = D.write(im, (M, y + 50), "Biggest spike: the Fourth of July.", 50, w, "mono", D.INK, 1.35)
-            D.write(im, (M, y + 30), "The tracker's own authors say it does not work as a warning sign.", 46, w, "mono", D.MUTE, 1.35)
-        D.footer(im, SRC, HANDLE, y=1500, x=M)
-        return im
-    stills = {n: still(n) for n in (1, 2, 3)}
-    blank = D.canvas(W, H)
-
-    def frame(t):
-        n = max(i for i, c in enumerate(cuts[:-1]) if t >= c)
-        u = t - cuts[n]
-        if n == 0:
-            z = u / cuts[1]
-            x, y = round((base.width - W) * z), round((base.height - H) * (1 - z) * .6)
-            im = base.crop((x, y, x + W, y + H))
-            D.chip(im, (M, 300), "SIGNAL TEST 01", 34)
-            y = D.write(im, (M, 900), "Does the Pizza Index work?", 124, w, hot=("Pizza", "Index"), gap=1.05)
-            if u > .7:
-                D.write(im, (M, y + 30), f"{S['days']} days of data. We counted.", 46, w, "mono", D.INK, 1.3)
-            D.footer(im, "Photo: USGS", HANDLE, y=1500, x=M)
-            return im
-        im = stills[n].copy()
-        if n == 2:
-            D.hours(im, (M, 850, W - M, 1370), COUNT, LUNCH, (u - .4) / 2.6)
-        return Image.blend(blank, im, ease(u / .35)) if u < .35 else im
-    with tempfile.TemporaryDirectory() as tmp:
-        wav = Path(tmp) / "a.wav"
-        sounds.track(wav, cuts[-1], cuts[:-1])
-        p = subprocess.Popen([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt",
-                              "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-i", str(wav), "-c:v", "libx264",
-                              "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k",
-                              "-shortest", "-movflags", "+faststart", str(OUT / "reel.mp4")], stdin=subprocess.PIPE)
-        last = key = None
-        try:
-            for i in range(int(cuts[-1] * FPS)):
-                t = i / FPS
-                n = max(k for k, c in enumerate(cuts[:-1]) if t >= c)
-                moving = n == 0 or t - cuts[n] < (3.2 if n == 2 else .4)
-                if moving or key != n:
-                    last = frame(t).tobytes()
-                key = None if moving else n
-                p.stdin.write(last)
-        finally:
-            p.stdin.close()
-        if p.wait():
-            raise RuntimeError("ffmpeg failed")
-    sheet = Image.new("RGB", (5 * 405 + 40, 720), "#444")
-    for i, t in enumerate((2, 6, 9.4, 13, 18)):
-        sheet.paste(frame(t).resize((405, 720), Image.LANCZOS), (i * 415, 0))
+    S = P.Size(True)
+    top = [(e["date"].replace(", 2026", ""), e["sigma"]) for e in EP[:5]]
+    pages = [
+        P.cover(S, SRC, HANDLE, "SIGNAL TEST 01", "Does the Pizza Index work?", f"{DAYS} days. {N} spikes. We counted.", PHOTO, "Photo: USGS"),
+        P.points(S, SRC, HANDLE, "THE THEORY", "Late nights at the Pentagon mean more pizza.",
+                 ["So a busy pizzeria near the building could hint that something is coming.", "The index is Google's estimate of how crowded a place is, from phones."]),
+        P.hours(S, SRC, HANDLE, "THE TEST", f"{MID} of {N} spikes began between 10am and 3pm.", COUNT, LUNCH, "Spikes by starting hour, Washington time"),
+        P.bars(S, SRC, HANDLE, "THE BIGGEST FIVE", "The biggest spike came on the Fourth of July.", top, note="How far above normal for that hour, in standard deviations"),
+        strikes(S),
+        P.points(S, SRC, HANDLE, "THE TRACKER'S OWN VERDICT", "\u201cMostly, it found lunch.\u201d",
+                 ["Does it work as a sign of what happens inside the Pentagon? Its authors answer: \u201cOn this evidence, no.\u201d"])]
+    P.reel(OUT, pages, S)
+    (OUT / "caption.txt").write_text(CAPTION, "utf8")
+    sheet = Image.new("RGB", (len(pages) * 415, 720), "#444")
+    for i, draw in enumerate(pages):
+        sheet.paste(draw(1, .5).resize((405, 720), Image.LANCZOS), (i * 415, 0))
     sheet.save(OUT / "reel-sheet.png")
+    print("seconds:", [round(P.seconds(d), 1) for d in pages], round(sum(P.seconds(d) for d in pages), 1))
 
 
 if __name__ == "__main__":

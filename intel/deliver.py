@@ -46,19 +46,20 @@ def upload(path):
     return r.json()["browser_download_url"]
 
 
-def alert(kind, caption, url):
+def alert(kind, caption, url, urgent=False):
     """Unlike the other alerts this one must arrive, so a failure is an error."""
     head = "Tap to download the zip. " + ("Use reel-no-sound.mp4 to add your own music. " if kind == "reel" else "") + "Caption:\n\n"
     body = (head + caption).encode("utf8")[:3900].decode("utf8", "ignore")
     r = requests.post(f"{os.environ.get('NTFY_SERVER', 'https://ntfy.sh').rstrip('/')}/{os.environ['NTFY_TOPIC']}", data=body.encode("utf8"),
-                      headers={"Title": f"New {kind} ready to post", "Tags": "package", "Click": url,
+                      headers={"Title": f"Something stands out: {kind} ready to post" if urgent else f"New {kind} ready to post",
+                               "Tags": "rotating_light" if urgent else "package", "Priority": "high" if urgent else "default", "Click": url,
                                "Actions": f"view, Download zip, {url}"}, timeout=20)
     r.raise_for_status()
 
 
-def deliver(folder, name):
+def deliver(folder, name, urgent=False):
     kind, cap = "reel" if (folder / "reel.mp4").exists() else "carousel", (folder / "caption.txt").read_text("utf8")
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         url = upload(pack(folder, name, tmp))
-    alert(kind, cap, url)
+    alert(kind, cap, url, urgent)
     return {"zip": url, "kind": kind, "first": cap.splitlines()[0]}

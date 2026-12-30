@@ -15,7 +15,7 @@ MIN_DAYS, MIN_Z, MAX_AGE_H = 14, 3.0, 6
 
 
 def _pizza(d):
-    v = [x for x in d["venues"].values() if x is not None]
+    v = [x for x in d["venues"].values() if x]  # the tracker says 0 means no data, not an empty room
     return sum(v) / len(v) if len(v) >= 3 else None  # one or two venues say nothing about the area
 
 

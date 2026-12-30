@@ -12,6 +12,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 import requests
@@ -63,7 +64,8 @@ def pizza():
               for n, v in re.findall(r"\|\s*([^|]+?)\s*\|\s*[\d.]+ MI\s*\|\s*(—|\d+%)", seg)}
     if not venues or not m:
         raise ValueError("page layout changed")
-    return {"reporting": int(m[1]), "of": int(m[2]), "reading_time": at[1] if at else None, "venues": venues}
+    lv = re.search(r"\|\s*(\d)\s*\|\s*of 5\s*\|", t)  # the site's own scale against the same half-hour: 5 normal, 1 critical
+    return {"level": int(lv[1]) if lv else None, "reporting": int(m[1]), "of": int(m[2]), "reading_time": at[1] if at else None, "venues": venues}
 
 
 def aircraft():
@@ -87,8 +89,12 @@ def news():
     """Share of world news coverage for one topic. Each answer covers the past 7 days, so one topic per hourly run
     (GDELT is slow and limits requests) still records all of them without gaps."""
     name = list(TOPICS)[int(time.time() // 3600) % len(TOPICS)]
-    r = requests.get("https://api.gdeltproject.org/api/v2/doc/doc", headers=UA, timeout=25,
-                     params={"query": TOPICS[name], "mode": "timelinevol", "format": "json", "timespan": "7d"})
+    for wait in (6, 0):  # GitHub's machines share addresses, so the limit is often used up by others: ask once more
+        r = requests.get("https://api.gdeltproject.org/api/v2/doc/doc", headers=UA, timeout=25,
+                         params={"query": TOPICS[name], "mode": "timelinevol", "format": "json", "timespan": "7d"})
+        if r.status_code != 429 or not wait:
+            break
+        time.sleep(wait)
     r.raise_for_status()
     if not r.text.lstrip().startswith("{"):
         raise ValueError(r.text.strip()[:120])
@@ -128,8 +134,10 @@ def ships():
 
 def quakes():
     f = get("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson").json()["features"]
-    return {"count": len(f), "explosions": [x["properties"]["place"] for x in f
-                                            if "explosion" in (x["properties"].get("type") or "")]}
+    return {"count": len(f), "explosions": [{"id": x["id"], "place": x["properties"]["place"], "type": x["properties"]["type"], "mag": x["properties"]["mag"],
+                                             "at": datetime.fromtimestamp(x["properties"]["time"] / 1000, timezone.utc).isoformat(timespec="seconds"),
+                                             "lat": x["geometry"]["coordinates"][1], "lon": x["geometry"]["coordinates"][0]}
+                                            for x in f if "explosion" in (x["properties"].get("type") or "")]}
 
 
 def advisories():
@@ -141,13 +149,58 @@ def advisories():
     return {"level4": sorted({html.unescape(n).strip() for n, l in items if l == "4"}), "countries": len(items)}
 
 
+# Official headlines that report force being used. Training, tests, awards and casualty names never count.
+ACTION = re.compile(r"\b((precision|air|missile|drone) ?strikes?|airstrikes?|strikes? (on|against|in|kills?)|forces (strike|disable|destroy|sink|seize|intercept|attack)|"
+                    r"attack(s|ed)? (on|against|in)|(eliminat|neutraliz|destroy)\w* .*(threat|target|missile|drone|facilit)\w*|shot down|shoots? down|blockade|cease-?fire|"
+                    r"retaliat\w+|invasion|martial law)\b", re.I)
+ROUTINE = re.compile(r"\b(exercises?|drills?|tests?|train\w*|anniversary|history|historic|workout|awards?|capabilit\w+|identif\w+|remember\w*|contract|production|"
+                     r"what they are saying|wins)\b", re.I)
+
+
+def clip(t, n):
+    """Whole sentences up to n characters; a first sentence longer than that is cut at a word."""
+    if len(t) <= n:
+        return t
+    ends = [m.end() for m in re.finditer(r"(?<![A-Z])[.!?][\"']?(?= )", t[:n])]
+    return t[:ends[-1]] if ends and ends[-1] > 60 else t[:n].rsplit(" ", 1)[0] + " ..."
+
+
+def plain(x):
+    x = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", x.replace("<![CDATA[", "").replace("]]>", "")))).strip()
+    return x.translate({0x2018: "'", 0x2019: "'", 0x201c: '"', 0x201d: '"', 0x2013: "-", 0x2014: "-", 0xa0: " "})
+
+
 def official():
-    x = get("https://www.war.gov/DesktopModules/ArticleCS/RSS.ashx", ContentType=1, Site=945, max=10).content
-    x = x.decode("utf8", "ignore")
-    it = re.findall(r"<item>[\s\S]*?<title>\s*([\s\S]*?)\s*</title>[\s\S]*?<link>\s*([\s\S]*?)\s*</link>", x)
-    if not it:
-        raise ValueError("feed layout changed")
-    return {"latest": [{"title": html.unescape(a), "url": b} for a, b in it[:5]]}
+    """Statements about force being used, from the news feeds of the US Department of War and the White House. Only those are kept."""
+    feeds = [("US Department of War", f"https://www.war.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType={k}&Site=945&max=10") for k in (1, 9)]
+    feeds.append(("The White House", "https://www.whitehouse.gov/news/feed/"))
+    read, keep, bad = 0, {}, []
+    for by, url in feeds:
+        try:
+            items = re.findall(r"<item>([\s\S]*?)</item>", get(url).content.decode("utf8", "ignore"))
+        except requests.RequestException as e:
+            bad.append(f"{by}: {type(e).__name__}")
+            continue
+        for it in items:
+            f = lambda k: m[1] if (m := re.search(rf"<{k}>([\s\S]*?)</{k}>", it)) else ""
+            read, title, at = read + 1, plain(f("title")), parsedate_to_datetime(f("pubDate")).astimezone(timezone.utc)
+            if datetime.now(timezone.utc) - at > timedelta(hours=48) or not ACTION.search(title) or ROUTINE.search(title):
+                continue
+            paras = [plain(x) for x in re.findall(r"<p(?: [^>]*)?>([\s\S]*?)</p>", f("content:encoded"))] or [plain(f("description"))]
+            keep[plain(f("link"))] = {"by": by, "title": title, "url": plain(f("link")), "text": clip(next((x for x in paras if len(x) > 80), title), 420),
+                                      "at": at.isoformat()}
+    if not read:
+        raise ValueError("; ".join(bad) or "feed layout changed")
+    return {"read": read, "failed": bad, "action": sorted(keep.values(), key=lambda a: a["at"], reverse=True)[:6]}
+
+
+def airspace():
+    """Security flight restrictions the US aviation regulator lists for Washington DC."""
+    d = get("https://tfr.faa.gov/tfrapi/getTfrList").json()
+    if not d:
+        raise ValueError("empty list")
+    return {"listed": len(d), "washington": [{"id": x["notam_id"], "text": x["description"].strip()} for x in d if x["type"] in ("SECURITY", "SPECIAL")
+                                             and (x["state"] == "DC" or re.search(r"washington,? d|pentagon|arlington, va", x["description"], re.I))]}
 
 
 SOURCES = {
@@ -157,7 +210,8 @@ SOURCES = {
     "news": (news, "GDELT Project"),
     "quakes": (quakes, "US Geological Survey"),
     "advisories": (advisories, "US State Department"),
-    "official": (official, "US Department of War"),
+    "official": (official, "US Department of War, The White House"),
+    "airspace": (airspace, "US Federal Aviation Administration"),
 }
 
 

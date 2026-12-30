@@ -1,4 +1,5 @@
-"""Hourly job: collect, track results, then make at most one piece a day and hand it over (or post it, if autopost is on). Rules: intel/ROBOT.md.  python -m intel.run
+"""Twice an hour: collect, track results, hand over an alert piece at once if something stands out, and from post_at the
+day's normal piece (or post them, if autopost is on). Rules: intel/ROBOT.md.  python -m intel.run
 
 queue/NAME/ holds an approved piece: caption.txt plus reel.mp4, or slide-1.jpg, slide-2.jpg... It is published as is.
 """
@@ -11,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import auto, check, collect, deliver, track
+from . import alert, analyse, auto, check, collect, deliver, track
 
 CFG = tomllib.loads((collect.ROOT / "intel.toml").read_text("utf8"))
 STATE = collect.ROOT / "data" / "intel_state.json"
@@ -26,7 +27,7 @@ def done(entry, cfg):
 
 def due(now, state, cfg):
     """Once a day from post_at; the very first piece goes out straight away."""
-    if not any(done(p, cfg) for p in state["posted"].values()):
+    if not any(done(p, cfg) for n, p in state["posted"].items() if not n.startswith("alert-")):
         return True
     h, m = map(int, cfg["post_at"].split(":"))
     return state["last_day"] != f"{now:%Y-%m-%d}" and (now.hour, now.minute) >= (h, m)
@@ -99,6 +100,43 @@ def make(tmp, now, state, cfg):
     return None
 
 
+def hand_over(name, folder, queued, state, cfg, now, save, urgent=False):
+    """Zip and phone alert, or Instagram when autopost is on. False if it failed; it is tried again next time, up to TRIES."""
+    try:
+        if cfg.get("autopost", False):
+            got = {"id": publish(folder, name, cfg, in_repo=queued)}
+        else:
+            got = deliver.deliver(folder, name, urgent)
+    except Exception as e:
+        from autopost.__main__ import safe_error
+        state["tries"][name] = state["tries"].get(name, 0) + 1
+        save()
+        tell(f"Intel piece failed ({state['tries'][name]} of {TRIES})", f"{name}: {safe_error(e)[:300]}", "warning")
+        return False
+    state["posted"][name] = {"at": now.astimezone(timezone.utc).isoformat(timespec="seconds")} | state["posted"].get(name, {}) | got
+    save()
+    print("handed over" if "zip" in got else "published", name, got.get("zip") or got["id"])
+    if "id" in got:
+        tell("Intel post is up", name, "white_check_mark", got["id"])
+    return True
+
+
+def instant(state, cfg, now, save):
+    """Something stands out in the newest readings: make and hand over its piece straight away."""
+    recs = analyse.load()
+    found = alert.find(recs, state, now.astimezone(timezone.utc))
+    if not found:
+        return
+    name, event = found
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        alert.build(event, recs, now.astimezone(timezone.utc), Path(tmp), cfg["handle"])
+        if bad := check.problems(Path(tmp)):
+            state["tries"][name] = TRIES  # the same words would fail again
+            save()
+            return tell("Intel alert held back", f"{name}: {', '.join(bad)}", "warning")
+        hand_over(name, Path(tmp), False, state, cfg, now, save, urgent=True)
+
+
 def main(cfg=CFG, now=None):
     collect.save(collect.run())
     now = now or datetime.now(ZoneInfo(cfg["timezone"]))
@@ -119,6 +157,11 @@ def main(cfg=CFG, now=None):
         save()
     if not cfg["live"]:
         return print("collected; posting is switched off")
+    try:
+        instant(state, cfg, now, save)
+    except Exception as e:  # must never stop the daily piece
+        print("alert failed:", type(e).__name__, e)
+        tell("Intel alert broke", f"{type(e).__name__}. The daily piece is not affected.", "warning")
     if not due(now, state, cfg):
         return print("collected; nothing due")
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
@@ -128,25 +171,10 @@ def main(cfg=CFG, now=None):
                 tell("Intel: no post today", "No format had good enough data. It will try again tomorrow.", "zzz")
             return
         name, folder, queued = made
-        try:
-            if cfg.get("autopost", False):
-                got = {"id": publish(folder, name, cfg, in_repo=queued)}
-            else:
-                got = deliver.deliver(folder, name)
-        except Exception as e:
-            from autopost.__main__ import safe_error
-            err = safe_error(e)[:300]
-            state["tries"][name] = state["tries"].get(name, 0) + 1
-            save()
-            tell(f"Intel piece failed ({state['tries'][name]} of {TRIES})", f"{name}: {err}", "warning")
-            sys.exit(f"failed: {err}")
-    state["posted"][name] = {"at": now.astimezone(timezone.utc).isoformat(timespec="seconds")} | state["posted"].get(name, {}) | got
+        if not hand_over(name, folder, queued, state, cfg, now, save):
+            sys.exit("failed: " + name)
     state["last_day"] = today
     save()
-    if "zip" in got:
-        return print("handed over", name, got["zip"])
-    print("published", name, got["id"])
-    tell("Intel post is up", name, "white_check_mark", got["id"])
 
 
 if __name__ == "__main__":

@@ -95,7 +95,7 @@ def pick_topic(recs, state):
     """The topic furthest from its week average that was not the subject of the last news post."""
     last = max(((v["at"], k) for k, v in state["posted"].items() if k.startswith("news-")), default=("", ""))[1]
     best = {}
-    for r in recs[-24:]:
+    for r in recs[-48:]:  # about a day
         s = r["signals"].get("news", {})
         if s.get("status") == "ok" and s["data"]["week_mean"]:
             best[s["data"]["topic"]] = abs(s["data"]["last_6h"] / s["data"]["week_mean"] - 1)

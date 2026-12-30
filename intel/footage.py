@@ -15,7 +15,8 @@ from PIL import Image
 API = "https://api.dvidshub.net"
 DISCLAIMER = "The appearance of U.S. Department of War (DoW) visual information does not imply or constitute DoW endorsement."
 # the US command that covers each watched region
-COMMAND = {"Caribbean and Florida": "USSOUTHCOM", "Middle East": "USCENTCOM", "Eastern Europe": "USEUCOM", "Taiwan and East Asia": "USPACOM"}
+COMMAND = {"Caribbean and Florida": "USSOUTHCOM", "Middle East": "USCENTCOM", "Eastern Europe": "USEUCOM", "Taiwan and East Asia": "USPACOM",
+           "Northern South America": "USSOUTHCOM", "Northern Europe": "USEUCOM"}
 SHOW = re.compile(r"\b(aircraft|flight|take ?off|takes? off|launch(es)?|land(s|ing)?|carrier|destroyer|ship|uss|flight deck|patrol|poseidon|hercules|black ?hawks?|osprey|"
                   r"f-?\d\d|p-8|c-\d+|mv-22b?|uh-60s?|jets?|helicopters?)\b", re.I)
 # people hurt, weapons being used or loaded (it would suggest they were the ones used), and things that are not about the event

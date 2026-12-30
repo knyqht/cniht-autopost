@@ -7,7 +7,7 @@ The context is never printed. The robot reads it, writes the headline (if left e
 - `items/ID/think` in `worker.js` is the robot's writer: a language model on Workers AI (free up to a daily limit; Cloudflare keeps nothing and trains on nothing), only for an open job.
 - `../intel/desk.py` the robot's part, run by `.github/workflows/desk.yml`. It never prints anything about an item, because that log is public.
 - Pressing `Make` starts the robot at once: `wake` in `worker.js` starts `desk.yml` on GitHub and tells it nothing about the item. The timer in `desk.yml` stays as the backup.
-- `dev/` tests it on this PC: `python desk/dev/serve.py`, open `/_bridge` and `/`, then `python desk/dev/check_worker.py`. Also `python -m unittest tests.test_desk`.
+- `dev/` tests it on this PC: `python desk/dev/serve.py`, open `/_bridge` and `/`, then `python desk/dev/check_worker.py`. Also `python -m unittest tests.test_desk`. `serve.py 2` imitates a slow line, to watch the sending.
 
 ## Online (since 2026-12-30)
 - Cloudflare worker `cniht-desk` with the KV store `cniht-desk`. Access app `cniht desk` covers the whole worker: `Owner only` (passkey, or a code by email as the backup) and `Robot` (service token).

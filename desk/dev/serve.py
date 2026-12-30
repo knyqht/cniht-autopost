@@ -1,8 +1,11 @@
 """The desk on this PC only, for testing: python desk/dev/serve.py, then open http://localhost:8787/_bridge and http://localhost:8787/
-The real worker.js runs inside the bridge tab, with a store that lives in that tab's memory. Nothing is saved and nothing goes online."""
+The real worker.js runs inside the bridge tab, with a store that lives in that tab's memory. Nothing is saved and nothing goes online.
+To watch the sending: python desk/dev/serve.py 2 takes files in at 2 MB a second. Then open the page as http://127.0.0.1:8787/, so the bridge does not use up its connections."""
 import json
 import queue
+import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -10,6 +13,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 WAITING, ANSWERS, COUNT, NEWEST = queue.Queue(), {}, iter(range(1, 1 << 40)), [""]
 WAKES = {"n": 0, "refuse": False}
+SPEED, LINE = float(sys.argv[1]) * 1e6 if len(sys.argv) > 1 else 0, threading.Lock()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -26,8 +30,21 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def take(self, size):
+        if not SPEED or not self.path.startswith("/api/"):
+            return self.rfile.read(size)
+        got = bytearray()
+        while len(got) < size:
+            bit = self.rfile.read(min(65536, size - len(got)))
+            if not bit:
+                break
+            got += bit
+            with LINE:  # all uploads share one line, as they do at home
+                time.sleep(len(bit) / SPEED)
+        return bytes(got)
+
     def handle_all(self):
-        body = self.rfile.read(int(self.headers.get("content-length") or 0))
+        body = self.take(int(self.headers.get("content-length") or 0))
         path = self.path.split("?")[0]
         if path == "/_bridge":
             return self.reply(200, {"content-type": "text/html"}, (HERE / "bridge.html").read_bytes())

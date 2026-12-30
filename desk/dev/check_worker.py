@@ -37,8 +37,23 @@ ask(200, "a reserve is saved", "POST", f"items/{r}", **order(key=key))
 if ask(200, "its key comes back", "GET", f"items/{r}").json().get("key") != key:
     bad.append("the key changed")
 ask(409, "it cannot be overwritten", "POST", f"items/{r}", **order())
-ask(403, "its files cannot be renewed past 30 days", "PUT", f"items/{r}/in/0/0?keep=reserve", data=b"again")
-for method, path in (("GET", f"items/{r}"), ("GET", f"items/{r}/in/0/0"), ("DELETE", f"items/{r}"), ("POST", f"items/{r}/done")):
+ask(403, "its files cannot be changed", "PUT", f"items/{r}/in/0/0?keep=reserve", data=b"again")
+ask(400, "an end date by a trick name is refused", "PUT", f"items/{new()}/in/0/0?keep=constructor", data=b"x")
+ask(200, "what it shows may be added later", "PUT", f"items/{r}/see/0/0?keep=reserve", data=b"seen")
+if "ends" in next(m for m in ask(200, "the page lists it", "GET", "items").json() if m["id"] == r):
+    bad.append("the reserve has an end date")
+ask(200, "taking off an old end date does no harm", "POST", f"items/{r}/keep")
+if ask(200, "its file is still whole", "GET", f"items/{r}/in/0/0").content != b"reserve":
+    bad.append("the reserve's file changed")
+ask(404, "the robot cannot use the finder", "POST", "find", ROBOT, json={"idea": "x", "reserve": []})
+ask(404, "the robot cannot have pictures looked at", "POST", "look", ROBOT, json={"image": "AAAA"})
+ask(403, "a stranger cannot use the finder", "POST", "find", {"x-test-as": "stranger@example.test"}, json={"idea": "x", "reserve": []})
+ask(403, "another website cannot use the finder", "POST", "find", headers={"sec-fetch-site": "cross-site"}, json={"idea": "x", "reserve": []})
+ask(400, "an address in place of a picture is refused", "POST", "look", json={"image": "https://example.test/x.jpg"})
+ask(413, "a reserve that is too long to read is refused", "POST", "find", json={"idea": "x", "reserve": ["x" * 400000]})
+if ask(200, "the finder answers with real numbers only", "POST", "find", json={"idea": "tired lawyer", "reserve": [{"n": 1, "notes": "a boat"}, {"n": 2, "notes": "lawyer asleep"}]}).json() != {"picks": [2]}:
+    bad.append("the finder's answer is wrong")
+for method, path in (("GET", f"items/{r}"), ("GET", f"items/{r}/see/0/0"), ("PUT", f"items/{r}/see/0/0"), ("POST", f"items/{r}/keep"), ("GET", f"items/{r}/in/0/0"), ("DELETE", f"items/{r}"), ("POST", f"items/{r}/done")):
     ask(404, f"the robot cannot touch a reserve: {method} {path.replace(r, 'ID')}", method, path, ROBOT, json={"state": "ready"} if method == "POST" else None)
 if any(m["id"] == r for m in ask(200, "the robot sees only jobs", "GET", "items", ROBOT).json()):
     bad.append("the robot sees a reserve")
@@ -52,6 +67,8 @@ if ask(200, "a job is saved even when the robot cannot be woken", "POST", f"item
     bad.append("the page was not told that the robot sleeps")
 refuse(False)
 ask(200, "wiping works", "DELETE", f"items/{j2}")
+ask(403, "a job gets no notes for the finder", "PUT", f"items/{j}/see/0/0?keep=reserve", data=b"x")
+ask(404, "a job's end date cannot be taken off", "POST", f"items/{j}/keep")
 ask(403, "the robot cannot delete", "DELETE", f"items/{j}", ROBOT)
 ask(403, "the robot cannot change the original files", "PUT", f"items/{j}/in/0/0?keep=job", ROBOT, data=b"x")
 ask(200, "the robot reads its job", "GET", f"items/{j}/in/0/0", ROBOT)

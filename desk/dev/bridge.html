@@ -4,14 +4,20 @@
 const real = Date.now, me = real(); window.skip = 0; Date.now = () => real() + window.skip * 1000;
 const data = window.store = new Map(), alive = k => { const v = data.get(k); if (v && v.expiration <= Date.now() / 1000) data.delete(k); return data.get(k); };
 const STORE = {
-  async put(k, value, { expiration, metadata }) { if (!(expiration > Date.now() / 1000 + 60)) throw Error("no end date"); if (JSON.stringify(metadata ?? null).length > 1024) throw Error("metadata too long"); data.set(k, { value, expiration, metadata }); },
+  async put(k, value, { expiration, metadata }) { if (!(expiration > Date.now() / 1000 + 60) && !(expiration === undefined && (metadata?.at || metadata?.state === "reserve"))) throw Error("no end date"); if (JSON.stringify(metadata ?? null).length > 1024) throw Error("metadata too long"); data.set(k, { value, expiration, metadata }); },
   async get(k, type) { const v = alive(k)?.value; return v && type === "stream" ? new Blob([v]).stream() : v ?? null; },
   async getWithMetadata(k) { const v = alive(k); return { value: v?.value ?? null, metadata: v?.metadata ?? null }; },
   async delete(k) { data.delete(k); },
-  async list({ prefix, cursor = 0 }) { const all = [...data.keys()].filter(k => k.startsWith(prefix) && alive(k)).sort(), keys = all.slice(0, 1000).map(name => ({ name, metadata: data.get(name).metadata })); return { keys, list_complete: all.length <= 1000, cursor: 1 }; },
+  async list({ prefix, cursor = 0 }) { const all = [...data.keys()].filter(k => k.startsWith(prefix) && alive(k)).sort(), keys = all.slice(0, 1000).map(name => ({ name, expiration: data.get(name).expiration, metadata: data.get(name).metadata })); return { keys, list_complete: all.length <= 1000, cursor: 1 }; },
 };
 const env = { STORE, OWNERS: "owner@example.test", ROBOT_KEY: "test-robot", DESK_KEY: btoa("0123456789abcdef0123456789abcdef"), READINGS: location.origin + "/_readings/", WAKE_TOKEN: "test-wake", ROBOT: location.origin + "/_wake",
-  AI: { run: async () => ({ choices: [{ message: { content: JSON.stringify({ headline: "Test headline", points: ["A test point."], lines: [], caption: "A test caption." }) } }] }) } };
+  AI: { run: async (_, { messages, response_format: f }) => ({ choices: [{ message: { content: JSON.stringify(answers[f.json_schema.name](messages.at(-1)?.content)) } }] }) } };
+// The stand-in for the model: it "sees" the size of the picture, and finds what shares a word of four letters or more with the idea.
+const answers = window.answers = {
+  piece: c => ({ headline: "Test headline", points: ["A test point."], lines: c ? JSON.parse(c).files.map(() => "") : [], caption: "A test caption." }),
+  look: c => ({ seen: "a test picture of " + c[1].image_url.url.length + " letters" }),
+  find: c => { const { idea, reserve } = JSON.parse(c), w = idea.toLowerCase().match(/[a-z]{4,}/g) || []; return { picks: [...reserve.filter(r => w.some(x => (r.notes + " " + r.shows).toLowerCase().includes(x))).map(r => r.n), 999, -1] }; },
+};
 const worker = (await import("/_worker.js")).default;
 async function serve() {
   for (;;) {

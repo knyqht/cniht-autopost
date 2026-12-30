@@ -3,8 +3,11 @@ A private page where the owner uploads screenshots, photos or videos and writes 
 The context is never printed. The robot reads it, writes the headline (if left empty), the short texts and the caption from it, and shapes the piece to fit.
 
 - `index.html` the page. Files stay in the open tab until a button is pressed; closing the tab or 30 idle minutes wipes them. It encrypts before sending.
-- `worker.js` the site and its locked store on Cloudflare. End dates: reserve 30 days, orders 2, finished pieces 3. Wiping deletes the item's key first.
+- `worker.js` the site and its locked store on Cloudflare. The reserve stays until the owner wipes it (the free store takes about 1 GB; the page warns from 750 MB). End dates: orders 2 days, finished pieces 3. Wiping deletes the item's key first.
 - `items/ID/think` in `worker.js` is the robot's writer: a language model on Workers AI (free up to a daily limit; Cloudflare keeps nothing and trains on nothing), only for an open job.
+- `Meme from my reserve`: the owner writes an idea, and `find` in `index.html` opens the reserve in the tab, asks the model which files fit (`api/find`), and sends copies of them as a normal meme order.
+  The robot itself still cannot open the reserve. So that pictures without notes can be found, the model looks once at a small copy of each (`api/look`); what it saw is kept locked with the item (`see`).
+  Files marked as someone else's, or not marked at all, are neither looked at nor picked.
 - `../intel/desk.py` the robot's part, run by `.github/workflows/desk.yml`. It never prints anything about an item, because that log is public.
 - Pressing `Make` starts the robot at once: `wake` in `worker.js` starts `desk.yml` on GitHub and tells it nothing about the item. The timer in `desk.yml` stays as the backup.
 - `dev/` tests it on this PC: `python desk/dev/serve.py`, open `/_bridge` and `/`, then `python desk/dev/check_worker.py`. Also `python -m unittest tests.test_desk`. `serve.py 2` imitates a slow line, to watch the sending.

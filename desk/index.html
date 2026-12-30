@@ -48,7 +48,7 @@ button.main:hover:not(:disabled) { background:#fff27a; }
 button.main:disabled { background:#39371a; color:#a39f68; }
 button.risk { color:var(--down); }
 button:focus-visible { outline:2px solid currentColor; outline-offset:-6px; }
-a:focus-visible, .tick :focus-visible, .shots:focus-visible { outline:2px solid var(--hot); outline-offset:3px; }
+a:focus-visible, summary:focus-visible, .tick :focus-visible, .shots:focus-visible { outline:2px solid var(--hot); outline-offset:3px; }
 /* corner brackets */
 .pick, .card { --c:var(--line); background:linear-gradient(var(--c),var(--c)) 0 0/22px 2px,linear-gradient(var(--c),var(--c)) 0 0/2px 22px,linear-gradient(var(--c),var(--c)) 100% 0/22px 2px,linear-gradient(var(--c),var(--c)) 100% 0/2px 22px,
   linear-gradient(var(--c),var(--c)) 0 100%/22px 2px,linear-gradient(var(--c),var(--c)) 0 100%/2px 22px,linear-gradient(var(--c),var(--c)) 100% 100%/22px 2px,linear-gradient(var(--c),var(--c)) 100% 100%/2px 22px,var(--panel); background-repeat:no-repeat; }
@@ -73,6 +73,7 @@ a:focus-visible, .tick :focus-visible, .shots:focus-visible { outline:2px solid 
 .row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
 .row.spread { justify-content:space-between; }
 .gap { height:10px; }
+summary { font:700 16px/1.2 var(--big); padding:13px 0; cursor:pointer; }
 .tick { display:flex; gap:10px; align-items:flex-start; font-weight:400; margin:12px 0; }
 .tick input { width:20px; height:20px; margin:2px 0 0; accent-color:var(--hot); flex:none; }
 .go { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
@@ -99,17 +100,19 @@ main.wiped { animation:wiped .45s steps(6); }
     <div><dt>Store</dt><dd id="lock" class="busy">Checking</dd></div>
   </dl>
 
-  <section id="waiting" hidden><h2>Saved items</h2><div id="items"></div></section>
+  <section id="waiting" hidden><h2>Saved items</h2><div id="items"></div>
+    <details id="kept" hidden><summary></summary><p class="warn" id="full" hidden></p><div id="reserves"></div></details></section>
 
   <section>
     <h2>What is it?</h2>
     <fieldset class="chips" id="type">
       <label><input type="radio" name="type" value="info" checked>Info piece</label>
       <label><input type="radio" name="type" value="meme">Meme</label>
+      <label><input type="radio" name="type" value="find">Meme from my reserve</label>
     </fieldset>
   </section>
 
-  <section>
+  <section id="files-box">
     <h2>Files</h2>
     <label class="pick">Add screenshots, photos or videos<input id="add" type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm"></label>
     <p class="small" id="file-hint"></p>
@@ -136,7 +139,7 @@ main.wiped { animation:wiped .45s steps(6); }
       <button id="reserve">Keep in reserve</button><button id="wipe" class="risk">Wipe now</button>
     </div>
     <p class="small" id="why"></p>
-    <p class="small">Until you press a button, your files stay only in this tab. Closing it, or leaving it alone for 30 minutes, wipes them. The robot reads your context with an AI model on Cloudflare, which keeps nothing. Reserve items are deleted within 30 days. Copies in your phone's gallery are yours to delete.</p>
+    <p class="small">Until you press a button, your files stay only in this tab. Closing it, or leaving it alone for 30 minutes, wipes them. The robot reads your context with an AI model on Cloudflare, which keeps nothing. What you keep in reserve stays there, locked, until you wipe it; the same model looks at it once, so that it can be found. Copies in your phone's gallery are yours to delete.</p>
   </section>
   <div id="say" role="status" hidden></div>
 </main>
@@ -161,7 +164,7 @@ const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))), raw = s => Uin
 async function api(path, options = {}) {
   let r;
   try { r = await fetch("/api/" + path, { ...options, redirect: "error" }); } catch { throw new Error(LOST); }
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Something went wrong.");
+  if (!r.ok) throw Object.assign(new Error((await r.json().catch(() => ({}))).error || "Something went wrong."), { status: r.status });
   return r;
 }
 const open = k => crypto.subtle.importKey("raw", raw(k), "AES-GCM", false, ["encrypt", "decrypt"]);
@@ -176,8 +179,8 @@ const upload = (path, body, live, moved) => new Promise((ok, no) => { // fetch c
   x.send(body);
 });
 // sends several parts at once; progress gets the share of all bytes that has really left, and 1 only when the store has confirmed every part
-async function put(key, id, blobs, keep, progress) {
-  const parts = blobs.flatMap(({ n, blob }) => Array.from({ length: count(blob) }, (_, i) => ({ at: `${id}/in/${n}/${i}`, blob: blob.slice(i * PART, (i + 1) * PART), left: 0 })));
+async function put(key, id, blobs, keep, progress, side = "in") {
+  const parts = blobs.flatMap(({ n, blob }) => Array.from({ length: count(blob) }, (_, i) => ({ at: `${id}/${side}/${n}/${i}`, blob: blob.slice(i * PART, (i + 1) * PART), left: 0 })));
   const total = parts.reduce((s, p) => s + p.blob.size, 0), live = new Set(), queue = [...parts];
   let failed = false;
   const line = async () => {
@@ -234,21 +237,23 @@ function add(list) {
 }
 
 // ---- what may be pressed, and why not
+const uncredited = f => ["permission", "official"].includes(f.whose) && !f.credit.trim(), mayUse = f => f.whose && f.whose !== "other";
 function ready() {
-  const meme = type() === "meme", text = $("context").value.trim(), head = $("head").value.trim(), usable = files.filter(f => f.whose && f.whose !== "other");
+  const find = type() === "find", meme = find || type() === "meme", text = $("context").value.trim(), head = $("head").value.trim(), usable = files.filter(mayUse);
+  $("files-box").hidden = find && !files.length;
   $("on-box").hidden = !meme;
-  $("context-hint").textContent = "Only for the robot, never printed. Tell it the facts, the idea or the mood: it shapes the piece from this and puts what helps in the caption.";
+  $("context-hint").textContent = find ? "Say what the meme should be about. The best match from your reserve is picked and made into the meme. Your reserve stays as it is." : "Only for the robot, never printed. Tell it the facts, the idea or the mood: it shapes the piece from this and puts what helps in the caption.";
   $("file-hint").textContent = meme ? "A meme also works with words alone." : "Up to 8 files. A reel uses the first 30 seconds of a video; a post uses one still from it.";
   const told = text || usable.some(f => f.context.trim()), bad = !meme && head.match(BANNED);
   $("warn").textContent = bad ? `Please reword "${bad[0]}". Info pieces must not predict or overclaim.` : UNDRAWN.test(head) ? "Emojis and non-Latin letters in the headline do not show on the pictures." : "";
-  const why = files.some(f => !f.whose) ? "Say whose each file is first." : files.some(f => ["permission", "official"].includes(f.whose) && !f.credit.trim()) ? "Add who to credit." :
+  const why = find ? (files.length ? "This takes its files from your reserve. Remove the files above, or choose Meme." : text ? "" : "Write what the meme should be about.") :
+    files.some(f => !f.whose) ? "Say whose each file is first." : files.some(uncredited) ? "Add who to credit." :
     meme ? (usable.length || ((text || head) && $("on").checked) ? "" : "Add a file you may use, a headline or some context.") :
     !head && !told ? "Write some context for the robot, or a headline." : !usable.length && !text ? "Add a file you may use, or some context." : bad ? "Reword the marked word first." : "";
   $("why").textContent = why;
   $("post").disabled = $("reel").disabled = busy || !!why;
-  $("reserve").disabled = busy || !(files.length || text || head);
-  $("reserve").textContent = from ? `In reserve until ${date(from.ends)}` : "Keep in reserve";
-  if (from) $("reserve").disabled = true;
+  $("reserve").disabled = busy || find || !(files.length || text || head);
+  $("reserve").textContent = from?.state === "reserve" ? "Save changes" : "Keep in reserve";
 }
 
 // ---- compare the words with the robot's newest public reading
@@ -257,7 +262,7 @@ const STOP = new Set("this that with from have been were will they their about a
 let ticked = new Set();
 function check() {
   const words = [$("head").value, $("context").value, ...files.map(f => f.context)].join(" "), mine = stems(words);
-  $("check").hidden = type() === "meme" || !mine.size;
+  $("check").hidden = type() !== "info" || !mine.size;
   if ($("check").hidden) return;
   if (!reading) return $("found").replaceChildren(el("p", { className: "small", textContent: "Our readings could not be loaded, so nothing was checked." }));
   const near = (reading.official || []).map(a => ({ a, n: [...stems(a.title + " " + a.text)].filter(s => mine.has(s)).length })).filter(x => x.n >= 2 || ticked.has(x.a.url)).sort((x, y) => y.n - x.n).slice(0, 4);
@@ -274,19 +279,23 @@ function check() {
 async function send(state, kind) {
   busy = true; ready(); lock("busy", "Sending");
   const id = b64hex(16), k = b64(crypto.getRandomValues(new Uint8Array(32)));
-  let shown = -1;
+  let shown = -1, half = false;
   const progress = share => { const p = Math.floor(100 * share); if (p === shown) return; shown = p; say(p < 100 ? `Sending, ${p}%` : "Sent, 100%. Finishing", 0); $("say").style.setProperty("--done", p + "%"); };
   try {
-    const use = state === "reserve" ? files : files.filter(f => f.whose !== "other"); // someone else's files never reach the robot
+    const found = type() === "find" && await find();
+    const use = found || (state === "reserve" ? files : files.filter(f => f.whose !== "other")); // someone else's files never reach the robot
     const list = use.map((f, i) => ({ n: i + 1, parts: count(f.blob), type: f.blob.type, whose: f.whose, credit: f.credit.trim(), context: f.context.trim(), sound: f.sound }));
-    const about = { type: type(), headline: $("head").value.trim(), context: $("context").value.trim(), show: $("on").checked, backs: [...ticked], files: list };
-    progress(0);
-    await put(await open(k), id, [{ n: 0, blob: new Blob([JSON.stringify(about)]) }, ...use.map((f, i) => ({ n: i + 1, blob: f.blob }))], state, progress);
-    const { woken } = await (await api("items/" + id, { method: "POST", body: JSON.stringify({ key: k, state, kind }) })).json();
-    if (from) await api("items/" + from.id, { method: "DELETE" });
+    const about = { type: found ? "meme" : type(), headline: $("head").value.trim(), context: $("context").value.trim(), show: $("on").checked, backs: [...ticked], files: list };
+    progress(0); half = true;
+    const key = await open(k);
+    await put(key, id, [{ n: 0, blob: new Blob([JSON.stringify(about)]) }, ...use.map((f, i) => ({ n: i + 1, blob: f.blob }))], state, progress);
+    if (state === "reserve") { say("Sent. Noting what it shows, so it can be found", 0); await note(key, id, about, use).catch(() => {}); } // if this fails, the finder does it later
+    const { woken } = await (await api("items/" + id, { method: "POST", body: JSON.stringify({ key: k, state, kind, size: use.reduce((n, f) => n + f.blob.size, 0) }) })).json();
+    half = false;
+    if (from && (state === "reserve" || from.state === "failed")) await api("items/" + from.id, { method: "DELETE" }); // this one takes its place; making a piece leaves the reserve alone
     wipe();
-    say(state === "reserve" ? "In reserve. This tab is wiped." : `${woken ? "The robot is starting now." : "The robot has it, but could not be woken: it starts at its next check, usually within 15 minutes."} Your ${kind} will appear here, and this tab is wiped.`, 12e3);
-  } catch (e) { say(e.message, 0); }
+    say(state === "reserve" ? "In reserve. This tab is wiped." : `${found ? `Picked ${found.length} file${found.length > 1 ? "s" : ""} from your reserve. ` : ""}${woken ? "The robot is starting now." : "The robot has it, but could not be woken: it starts at its next check, usually within 15 minutes."} Your ${kind} will appear here, and this tab is wiped.`, 12e3);
+  } catch (e) { say(e.message, 0); if (half) api("items/" + id, { method: "DELETE" }).catch(() => {}); } // nothing half-sent stays behind
   busy = false; last = Date.now(); ready(); items();
 }
 const b64hex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, "0")).join("");
@@ -300,22 +309,94 @@ function wipe() {
   wipe.ran = true;
 }
 
+// ---- the finder. It runs in this tab, because only the owner can open the reserve; the robot gets copies of what was picked, as a normal order
+async function small(blob) { // a small picture of a file, for the model to look at; nothing if this browser cannot show the file
+  const url = URL.createObjectURL(blob);
+  try {
+    let src, w, h;
+    if (blob.type.startsWith("video")) {
+      src = el("video", { muted: true, playsInline: true, preload: "auto" });
+      const on = (name, start) => new Promise((ok, no) => { src.addEventListener(name, ok, { once: true }); src.onerror = no; setTimeout(no, 15e3); start(); });
+      await on("loadeddata", () => { src.src = url; src.load(); });
+      await on("seeked", () => { src.currentTime = Math.min(2, (src.duration || 0) / 2); });
+      w = src.videoWidth; h = src.videoHeight;
+    } else { src = await createImageBitmap(blob); w = src.width; h = src.height; }
+    const k = Math.min(1, 768 / Math.max(w, h)), c = el("canvas", { width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k)) }), d = c.getContext("2d");
+    d.fillStyle = "#fff"; d.fillRect(0, 0, c.width, c.height); d.drawImage(src, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", .8).split(",")[1];
+  } catch { return ""; } finally { URL.revokeObjectURL(url); }
+}
+// writes down what the files of a reserve show, locked like the files; files that may not be used are not looked at
+async function note(key, id, about, got) {
+  const seen = await Promise.all(got.map(async f => {
+    const image = mayUse(f) && await small(f.blob);
+    return image ? (await (await api("look", { method: "POST", body: JSON.stringify({ image }) })).json()).seen : "";
+  }));
+  const card = { ...about, files: about.files.map((f, i) => ({ ...f, seen: seen[i] })) };
+  await put(key, id, [{ n: 0, blob: new Blob([JSON.stringify(card)]) }], "reserve", () => {}, "see");
+  return card;
+}
+async function unpack(m) {
+  const { key: k } = await (await api("items/" + m.id)).json(), key = await open(k), about = JSON.parse(await (await get(key, m.id, "in", 0, 1)).text()), got = [];
+  for (const f of about.files) got.push({ ...f, blob: await get(key, m.id, "in", f.n, f.parts, f.type) });
+  return { key, about, got };
+}
+async function card(m) {
+  const { key: k } = await (await api("items/" + m.id)).json(), key = await open(k);
+  try { return { id: m.id, key, ...JSON.parse(await (await get(key, m.id, "see", 0, 1)).text()) }; } catch (e) { if (e.status !== 404) throw e; }
+  const { about, got } = await unpack(m); // saved before the finder existed, or the model was busy then
+  return { id: m.id, key, ...await note(key, m.id, about, got).catch(() => about) };
+}
+async function find() {
+  say("Opening your reserve", 0);
+  const list = (await (await api("items")).json()).filter(m => m.state === "reserve"), cards = [], queue = [...list.entries()];
+  if (!list.length) throw new Error("Your reserve is empty. Keep something in it first.");
+  let done = 0, lost = 0;
+  await Promise.all(Array.from({ length: ATONCE }, async () => {
+    for (let q; (q = queue.shift());) {
+      try { cards[q[0]] = await card(q[1]); } catch { lost++; }
+      say(`Looking through your reserve, ${++done} of ${list.length}`, 0);
+    }
+  }));
+  if (lost === list.length) throw new Error("Your reserve could not be opened. Try again.");
+  const all = cards.filter(Boolean).flatMap(c => c.files.filter(f => mayUse(f) && !uncredited(f)).map(f => ({ c, f }))).slice(0, 300); // newest first; the model cannot read more at once
+  if (!all.length) throw new Error("Nothing in your reserve may be used yet. Open an item, say whose each file is, and save the changes.");
+  say(`Choosing from ${all.length} file${all.length > 1 ? "s" : ""}`, 0);
+  const reserve = all.map(({ c, f }, i) => ({ n: i + 1, kind: f.type.split("/")[0], notes: [c.headline, c.context, f.context].filter(Boolean).join(" / ").slice(0, 600), shows: f.seen || "" }));
+  const { picks } = await (await api("find", { method: "POST", body: JSON.stringify({ idea: $("context").value.trim(), headline: $("head").value.trim(), reserve }) })).json(), out = [];
+  if (!picks.length) throw new Error("Nothing in your reserve fits this. Say it in other words, or add something that fits.");
+  for (const { c, f } of picks.map(n => all[n - 1])) {
+    const blob = await get(c.key, c.id, "in", f.n, f.parts, f.type);
+    if (out.length && out.reduce((s, g) => s + g.blob.size, blob.size) > MOST) continue;
+    out.push({ ...f, blob, context: [c.headline && "Headline idea: " + c.headline, c.context, f.context, f.seen && "What it shows: " + f.seen].filter(Boolean).join("\n") });
+  }
+  return out;
+}
+
 // ---- saved items
 const STATE = { job: "Being made", ready: "Ready", failed: "Did not work", reserve: "In reserve" };
 async function items() {
   let list;
   try { list = await (await api("items")).json(); } catch (e) { lock("off", "No answer"); return say(e.message, 0); }
+  for (const m of list) if (m.state === "reserve" && m.ends) try { await api(`items/${m.id}/keep`, { method: "POST" }); delete m.ends; } catch {} // from when they ended after 30 days
   lock("", list.length ? `${list.length} locked` : "Locked");
   $("waiting").hidden = !list.length;
-  $("items").replaceChildren(...list.map(m => {
-    const view = el("div"), gone = async () => { try { await api("items/" + m.id, { method: "DELETE" }); if (from?.id === m.id) wipe(); say("Wiped."); } catch (e) { say(e.message, 0); } items(); };
+  const kept = list.filter(m => m.state === "reserve"), mb = Math.round(kept.reduce((n, m) => n + (m.size || 0), 0) / 1e6);
+  $("kept").hidden = !kept.length;
+  $("kept").firstChild.textContent = `In reserve: ${kept.length}`;
+  $("full").hidden = mb < 750;
+  $("full").textContent = `Your reserve holds ${mb} MB, and the free store takes about 1,000. Wipe what you no longer need.`;
+  const draw = m => {
+    const view = el("div"), gone = async () => { if (m.state === "reserve" && !confirm("Wipe this from your reserve? It cannot be brought back.")) return; try { await api("items/" + m.id, { method: "DELETE" }); if (from?.id === m.id) wipe(); say("Wiped."); } catch (e) { say(e.message, 0); } items(); };
     const buttons = el("div", { className: "row" });
     if (m.state === "ready") buttons.append(el("button", { className: "main", textContent: "Show", onclick: e => { e.target.disabled = true; show(m, view).catch(x => { e.target.disabled = false; say(x.message, 0); }); } }));
     if (m.state === "reserve" || m.state === "failed") buttons.append(el("button", { textContent: "Open", onclick: () => reopen(m).catch(x => say(x.message, 0)) }));
     buttons.append(el("button", { className: "risk", textContent: "Wipe", onclick: gone }));
     return el("div", { className: "card" }, el("div", { className: "row spread" }, el("div", {}, el("strong", { textContent: STATE[m.state] + (m.kind ? `: ${m.kind}` : "") }),
-      el("div", { className: "small", textContent: (m.note ? m.note + " " : "") + `From ${date(m.made)}, wiped by ${date(m.ends)}.` })), buttons), view);
-  }));
+      el("div", { className: "small", textContent: (m.note ? m.note + " " : "") + `From ${date(m.made)}${m.ends ? `, wiped by ${date(m.ends)}` : ""}.` })), buttons), view);
+  };
+  $("items").replaceChildren(...list.filter(m => m.state !== "reserve").map(draw));
+  $("reserves").replaceChildren(...kept.map(draw));
   clearTimeout(items.t);
   const jobs = list.filter(m => m.state === "job"), wait = jobs.some(m => Date.now() / 1000 - m.made < 600) ? 15e3 : 120e3; // often at first, then rarely: the store allows 1,000 looks a day
   if (jobs.length) items.t = setTimeout(function again() { document.querySelector("#items .shots") ? items.t = setTimeout(again, wait) : items(); }, wait); // not while a piece is open
@@ -334,8 +415,7 @@ async function show(m, view) {
 async function reopen(m) {
   if ((files.length || $("context").value || $("head").value) && !confirm("Opening this wipes what is in the tab now. Go on?")) return;
   say("Opening", 0);
-  const { key: k } = await (await api("items/" + m.id)).json(), key = await open(k), a = JSON.parse(await (await get(key, m.id, "in", 0, 1)).text()), got = [];
-  for (const f of a.files) { const blob = await get(key, m.id, "in", f.n, f.parts, f.type); got.push({ ...f, blob }); }
+  const { about: a, got } = await unpack(m);
   wipe();
   files = got.map(f => ({ ...f, url: link(f.blob) })); from = m; ticked = new Set(a.backs);
   document.querySelector(`[name=type][value=${a.type}]`).checked = true;

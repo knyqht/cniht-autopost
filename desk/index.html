@@ -143,7 +143,7 @@ main.wiped { animation:wiped .45s steps(6); }
 
 <script nonce="__NONCE__">
 "use strict";
-const $ = id => document.getElementById(id), PART = 16 * 1024 * 1024, MOST = 100 * 1024 * 1024, IDLE = 30 * 60e3;
+const $ = id => document.getElementById(id), PART = 8 * 1024 * 1024, ATONCE = 4, MOST = 100 * 1024 * 1024, IDLE = 30 * 60e3;
 const WHOSE = { mine: "Mine", permission: "I have permission", official: "Official government", screenshot: "Screenshot of a post's words", other: "Someone else's" };
 const BANNED = /\b(imminent|confirmed|proof|proves that|will (attack|strike|invade|bomb)|about to|world war|guaranteed|breaking|odds|polymarket|kalshi)\b/i; // same list as intel/check.py
 const UNDRAWN = /[^\n\x20-\x7e\u00a0-\u017f\u2013\u2014\u2018\u2019\u201c\u201d\u2026\u20ac\u20b9]/u; // letters the piece's font does not have; same list as intel/desk.py
@@ -160,20 +160,38 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))), raw = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 async function api(path, options = {}) {
   let r;
-  try { r = await fetch("/api/" + path, { ...options, redirect: "error" }); } catch { throw new Error("No connection, or your sign-in has ended. Reload the page to sign in again; that also wipes this tab."); }
+  try { r = await fetch("/api/" + path, { ...options, redirect: "error" }); } catch { throw new Error(LOST); }
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Something went wrong.");
   return r;
 }
 const open = k => crypto.subtle.importKey("raw", raw(k), "AES-GCM", false, ["encrypt", "decrypt"]);
-async function put(key, id, n, blob, keep, step) {
-  for (let i = 0; i * PART < blob.size; i++) {
-    const at = `${id}/in/${n}/${i}`, iv = crypto.getRandomValues(new Uint8Array(12));
-    const body = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc.encode(at) }, key, await blob.slice(i * PART, (i + 1) * PART).arrayBuffer());
-    await api(`items/${at}?keep=${keep}`, { method: "PUT", body: new Blob([iv, body]) });
-    step?.(Math.min(PART, blob.size - i * PART));
-  }
-  return Math.ceil(blob.size / PART);
+const LOST = "No connection, or your sign-in has ended. Reload the page to sign in again; that also wipes this tab.";
+const upload = (path, body, live, moved) => new Promise((ok, no) => { // fetch cannot tell how much has left, this can
+  const x = new XMLHttpRequest(), end = (f, v) => { live.delete(x); f(v); };
+  live.add(x);
+  x.open("PUT", "/api/" + path); x.responseType = "json";
+  x.upload.onprogress = e => moved(e.loaded / body.size);
+  x.onload = () => x.status === 200 && x.response?.ok ? end(ok) : end(no, new Error(x.response?.error || (x.status === 200 ? LOST : "Something went wrong.")));
+  x.onerror = x.onabort = () => end(no, new Error(LOST));
+  x.send(body);
+});
+// sends several parts at once; progress gets the share of all bytes that has really left, and 1 only when the store has confirmed every part
+async function put(key, id, blobs, keep, progress) {
+  const parts = blobs.flatMap(({ n, blob }) => Array.from({ length: count(blob) }, (_, i) => ({ at: `${id}/in/${n}/${i}`, blob: blob.slice(i * PART, (i + 1) * PART), left: 0 })));
+  const total = parts.reduce((s, p) => s + p.blob.size, 0), live = new Set(), queue = [...parts];
+  let failed = false;
+  const line = async () => {
+    for (let p; !failed && (p = queue.shift());) {
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const body = new Blob([iv, await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc.encode(p.at) }, key, await p.blob.arrayBuffer())]);
+      if (failed) return;
+      await upload(`items/${p.at}?keep=${keep}`, body, live, share => { p.left = share * p.blob.size; progress(Math.min(.99, parts.reduce((s, q) => s + q.left, 0) / total)); });
+    }
+  };
+  try { await Promise.all(Array.from({ length: ATONCE }, line)); } catch (e) { failed = true; live.forEach(x => x.abort()); throw e; }
+  progress(1);
 }
+const count = blob => Math.ceil(blob.size / PART);
 async function get(key, id, side, n, parts, mime) {
   const out = [];
   for (let i = 0; i < parts; i++) {
@@ -255,15 +273,15 @@ function check() {
 // ---- send, keep, wipe
 async function send(state, kind) {
   busy = true; ready(); lock("busy", "Sending");
-  const id = b64hex(16), k = b64(crypto.getRandomValues(new Uint8Array(32))), total = files.reduce((s, f) => s + f.blob.size, 1);
-  let sent = 0;
-  const step = n => { sent += n; const p = Math.min(100, Math.round(100 * sent / total)); say(`Sending, ${p}%`, 0); $("say").style.setProperty("--done", p + "%"); };
+  const id = b64hex(16), k = b64(crypto.getRandomValues(new Uint8Array(32)));
+  let shown = -1;
+  const progress = share => { const p = Math.floor(100 * share); if (p === shown) return; shown = p; say(p < 100 ? `Sending, ${p}%` : "Sent, 100%. Finishing", 0); $("say").style.setProperty("--done", p + "%"); };
   try {
-    const key = await open(k), list = [], use = state === "reserve" ? files : files.filter(f => f.whose !== "other"); // someone else's files never reach the robot
-    say("Sending, 0%", 0);
-    for (const [i, f] of use.entries()) list.push({ n: i + 1, parts: await put(key, id, i + 1, f.blob, state, step), type: f.blob.type, whose: f.whose, credit: f.credit.trim(), context: f.context.trim(), sound: f.sound });
+    const use = state === "reserve" ? files : files.filter(f => f.whose !== "other"); // someone else's files never reach the robot
+    const list = use.map((f, i) => ({ n: i + 1, parts: count(f.blob), type: f.blob.type, whose: f.whose, credit: f.credit.trim(), context: f.context.trim(), sound: f.sound }));
     const about = { type: type(), headline: $("head").value.trim(), context: $("context").value.trim(), show: $("on").checked, backs: [...ticked], files: list };
-    await put(key, id, 0, new Blob([JSON.stringify(about)]), state);
+    progress(0);
+    await put(await open(k), id, [{ n: 0, blob: new Blob([JSON.stringify(about)]) }, ...use.map((f, i) => ({ n: i + 1, blob: f.blob }))], state, progress);
     const { woken } = await (await api("items/" + id, { method: "POST", body: JSON.stringify({ key: k, state, kind }) })).json();
     if (from) await api("items/" + from.id, { method: "DELETE" });
     wipe();

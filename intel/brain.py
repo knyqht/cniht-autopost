@@ -106,7 +106,8 @@ def sentences(paras):
 def lead(groups):
     """The stories about one state, or one story about none, as one file to look into. A story that shares nothing with the first one but the state's name stays out."""
     about = lambda g: {w for x in g["items"] for w in leads.core(x["t"]) if not (g["country"] and leads.names(g["country"]).search(w))}
-    groups = [g for n, g in enumerate(groups) if not n or g["n"] > 1 and about(g) & about(groups[0])][:4]
+    top = about(groups[0])  # empty when the lead is only a jump in reports: then everything about that state belongs to it
+    groups = [g for n, g in enumerate(groups) if not n or g["n"] > 1 and (not top or about(g) & top)][:4]
     items = [x | {"story": n, "day": g["first"][:10]} for n, g in enumerate(groups) for x in g["items"]]
     return {"country": groups[0]["country"], "items": sorted(items, key=lambda x: -x["n"]), "us": any(g["us"] for g in groups), "n": sum(g["n"] for g in groups)}
 
@@ -114,7 +115,7 @@ def lead(groups):
 def reported(lead, now, most=6):
     """What the articles behind a lead say, sentence by sentence, each with its real source: intelligence and claims."""
     items, out, hosts = [], [], set()
-    for k in range(3):  # one article of each story first, then a second and a third
+    for k in range(most):  # one article of each story first, then a second, and so on
         for n in dict.fromkeys(x["story"] for x in lead["items"]):
             mine = [x for x in lead["items"] if x["story"] == n and urlparse(x["u"]).netloc not in hosts and not NOT.search(urlparse(x["u"]).netloc) and not re.search(r"/(opinions?|op-?eds?|comment|commentary|columns?|editorials?|letters|sport|video|gallery)/", x["u"])]
             if mine:

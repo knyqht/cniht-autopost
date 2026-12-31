@@ -192,7 +192,7 @@ def outlook(folder, now, state, handle):
     like = forecast.alike(c, s)
     write(folder, pages, S, head,
           f"The US struck {case['country']} on {day(case['day'])}. We looked up what other governments did after a first US strike on them since 1986: an attack on US forces, bases, ships or a partner counts as hitting back.\n\n"
-          f"{basis(f)} With so few cases the chance is set at {word[1]} to {word[2]} in 100, never at zero. " + ("Iran is left out of this count, because it answered every time. " if case["country"] != "Iran" else "")
+          f"{basis(f)} With so few cases the chance is set at {word[1]} to {word[2]} in 100, never at zero." + ("" if case["country"] in s["alone"] else f" {join(s['alone'])} is left out of this count, because it answered every time.")
           + f"\n\nWhat this cannot see: secret plans, and actions nobody reports, such as hacking. It will be scored after {end}, whatever the result.\n\nEstimate made on {day(f['asked'])}.",
           [", ".join(credits([*like, case])) + ". News watch: GDELT Project."], c)
     return f"outlook-{i}"

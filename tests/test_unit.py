@@ -208,6 +208,10 @@ class Judge(unittest.TestCase):
     def test_unrelated_stories_about_a_state_stay_out(self):
         g = lambda t, n: {"country": "china", "n": n, "us": True, "first": at(3), "key": t, "items": [story(t, n)]}
         self.assertEqual(len(brain.lead([g("Pentagon report counts China warheads in silos", 14), g("China warheads now on alert, report says", 4), g("Ex spy jailed in London for passing files to China", 9)])["items"]), 2)
+        jump = {"country": "china", "n": 30, "us": False, "first": at(1), "key": "china", "items": [{"t": "china", "u": f"https://{s}.com/1", "s": s, "n": 1, "us": False} for s in "abcd"]}
+        both = brain.lead([jump, g("Pentagon report counts China warheads in silos", 14)]); self.assertEqual(len(both["items"]), 5)
+        with mock.patch.object(brain, "article", return_value=(["Troops in China moved to the coast on 30 December, officials said, and 40 ships left port."], "2026-12-30", "A")) as a: brain.reported(both, NOW)
+        self.assertEqual(a.call_count, 4)  # a.com stands in both stories and is read once
     def test_no_key_means_no_model_and_the_key_goes_only_to_the_desk(self):
         with mock.patch.dict("os.environ", {}, clear=True): self.assertIsNone(brain.desk())
         with mock.patch.dict("os.environ", {"DESK_URL": "https://desk/", "DESK_ROBOT_KEY": "k"}, clear=True), mock.patch.object(brain.requests, "Session") as s, mock.patch.object(brain.time, "sleep"):

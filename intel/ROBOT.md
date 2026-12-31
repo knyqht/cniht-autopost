@@ -28,6 +28,7 @@ A language model behind the desk weighs the evidence (`assess` in `desk/worker.j
 - The judgement rests on at least two different sources, the whole on three (or on two of different kinds). A claim is no evidence.
 - Every number and name is in the evidence; nothing is copied; no question, no banned word; every part is short.
 - A second look at each sentence finds that its sources really say it.
+- A text that breaks a rule is written again by itself; what passed stays. If it still breaks one at the last try, the caption sentence, the claim or a fourth reason is left out. Nothing is let through, and without a clean judgement there is no piece.
 - Confidence follows a fixed rule: high from four sources and three kinds of evidence, otherwise moderate. Low never goes out.
 - The piece also gives the best other explanation and three things to watch.
 

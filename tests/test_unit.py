@@ -205,6 +205,26 @@ class Judge(unittest.TestCase):
             with mock.patch("builtins.print"): self.assertIsNone(brain.assess(EV, "Cuba", NOW, f), answers)
             self.assertLessEqual(len(asked), 6)
         f, asked = self.think(); self.assertIsNone(brain.assess([EV[0], EV[3]], "Cuba", NOW, f)); self.assertEqual(asked, [])  # one source: not even asked
+    def test_only_the_broken_text_is_taken_from_the_new_answer(self):
+        cap = GOOD["caption"] + " The odds of more strikes are high."
+        # the second answer mends the caption but spoils a reason that was right: the old reason stays
+        f, asked = self.think(GOOD | {"caption": cap}, GOOD | {"why": [{"text": "Wagner did it.", "ids": ["I1"]}, *GOOD["why"][1:]]}, {"bad": []})
+        with mock.patch("builtins.print"): a = brain.assess(EV, "Cuba", NOW, f)
+        self.assertEqual((a["why"][0]["text"], a["caption"]), (GOOD["why"][0]["text"], GOOD["caption"])); self.assertEqual(len(asked), 3)
+        told = asked[1][1][-1]["content"]; self.assertIn("The odds of more strikes are high.", told); self.assertNotIn("CNN", told)
+    def test_a_stubborn_mistake_is_left_out_never_let_through(self):
+        bad = GOOD | {"caption": GOOD["caption"] + " The odds are high. This will strike many as odd.", "claim": "Trump said Wagner was a threat to the homeland."}
+        f, _ = self.think(*[bad] * 3, {"bad": []})
+        with mock.patch("builtins.print"): a = brain.assess(EV, "Cuba", NOW, f)
+        self.assertEqual((a["caption"], a["claim"], a["claim_ids"]), (GOOD["caption"], "", [])); self.assertEqual(brain.faults(a, EV, "Cuba"), [])
+        f, _ = self.think(*[GOOD | {"judgement": "US intelligence and Wagner doubt the reasons given for striking Cuba."}] * 3)  # the judgement itself can never be left out
+        with mock.patch("builtins.print"): self.assertIsNone(brain.assess(EV, "Cuba", NOW, f))
+    def test_no_false_alarms(self):
+        ok = lambda t: brain.slips(EV, "Cuba")(t)
+        self.assertEqual(ok("US flight ban for part of the airspace of Cuba until 1 January 2027."), [])  # the robot's own line
+        self.assertEqual([r for r, _ in ok("People say Cuba had yet to develop long-range drone capability, according to three people.")], ["it copies eight or more words in a row from an item: use your own words"])
+        self.assertEqual(brain.faults(brain.tidy(GOOD | {"caption": GOOD["caption"].replace(". ", ".\n\n", 2)}), EV, "Cuba"), [])  # new paragraphs
+        self.assertEqual(brain.split("He met Gen. Dan Caine. U.S. forces wait. Talks go on."), ["He met Gen. Dan Caine.", "U.S. forces wait.", "Talks go on."])
     def test_ten_copies_are_one_source(self):
         self.assertEqual(brain.origin(["U.S. agencies found no evidence, officials told Reuters.", "More text."]), "Reuters"); self.assertEqual(brain.origin(["The Pentagon's annual report says the number of warheads grew, officials said."]), "Pentagon annual report")
         self.assertEqual(brain.origin(["Officials said the base was closed for a week without giving a reason."]), "")

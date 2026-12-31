@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import alert, analyse, arms, auto, check, collect, deliver, forecast, track, watch
+from . import alert, analyse, arms, auto, check, collect, deliver, forecast, track, unit, watch
 
 CFG = tomllib.loads((collect.ROOT / "intel.toml").read_text("utf8"))
 STATE = collect.ROOT / "data" / "intel_state.json"
@@ -153,6 +153,28 @@ def instant(state, cfg, now, save):
             return hand_over(name, Path(tmp), False, state, cfg, now, save, urgent=True)
 
 
+def on_request(state, cfg, now, save):
+    """Pieces the owner asked for in intel.toml, each made once, at the next run."""
+    for ask in cfg.get("asked", []):
+        c, key = ask.split()[0], "asked " + ask
+        if key in state.get("asked", []) or state["tries"].get(key, 0) >= TRIES:
+            continue
+        state["tries"][key] = state["tries"].get(key, 0) + 1
+        save()
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            name, guess = unit.asked(Path(tmp), now.astimezone(timezone.utc), state, cfg["handle"], c)
+            if bad := check.problems(Path(tmp), own=True):
+                print("asked piece held back:", ", ".join(bad))
+                if state["tries"][key] == TRIES:
+                    tell("Intel: the piece you asked for was held back", f"{ask}: {', '.join(bad)}", "warning")
+                continue
+            if hand_over(name, Path(tmp), False, state, cfg, now, save):
+                state.setdefault("asked", []).append(key)
+                save()
+                book = forecast.load()
+                forecast.save(book | {name: guess})
+
+
 def upkeep(now):
     """The unit's own files: official lists every three hours, arms notices once a day, forecasts every time. One that fails waits for the next run."""
     def step(what, fn):
@@ -215,6 +237,12 @@ def main(cfg=CFG, now=None):
     except Exception as e:  # must never stop the normal piece
         print("alert failed:", type(e).__name__, e)
         tell("Intel alert broke", f"{type(e).__name__}. The normal pieces are not affected.", "warning")
+    try:
+        on_request(state, cfg, now, save)
+    except Exception as e:
+        print("asked piece failed:", type(e).__name__, e)
+        if all(state["tries"].get("asked " + a, 0) >= TRIES for a in cfg.get("asked", [])):
+            tell("Intel: the piece you asked for could not be made", f"{type(e).__name__}: {e}"[:200], "warning")
     slot = due(now, state, cfg)
     if not slot:
         return print("collected; nothing due")

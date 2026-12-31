@@ -36,6 +36,11 @@ Only questions that the robot can settle from its own readings, with a chance co
 A forecast is never changed once made. It is settled by two readings in a row; if less than 60% of the news of that time was read it is void, never a "no". After every five a piece shows how good they were, also the wrong ones.
 The table of strikes grows by itself: a new strike is added when many sites report it, and closed after 30 days with what followed.
 
+## Asked by the owner (`asked` in `intel.toml`, `unit.asked`)
+A country and a day there make one forecast at the next run: will the US strike that state within 14 days. Everything in it must bear on exactly that question and be the newest there is (owner, 31 December 2026):
+articles of the last hours whose titles speak of US force, talks or deadlines with that state, the carrier count, refuelling planes, official warnings. Never a picture or data made for another piece.
+Its chance is the language model's judgement of that evidence, in the words of US intelligence, under the same checks as an assessment. It is kept and scored like the others.
+
 ## Pieces (`unit.py`, drawn by `brief.py` and `pieces.py`), always reels
 `outlook` a forecast with its basis · `assess` a judgement on a lead · `signs` what was seen before US strikes, as it stands around one state (at least two signs) · `study` a pattern in past cases ·
 `arms` who was offered US arms · `fleet` a carrier changed seas · `score` how good the forecasts were · `satellite` the newest clear picture of a watched place, labelled, with three dated facts (`data/places.json`).

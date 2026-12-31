@@ -31,6 +31,11 @@ def scale(p):
         lo = hi
 
 
+def ranges():
+    """Every word for a chance with its range in percent."""
+    return [(word, lo, hi) for (hi, word), lo in zip(WORDS, (1, *(hi for hi, _ in WORDS)))]
+
+
 def rate(yes, n):
     """A chance from a few cases. It is never 0 or 1, because a few cases cannot show that something is impossible or certain."""
     return (yes + 1) / (n + 2)
@@ -145,6 +150,11 @@ def settle(book, recs, w, now):
                     f |= {"void": "only single readings said so"}
                 else:
                     f |= {"outcome": False, "settled": by.isoformat(), "how": "Not reported"} if covered(recs, asked, by) >= .6 else {"void": "too few readings"}
+        elif f["kind"] == "strike":
+            if at := happened(recs, f"us>{f['country']}", asked, min(now, by)):
+                f |= {"outcome": True, "settled": at.isoformat(timespec="minutes"), "how": "Reported by several news sites in two readings"}
+            elif now > by + timedelta(hours=6):
+                f |= {"outcome": False, "settled": by.isoformat(), "how": "Not reported"} if covered(recs, asked, by) >= .6 else {"void": "too few readings"}
         else:
             rows = w["flights"].get(f["country"], {}).get("notices", {})
             later = [j for j, r in rows.items() if j != f["notice"] and r["kind"] == "ban" and r.get("until") and when(r["until"]) > by and r["seen"] and when(r["seen"]) >= asked]

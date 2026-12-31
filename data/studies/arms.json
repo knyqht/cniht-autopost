@@ -103,6 +103,7 @@
   "2026-23639",
   "2026-23640"
  ],
+ "looked": "2026-12-31",
  "rows": [
   {"no": "24-99", "day": "2024-11-04", "buyer": "South Korea", "usd": 4920000000, "what": "E-7 Airborne Early Warning & Control Aircraft", "doc": "2026-00526"},
   {"no": "24-107", "day": "2024-11-05", "buyer": "Czech Republic", "usd": 184000000, "what": "Large Enterprise Terminals System", "doc": "2026-00527"},

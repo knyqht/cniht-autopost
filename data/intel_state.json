@@ -38,7 +38,9 @@
    "first": "Bandar Abbas, seen from space on 25 December 2026."
   }
  },
- "tries": {},
+ "tries": {
+  "asked iran 2026-12-31": 1
+ },
  "last_day": "2026-12-31",
  "last_report": ""
 }

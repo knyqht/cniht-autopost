@@ -1,0 +1,28 @@
+{
+ "back-cuba-2026-7": {
+  "kind": "back",
+  "case": "cuba-2026",
+  "country": "cuba",
+  "p": 0.11,
+  "yes": 0,
+  "of": 7,
+  "held": 3,
+  "within": 7,
+  "by": "2027-01-04T23:59:00+00:00",
+  "text": "Cuba hits back at US forces, a US base or a US partner by 4 January 2027",
+  "asked": "2026-12-31T18:07+00:00",
+  "outcome": null
+ },
+ "ban-cuba-a0064-26": {
+  "kind": "ban",
+  "country": "cuba",
+  "notice": "A0064/26",
+  "p": 0.75,
+  "yes": 2,
+  "of": 2,
+  "by": "2027-01-01T19:00:00+00:00",
+  "text": "The US flight ban over part of Cuba is renewed when notice A0064/26 ends",
+  "asked": "2026-12-31T18:07+00:00",
+  "outcome": null
+ }
+}

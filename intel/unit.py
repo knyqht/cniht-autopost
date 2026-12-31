@@ -127,7 +127,7 @@ def board(S, handle, c, w, recs, now):
     s, on, readable = standing(c, w, recs, now)
     rows = [(watch.SIGNS[k], v["say"], v["on"], f"{v['by']}, {day(v['day'], False)}") for k, v in s.items()]
     n = f"{len(on) or 'no'} of {len(readable)} signs" if len(readable) == len(rows) else f"{len(on) or 'none'} of the {len(readable)} signs we can read"
-    return B.board(S, IN, handle, "THE FOUR SIGNS, AS THEY STAND NOW", f"Around {named(c)}: {n}", rows, "Yellow: it is there. Empty: it is not.")
+    return B.board(S, IN, handle, "THE FOUR SIGNS, AS THEY STAND NOW", f"Around {named(c)}: {n}", rows, "Yellow: it is there. Empty: it is not." if len(readable) == len(rows) else "Yellow: it is there. Dimmed: not known yet.")
 
 
 def around(S, handle, states, w, recs, now):
@@ -236,14 +236,36 @@ def look(folder, k, groups, recs, w, now, think, handle, state):
     return bool(a)
 
 
-def judged(folder, a, ev, c, now, handle):
-    """The pages and the caption of one assessment."""
+def asked(folder, now, state, handle, c, within=14):
+    """A forecast the owner asked for: will the US use force against this state by the last day. It rests only on what was reported or read now
+    and bears on that question. Returns (its name, the forecast to keep for scoring)."""
+    think = brain.desk()
+    if not think:
+        raise Skip("the language model is not connected")
+    recs, w = analyse.load(now), watch.load()
+    end = now + timedelta(days=within)
+    text = f"A US strike on {named(c)} by {day(end)}"
+    ev = brain.about(c, recs, w, now)
+    a = brain.assess(ev, f"{named(c)}. The question: {text}", now, think, ask=(text, day(end, False)))
+    if not a:
+        raise Skip("no forecast that holds up")
+    lo, hi = next((x, y) for word, x, y in forecast.ranges() if word == brain.chance(a["judgement"]))
+    f = {"kind": "strike", "country": c, "p": round((lo + hi) / 200, 2), "by": end.isoformat(timespec="minutes"), "text": text, "asked": now.isoformat(timespec="minutes"), "outcome": None}
+    judged(folder, a, ev, c, now, handle, f)
+    return f"asked-{c}-{now:%Y-%m-%d}", f
+
+
+def judged(folder, a, ev, c, now, handle, f=None):
+    """The pages and the caption of one assessment, or of a forecast `f` made from one."""
     S, by = P.Size(True), {x["id"]: x for x in ev}
     level, n, k = brain.confidence(a, ev)
     def credit(ids):
         return join(dict.fromkeys(by[i]["root"] for i in ids if by[i]["kind"] != "claim" or len(ids) == 1))[:52]
     basis = f"{n} separate sources, {k} kind{'s' * (k != 1)} of evidence"
-    pages = [B.front(S, IN, handle, "ASSESSMENT", a["judgement"], day(now), level, basis)]
+    pages = [B.front(S, IN, handle, "FORECAST" if f else "ASSESSMENT", a["judgement"], day(now), level, basis)]
+    if f:
+        word, end = forecast.scale(f["p"]), day(f["by"], False)
+        pages.append(B.gauge(S, IN, handle, "THE ESTIMATE", f["text"], word, f"It rests on {basis}.", f"It will be scored after {end}, whatever the result."))
     if a["claim"]:
         said = next((by[i] for i in a["claim_ids"] if by[i]["kind"] == "claim"), by[a["claim_ids"][0]])
         pages.append(B.versus(S, IN, handle, a["claim"], f"{said['by']}, {day(said['day'])}", a["why"][0]["text"], credit(a["why"][0]["ids"])))
@@ -253,6 +275,8 @@ def judged(folder, a, ev, c, now, handle):
     pages.append(P.text(S, IN, handle, "ANOTHER EXPLANATION", a["other"], "What else the same evidence could mean"))
     pages.append(B.markers(S, IN, handle, [(m["sign"], m["means"], m["way"]) for m in a["markers"]], "WHAT TO WATCH", "What would settle it", "Arrow up: speaks for it. Arrow down: speaks against it."))
     sure = f"Confidence: {level}. It rests on {basis}."
+    if f:
+        sure = f"The estimate: {f['text']} is {word[0]}, {word[1]} to {word[2]} in 100. It is a judgement, not a certainty, and will be scored after {end}. {sure}"
     seen = [by[i] for i in dict.fromkeys([*a["ids"], *(i for x in a["why"] for i in x["ids"])])]
     write(folder, pages, S, a["judgement"], f"{a['caption']}\n\nAnother explanation: {a['other']}\n\n{sure} Assessment of {day(now)}.",
           [", ".join(dict.fromkeys(x["root"] for x in seen)) + ". Published or last checked: " + days(x["day"] for x in seen) + "."], c or "pentagon")

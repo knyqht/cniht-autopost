@@ -9,4 +9,6 @@ timezone = "Asia/Kolkata"
 post_at = ["07:30", "13:30", "19:30"]
 # Alert pieces come on top, at most this many in any 24 hours.
 alerts_a_day = 6
+# Asked for by the owner: country and day. The next run makes one forecast: will the US strike it within 14 days, from the newest data on that question only.
+asked = ["iran 2026-12-31"]
 api_version = "v23.0"

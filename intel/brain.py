@@ -347,13 +347,71 @@ def tidy(got):
             "other": t(got["other"]), "markers": [{"sign": t(x["sign"]), "means": t(x["means"]), "way": "for" if x["way"] == "for" else "against"} for x in got["markers"]], "caption": str(got["caption"] or "").strip()}
 
 
-def assess(ev, state, now, think, tries=3):
+ASK = """
+
+This time the owner asked one question, given in "state". Answer only that. These rules go before the ones above:
+- Use only items that bear on whether the US will use force against this state in that time: forces moved or ready, refuelling planes, carriers, strikes and attacks of the last days, talks, deadlines, warnings. Ignore every other item, however striking.
+- "judgement": a forecast for that question, with exactly one of these chances: almost no chance, very unlikely, unlikely, roughly even, likely, very likely, almost certain. It must name the last day, DAY. Example: "A US strike on X by DAY is unlikely."
+- "ids" for the judgement: the items that weigh most, for and against. Newer items weigh more than old ones.
+- "why": at least one reason must speak against your forecast. "markers": what would raise or lower the chance before the last day.
+- "worth" is false only if there are no recent items on this question."""
+CHANCE = re.compile("|".join(w for _, w in sorted(forecast.WORDS, key=lambda x: -len(x[1]))), re.I)  # the longer words first: "very unlikely" before "unlikely"
+
+
+def chance(t):
+    """The one word for a chance in a sentence, or None."""
+    got = {m.lower() for m in CHANCE.findall(t)}
+    return got.pop() if len(got) == 1 else None
+
+
+def about(c, recs, w, now, hours=5):
+    """The evidence on whether the US will use force against a state: the newest articles whose titles speak of just that, and what the robot reads itself."""
+    last = datetime.strptime(re.search(r"/(\d{14})\.gkg", get(leads.INDEX + "lastupdate.txt").text)[1], "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
+
+    def one(i):
+        try:
+            return leads.index(last - leads.QUARTER * i, get)
+        except Exception:  # a file is missing now and then
+            return []
+    with ThreadPoolExecutor(6) as ex:
+        rows = [x for f in ex.map(one, range(hours * 4)) for x in f]
+    groups = []
+    for site, t, link in rows:
+        if leads.names(c).search(t) and US_SIDE.search(t) and POSTURE.search(t) and not leads.NOISE.search(t):
+            k = leads.core(t)
+            g = max(groups, key=lambda g: len(k & g["w"]) / max(1, min(len(k), len(g["w"]))), default=None)
+            if not g or len(k & g["w"]) < max(3, .5 * min(len(k), len(g["w"]))):
+                groups.append(g := {"w": k, "items": []})
+            if site not in {x["s"] for x in g["items"]}:
+                g["items"].append({"t": t[:160], "u": link, "s": site, "n": 1, "us": True})
+    groups = sorted(groups, key=lambda g: -len(g["items"]))[:8]
+    items = [x | {"story": n, "day": f"{now:%Y-%m-%d}"} for n, g in enumerate(groups) for x in g["items"]]
+    print("asked: titles on the question", len(items), "in", len(groups), "stories")
+    ev = evidence({"country": c, "items": items}, recs, w, now, 10) if items else []
+    fresh = [x for x in ev if x["kind"] != "intelligence" and x["kind"] != "claim" or x["day"] >= f"{now - timedelta(days=4):%Y-%m-%d}"]
+    region = leads.STATES[c][1]
+    seen = [(datetime.fromisoformat(r["at"]), r["signals"]["aircraft"]["data"]["regions"][region]["tanker"]) for r in recs
+            if r["signals"].get("aircraft", {}).get("status") == "ok" and region in r["signals"]["aircraft"]["data"]["regions"]]
+    day, before = [n for at, n in seen if now - at <= timedelta(days=1)], [n for at, n in seen if timedelta(days=1) < now - at <= timedelta(days=2)]
+    if len(day) >= 8 and len(before) >= 8:
+        fresh.append({"id": "S9", "kind": "sensor", "by": "adsb.lol", "root": "adsb.lol", "day": f"{now:%Y-%m-%d}", "url": "https://adsb.lol",
+                      "text": f"Refuelling planes that broadcast their position around {region}: at most {max(day)} at once in the last 24 hours, at most {max(before)} the day before. Many military planes do not broadcast, so more may be there."})
+    return fresh
+
+
+US_SIDE = re.compile(r"\b(US|United States|Americans?|Pentagon|Trump|Hegseth|CENTCOM|Washington|White House)\b")
+POSTURE = re.compile(r"\b(strikes?|attacks?|carriers?|warships?|tankers?|refuel\w*|bombers?|jets?|aircraft|troops|forces|deploy\w*|build-?up|bases?|blockade|cease-?fire|truce|talks?|negotiat\w*|deadline|ultimatum|war|military|Hormuz|evacuat\w*)\b", re.I)
+
+
+def assess(ev, state, now, think, tries=3, ask=None):
     """The model's assessment of the evidence after all checks, or None when there is nothing worth saying or it cannot be written cleanly."""
     if len(sources(ev)) < 2:
         return None
     slim = [{"id": x["id"], "kind": x["kind"], "by": x["root"], "day": x["day"], "text": x["text"]} for x in ev]
     given = json.dumps({"state": state, "today": f"{now:%Y-%m-%d}", "evidence": slim}, ensure_ascii=False)
-    talk = [{"role": "system", "content": GUIDE}, {"role": "user", "content": given}]
+    guide = GUIDE + (ASK.replace("DAY", ask[1]) if ask else "")
+    verify = VERIFY + ("\nStatement 1 is a forecast. It is good if its items bear on the question and make that chance reasonable." if ask else "")
+    talk = [{"role": "system", "content": guide}, {"role": "user", "content": given}]
     load = lambda text: json.loads(text[text.index("{"):text.rindex("}") + 1])
     for n in range(tries):
         try:
@@ -366,12 +424,14 @@ def assess(ev, state, now, think, tries=3):
         except (ValueError, KeyError, TypeError, AttributeError):  # not the JSON that was asked for
             continue
         bad = faults(a, ev, state)
+        if ask and not (chance(a["judgement"]) and ask[1] in a["judgement"]):
+            bad.append(f"the judgement needs exactly one of the listed chances and the last day, {ask[1]}")
         if not bad:
             said = [{"n": 1, "text": a["judgement"], "ids": a["ids"]}, *({"n": i, "text": x["text"], "ids": x["ids"]} for i, x in enumerate(a["why"], 2))]
             said += [{"n": 9, "text": a["claim"], "ids": a["claim_ids"]}] if a["claim"] else []
             use = {i for s in said for i in s["ids"]}
             try:
-                verdict = load(think([{"role": "system", "content": VERIFY}, {"role": "user", "content": json.dumps({"evidence": [x for x in slim if x["id"] in use], "statements": said}, ensure_ascii=False)}], True))["bad"]
+                verdict = load(think([{"role": "system", "content": verify}, {"role": "user", "content": json.dumps({"evidence": [x for x in slim if x["id"] in use], "statements": said}, ensure_ascii=False)}], True))["bad"]
                 bad = [f"statement '{next(s['text'] for s in said if s['n'] == b['n'])}' is not covered by its items: {b['why']}" for b in verdict]
             except (ValueError, KeyError, TypeError, StopIteration):
                 bad = ["the check of the statements against the items could not be read; write shorter, simpler statements"]

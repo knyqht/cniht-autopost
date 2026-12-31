@@ -333,5 +333,26 @@ class Upkeep(unittest.TestCase):
         self.assertFalse(re.search("pizzint|polymarket|kalshi|twitter|//x.com", Path(unit.__file__).read_text("utf8"), re.I)); self.assertEqual(set(auto.MAKERS), {*unit.FIRST, *unit.REST, *auto.LAST})
 
 
+class Asked(unittest.TestCase):
+    """The forecast the owner asks for: one chance, one last day, and it is scored."""
+    def test_chance_words(self):
+        self.assertEqual([x[0] for x in forecast.ranges()], [w for _, w in forecast.WORDS])
+        self.assertEqual(brain.chance("A US strike on Iran by 14 January is very unlikely."), "very unlikely")
+        self.assertIsNone(brain.chance("A US strike on Iran is likely, or unlikely."))
+        self.assertIsNone(brain.chance("A US strike on Iran may come."))
+
+    def test_scored(self):
+        now = datetime(2027, 1, 20, tzinfo=timezone.utc)
+        f = {"kind": "strike", "country": "iran", "p": .32, "by": "2027-01-14T00:00+00:00", "asked": "2026-12-31T00:00+00:00", "text": "x", "outcome": None}
+        rec = lambda at, n: {"at": at.isoformat(), "signals": {"leads": {"status": "ok", "data": {"until": at.isoformat(), "files": 12, "deeds": {"us>iran": n} if n else {}, "stories": []}}}}
+        quiet = [rec(datetime(2026, 12, 31, tzinfo=timezone.utc) + timedelta(hours=3 * i), 0) for i in range(1, 160)]
+        hit = quiet[:20] + [rec(datetime(2027, 1, 3, h, tzinfo=timezone.utc), 9) for h in (1, 2)]
+        for recs, want in ((quiet, False), (hit, True), ([], None)):
+            book = {"a": dict(f)}
+            forecast.settle(book, recs, {"flights": {}}, now)
+            self.assertEqual(book["a"]["outcome"], want)
+            self.assertEqual("void" in book["a"], want is None)
+
+
 if __name__ == "__main__":
     unittest.main()

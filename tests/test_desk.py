@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest import mock
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from intel import check, desk, design, pieces as P, sounds
 
@@ -27,10 +27,12 @@ class Desk(unittest.TestCase):
     def file(self, whose="mine", context="", credit=""):
         return {"n": 1, "parts": 1, "type": "image/jpeg", "whose": whose, "credit": credit, "context": context, "sound": True, "path": self.t / "a.jpg"}
 
-    def think(self, talk):
+    def think(self, talk, edit=False):
         """Stands in for the language model."""
         self.asked = talk
-        n = len(json.loads(talk[1]["content"])["files"])
+        c = talk[1]["content"]
+        self.given = json.loads(c if isinstance(c, str) else c[0]["text"])
+        n = len(self.given["files"])
         return json.dumps({"headline": "Written by robot", "points": ["Short point."], "lines": ["Robot line."] * n, "caption": "Robot caption."} | self.says)
 
     says = {}
@@ -129,6 +131,105 @@ class Desk(unittest.TestCase):
         with mock.patch("sys.stdout", out):
             state, _ = desk.job(d, "0" * 32, NOW, RECS)
         self.assertEqual(state, "failed"); self.assertNotIn("SECRET", out.getvalue() + str(d.ask.call_args))
+    def edited(self, look, **k):
+        self.says = {"look": look, "reply": "Done."}
+        a = {"type": "info", "headline": "", "context": "It was dark.", "show": True, "backs": [], "files": [], "edits": ["x"]} | k
+        bad = desk.make(a, False, self.t, RECS, NOW, self.think)
+        return bad, a["work"], sorted(self.t.glob("slide-*"))
+    def test_a_word_gets_its_colour_and_the_rest_does_not(self):
+        with design.look({"headline": {}, "text": {}, "words": [{"text": "two years", "color": "#ff4d5a", "how": "letters", "where": "headline"}]}):
+            self.assertEqual({k: v[0] for k, v in design.marks("High in two years, Iran says", "headline").items()}, {2: "#ff4d5a", 3: "#ff4d5a"})
+            self.assertEqual(design.marks("in two years", "text"), {})
+        self.assertEqual((design.marks("two years", "headline"), design.LOOK), ({}, {}))
+        self.assertEqual(design.spots("What Iran\u2019s navy did to Iran.", "iran"), [1, 5])
+    def test_the_look_ends_with_the_piece(self):
+        before = design.BG, design.INK, design.HOT
+        bad, _, slides = self.edited({"background": "#ffffff"})
+        self.assertEqual(bad, []); self.assertEqual((design.BG, design.INK, design.HOT), before)
+        self.assertGreater(min(Image.open(slides[0]).getpixel((5, 5))), 245)
+    def test_unreadable_colours_are_moved(self):
+        for c, bg in (("#0c0d10", design.BG), ("#0000ff", design.BG), ("#ffe600", "#ffffff")):
+            self.assertGreaterEqual(design.contrast(design.legible(c, bg), bg), 3)
+        self.assertEqual(design.legible("#ff4d5a", design.BG), "#ff4d5a")
+    def test_nonsense_from_the_model_is_dropped_and_told(self):
+        bad, w, _ = self.edited({"words": [{"text": "not there", "color": "red"}, 7], "pace": "x", "times": [{"page": "page 9"}], "order": ["file 3"], "motion": [{"file": 5, "how": "draw"}], "headline": []})
+        self.assertEqual((bad, w["look"]["words"], w["look"]["pace"], w["look"]["times"], w["look"]["order"], w["look"]["motion"]), ([], [], 1, [], [], []))
+        self.assertIn("not there", w["reply"])
+    def test_unverified_cannot_be_ordered_away(self):
+        with mock.patch.object(P, "carousel") as c, mock.patch.object(check, "problems", return_value=[]):
+            self.edited({"order": ["point 1"]})
+        self.assertEqual(len(c.call_args[0][1]), 2)
+    def test_an_animated_graph_is_not_given_away_on_the_cover(self):
+        for how, there in (("draw", False), ("zoom in", True)):
+            with mock.patch.object(P, "cover", wraps=P.cover) as c:
+                self.edited({"motion": [{"file": 1, "how": how}]}, files=[self.file()])
+            self.assertEqual(bool(c.call_args[0][6]), there)
+    def test_a_change_keeps_what_was_there(self):
+        _, old, _ = self.edited({"headline": {"size": "small"}}, backs=[URL])
+        with mock.patch.object(desk, "words", wraps=desk.words) as w:
+            bad, new, _ = self.edited(old["look"], backs=[URL], now=old, edits=["x", "y"])
+        self.assertEqual((bad, new["said"], self.given["edits"], self.given["now"]["look"]), ([], old["said"], ["x", "y"], old["look"]))
+        self.assertIn("exists already", self.asked[0]["content"])
+    def test_edits_alone_add_no_words(self):
+        self.assertEqual(desk.faults({"headline": "Mine", "points": [], "lines": [], "caption": ""}, {"type": "info", "headline": "Mine", "context": "", "files": []}, "{}"), [])
+    def test_the_account_is_never_named(self):
+        self.assertIn("it names the account", self.make(headline="By @Cniht")[0])
+        seen = []
+        with mock.patch.object(design, "footer", lambda im, src, handle, *a, **k: seen.append(handle)):
+            self.make(backs=[URL], files=[self.file()])
+        self.assertEqual(set(seen), {""})
+    def graph(self, line="#1f77b4", fill="#cfe3f3"):
+        im = Image.new("RGB", (600, 400), "white")
+        d = ImageDraw.Draw(im)
+        d.line((50, 200, 580, 200), fill="#dddddd", width=2); d.line((50, 350, 580, 350), fill="black", width=3)
+        d.polygon([(60, 300), (570, 80), (570, 348), (60, 348)], fill=fill); d.line((60, 300, 570, 80), fill=line, width=5)
+        return im
+    def test_a_graph_is_drawn_from_left_to_right_and_ends_whole(self):
+        im = self.graph()
+        at = desk.moving(im, im.size, "draw")
+        full, start, half, end = (np.asarray(x) for x in (im, at(0), at(.375), at(1)))
+        self.assertTrue((end == full).all())
+        self.assertTrue((start[100:340, 100:560].min(2) > 200).all())  # neither the line nor the pale area below it
+        self.assertTrue((start[349:352, 60:570] == 0).mean() > .4)  # the axis stands from the start
+        self.assertTrue((half[:, :250] == full[:, :250]).all()); self.assertFalse((half[:, 400:] == full[:, 400:]).all())
+    def test_a_black_and_white_graph_appears_as_a_whole(self):
+        im = self.graph("black", "#eeeeee")
+        self.assertTrue((np.asarray(desk.moving(im, im.size, "draw")(0)) == 255).all())
+    def test_every_motion_ends_well(self):
+        im = self.graph()
+        for how in desk.MOVES:
+            at = desk.moving(im, (300, 200), how, 1, 0)
+            self.assertEqual({at(t).size for t in (0, .5, 1)}, {(300, 200)})
+            if how in ("draw", "grow", "zoom out", "fade"):
+                self.assertLess(np.abs(np.asarray(at(1)).astype(int) - np.asarray(im.resize((300, 200), Image.LANCZOS))).mean(), 3, how)
+    def store(self, order, edit=None, change=0):
+        d, put = mock.Mock(), {}
+        d.ask.return_value.json.return_value = {"key": "AAAA", "kind": "post", "change": change}
+        d.get.side_effect = lambda key, i, n, parts, side="in": json.dumps(edit if side == "edit" else order).encode()
+        d.put.side_effect = lambda key, i, n, data: put.__setitem__(n, data) or 1
+        d.think.side_effect = lambda i, *talk: self.think(*talk)
+        return d, put
+    def test_a_change_is_stored_beside_the_old_piece(self):
+        order = {"type": "info", "headline": "", "context": "It was dark.", "edits": "bigger", "show": True, "backs": [], "files": []}
+        d, put = self.store(order)
+        self.assertEqual(desk.job(d, "0" * 32, NOW, RECS), ("ready", "post"))
+        first = json.loads(put[0]); self.assertEqual((first["edits"], [f["n"] for f in first["files"]]), (["bigger"], [1, 2]))
+        d, put = self.store(order, {"edits": ["bigger", "red"], "now": first["work"]}, 1)
+        self.assertEqual(desk.job(d, "0" * 32, NOW, RECS, 1), ("ready", "post"))
+        self.assertEqual((sorted(put), json.loads(put[20])["edits"]), ([20, 21, 22], ["bigger", "red"]))
+        self.assertEqual(desk.job(d, "0" * 32, NOW, RECS, 2)[0], None)  # an older order than the one listed
+    def test_a_change_that_fails_keeps_the_piece(self):
+        d, put = self.store({}, {}, 1)
+        with mock.patch("sys.stdout", io.StringIO()):
+            desk.job(d, "0" * 32, NOW, RECS, 1)
+        self.assertEqual((put, d.ask.call_args[1]["json"]["kept"], d.ask.call_args[1]["json"]["state"]), ({}, True, "ready"))
+    def test_a_second_change_in_one_run_is_made(self):
+        d, lists = mock.Mock(), [[("a", 0)], [("a", 1)], [("a", 1)]]
+        d.ask.side_effect = lambda *a: mock.Mock(json=lambda: [{"id": i, "state": "job", "change": c} for i, c in lists.pop(0)])
+        with mock.patch.object(desk, "Desk", return_value=d), mock.patch.object(desk, "job", return_value=("ready", "post")) as job, mock.patch.object(desk.analyse, "load", return_value=[]), \
+                mock.patch("autopost.__main__.notify"), mock.patch("sys.stdout", io.StringIO()), mock.patch.dict("os.environ", {"DESK_URL": "https://example.test", "DESK_ROBOT_KEY": "x", "GITHUB_EVENT_NAME": "schedule"}):
+            desk.main()
+        self.assertEqual([c[0][4] for c in job.call_args_list], [0, 1])
     def run_main(self, lists, states, event="workflow_dispatch"):
         """Runs the robot against a store that shows `lists` one after another (the last one stays), with a clock that only moves when it sleeps."""
         clock, lists, states = [0], list(lists), iter(states)

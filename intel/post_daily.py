@@ -49,4 +49,4 @@ if __name__ == "__main__":
     now = datetime.fromisoformat(recs[-1]["at"])
     res = analyse.judge(recs, now)
     print("ready to post:", analyse.ready(res), "|", headline(res))
-    build(recs, res, now, D.ROOT / "previews" / "daily", "@cniht")
+    build(recs, res, now, D.ROOT / "previews" / "daily", "")

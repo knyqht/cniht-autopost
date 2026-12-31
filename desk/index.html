@@ -85,6 +85,7 @@ pre { white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.5 system-ui,"Seg
 a { color:var(--hot); overflow-wrap:anywhere; }
 #say { --done:0%; position:sticky; bottom:12px; background:linear-gradient(var(--hot),var(--hot)) 0 100%/var(--done) 4px no-repeat,var(--ink); color:var(--bg); padding:13px 16px; font-weight:600; clip-path:var(--cut); }
 .warn { color:var(--down); font-size:14px; }
+.reply { border-left:3px solid var(--hot); padding-left:12px; margin:12px 0; }
 main.wiped { animation:wiped .45s steps(6); }
 @keyframes wiped { 0% { clip-path:inset(0 0 0 0); } 35% { clip-path:inset(18% 0 34% 0); transform:translateX(6px); } 70% { clip-path:inset(46% 0 8% 0); transform:translateX(-6px); } }
 @media (max-width:420px) { #state dd { font-size:13px; } #state div { padding:9px; } }
@@ -124,6 +125,9 @@ main.wiped { animation:wiped .45s steps(6); }
     <label for="context">My context</label>
     <textarea id="context" maxlength="1200" autocomplete="off"></textarea>
     <p class="small" id="context-hint"></p>
+    <label for="edits">How it should look or move</label>
+    <textarea id="edits" maxlength="800" autocomplete="off" placeholder="Put &quot;two years&quot; in red. Animate the graph. Cut the video to 8 seconds."></textarea>
+    <p class="small">Say it in your own words. You can also change the piece after you have seen it.</p>
     <label class="tick" id="on-box"><input type="checkbox" id="on" checked><span>Put words on the meme. Untick for the picture alone, with the words in the caption.</span></label>
     <p class="warn" id="warn" role="status"></p>
   </section>
@@ -139,14 +143,14 @@ main.wiped { animation:wiped .45s steps(6); }
       <button id="reserve">Keep in reserve</button><button id="wipe" class="risk">Wipe now</button>
     </div>
     <p class="small" id="why"></p>
-    <p class="small">Until you press a button, your files stay only in this tab. Closing it, or leaving it alone for 30 minutes, wipes them. The robot reads your context with an AI model on Cloudflare, which keeps nothing. What you keep in reserve stays there, locked, until you wipe it; the same model looks at it once, so that it can be found. Copies in your phone's gallery are yours to delete.</p>
+    <p class="small">Until you press a button, your files stay only in this tab. Closing it, or leaving it alone for 30 minutes, wipes them. The robot reads your context with an AI model on Cloudflare, which keeps nothing; if you say how it should look, the model also sees small copies of your files. What you sent for a piece stays locked for up to 2 days, so that you can still change it. What you keep in reserve stays there, locked, until you wipe it; the same model looks at it once, so that it can be found. Copies in your phone's gallery are yours to delete.</p>
   </section>
   <div id="say" role="status" hidden></div>
 </main>
 
 <script nonce="__NONCE__">
 "use strict";
-const $ = id => document.getElementById(id), PART = 8 * 1024 * 1024, ATONCE = 4, MOST = 100 * 1024 * 1024, IDLE = 30 * 60e3;
+const $ = id => document.getElementById(id), PART = 8 * 1024 * 1024, ATONCE = 4, MOST = 100 * 1024 * 1024, ROOM = 20, IDLE = 30 * 60e3;
 const WHOSE = { mine: "Mine", permission: "I have permission", official: "Official government", screenshot: "Screenshot of a post's words", other: "Someone else's" };
 const BANNED = /\b(imminent|confirmed|proof|proves that|will (attack|strike|invade|bomb)|about to|world war|guaranteed|breaking|odds|polymarket|kalshi)\b/i; // same list as intel/check.py
 const UNDRAWN = /[^\n\x20-\x7e\u00a0-\u017f\u2013\u2014\u2018\u2019\u201c\u201d\u2026\u20ac\u20b9]/u; // letters the piece's font does not have; same list as intel/desk.py
@@ -243,7 +247,7 @@ function ready() {
   $("files-box").hidden = find && !files.length;
   $("on-box").hidden = !meme;
   $("context-hint").textContent = find ? "Say what the meme should be about. The best match from your reserve is picked and made into the meme. Your reserve stays as it is." : "Only for the robot, never printed. Tell it the facts, the idea or the mood: it shapes the piece from this and puts what helps in the caption.";
-  $("file-hint").textContent = meme ? "A meme also works with words alone." : "Up to 8 files. A reel uses the first 30 seconds of a video; a post uses one still from it.";
+  $("file-hint").textContent = meme ? "A meme also works with words alone." : "Up to 8 files. A reel uses the first 30 seconds of a video, or the part you name below; a post uses one still from it.";
   const told = text || usable.some(f => f.context.trim()), bad = !meme && head.match(BANNED);
   $("warn").textContent = bad ? `Please reword "${bad[0]}". Info pieces must not predict or overclaim.` : UNDRAWN.test(head) ? "Emojis and non-Latin letters in the headline do not show on the pictures." : "";
   const why = find ? (files.length ? "This takes its files from your reserve. Remove the files above, or choose Meme." : text ? "" : "Write what the meme should be about.") :
@@ -285,7 +289,7 @@ async function send(state, kind) {
     const found = type() === "find" && await find();
     const use = found || (state === "reserve" ? files : files.filter(f => f.whose !== "other")); // someone else's files never reach the robot
     const list = use.map((f, i) => ({ n: i + 1, parts: count(f.blob), type: f.blob.type, whose: f.whose, credit: f.credit.trim(), context: f.context.trim(), sound: f.sound }));
-    const about = { type: found ? "meme" : type(), headline: $("head").value.trim(), context: $("context").value.trim(), show: $("on").checked, backs: [...ticked], files: list };
+    const about = { type: found ? "meme" : type(), headline: $("head").value.trim(), context: $("context").value.trim(), edits: $("edits").value.trim(), show: $("on").checked, backs: [...ticked], files: list };
     progress(0); half = true;
     const key = await open(k);
     await put(key, id, [{ n: 0, blob: new Blob([JSON.stringify(about)]) }, ...use.map((f, i) => ({ n: i + 1, blob: f.blob }))], state, progress);
@@ -302,7 +306,7 @@ const b64hex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.to
 function wipe() {
   urls.forEach(u => URL.revokeObjectURL(u));
   files = []; urls = []; from = null; ticked = new Set();
-  $("head").value = $("context").value = ""; $("add").value = ""; $("on").checked = true;
+  $("head").value = $("context").value = $("edits").value = ""; $("add").value = ""; $("on").checked = true;
   document.querySelector("[name=type][value=info]").checked = true;
   drawFiles(); ready(); check(); say("");
   if (wipe.ran) { const m = document.querySelector("main"); m.classList.remove("wiped"); void m.offsetWidth; m.classList.add("wiped"); }
@@ -381,28 +385,28 @@ async function items() {
   for (const m of list) if (m.state === "reserve" && m.ends) try { await api(`items/${m.id}/keep`, { method: "POST" }); delete m.ends; } catch {} // from when they ended after 30 days
   lock("", list.length ? `${list.length} locked` : "Locked");
   $("waiting").hidden = !list.length;
-  const kept = list.filter(m => m.state === "reserve"), mb = Math.round(kept.reduce((n, m) => n + (m.size || 0), 0) / 1e6);
+  const kept = list.filter(m => m.state === "reserve"), mb = Math.round(list.reduce((n, m) => n + (m.size || 0), 0) / 1e6);
   $("kept").hidden = !kept.length;
   $("kept").firstChild.textContent = `In reserve: ${kept.length}`;
   $("full").hidden = mb < 750;
-  $("full").textContent = `Your reserve holds ${mb} MB, and the free store takes about 1,000. Wipe what you no longer need.`;
+  $("full").textContent = `The desk holds ${mb} MB, and the free store takes about 1,000. Wipe what you no longer need.`;
   const draw = m => {
     const view = el("div"), gone = async () => { if (m.state === "reserve" && !confirm("Wipe this from your reserve? It cannot be brought back.")) return; try { await api("items/" + m.id, { method: "DELETE" }); if (from?.id === m.id) wipe(); say("Wiped."); } catch (e) { say(e.message, 0); } items(); };
     const buttons = el("div", { className: "row" });
     if (m.state === "ready") buttons.append(el("button", { className: "main", textContent: "Show", onclick: e => { e.target.disabled = true; show(m, view).catch(x => { e.target.disabled = false; say(x.message, 0); }); } }));
     if (m.state === "reserve" || m.state === "failed") buttons.append(el("button", { textContent: "Open", onclick: () => reopen(m).catch(x => say(x.message, 0)) }));
     buttons.append(el("button", { className: "risk", textContent: "Wipe", onclick: gone }));
-    return el("div", { className: "card" }, el("div", { className: "row spread" }, el("div", {}, el("strong", { textContent: STATE[m.state] + (m.kind ? `: ${m.kind}` : "") }),
+    return el("div", { className: "card" }, el("div", { className: "row spread" }, el("div", {}, el("strong", { textContent: (m.state === "job" && m.change ? "Being changed" : STATE[m.state]) + (m.kind ? `: ${m.kind}` : "") }),
       el("div", { className: "small", textContent: (m.note ? m.note + " " : "") + `From ${date(m.made)}${m.ends ? `, wiped by ${date(m.ends)}` : ""}.` })), buttons), view);
   };
   $("items").replaceChildren(...list.filter(m => m.state !== "reserve").map(draw));
   $("reserves").replaceChildren(...kept.map(draw));
   clearTimeout(items.t);
-  const jobs = list.filter(m => m.state === "job"), wait = jobs.some(m => Date.now() / 1000 - m.made < 600) ? 15e3 : 120e3; // often at first, then rarely: the store allows 1,000 looks a day
+  const jobs = list.filter(m => m.state === "job"), wait = jobs.some(m => Date.now() / 1000 - (m.asked || m.made) < 600) ? 15e3 : 120e3; // often at first, then rarely: the store allows 1,000 looks a day
   if (jobs.length) items.t = setTimeout(function again() { document.querySelector("#items .shots") ? items.t = setTimeout(again, wait) : items(); }, wait); // not while a piece is open
 }
 async function show(m, view) {
-  const { key: k } = await (await api("items/" + m.id)).json(), key = await open(k), out = JSON.parse(await (await get(key, m.id, "out", 0, 1)).text()), got = [];
+  const { key: k } = await (await api("items/" + m.id)).json(), key = await open(k), out = JSON.parse(await (await get(key, m.id, "out", (m.shown || 0) * ROOM, 1)).text()), got = [];
   for (const f of out.files) got.push(new File([await get(key, m.id, "out", f.n, f.parts, f.type)], f.name, { type: f.type }));
   const shots = el("div", { className: "shots", tabIndex: 0 }, ...got.map((f, i) => f.type.startsWith("video") ? el("video", { src: link(f), controls: true, playsInline: true }) : el("img", { src: link(f), alt: "Slide " + (i + 1) })));
   const keep = el("button", { className: "main", textContent: "Save to post it", onclick: async () => {
@@ -411,15 +415,31 @@ async function show(m, view) {
   } });
   const copy = el("button", { textContent: "Copy caption", onclick: () => navigator.clipboard.writeText(out.caption).then(() => say("Caption copied."), () => say("Copying was blocked. Select the caption and copy it.")) });
   view.replaceChildren(el("div", { className: "gap" }), shots, el("pre", { textContent: out.caption }), el("div", { className: "row" }, keep, copy));
+  if (out.reply) shots.after(el("p", { className: "reply", textContent: out.reply }));
+  if (!out.work || Date.now() / 1000 > m.made + 46 * 3600) return; // by then the files you sent are gone
+  const wish = el("textarea", { maxLength: 800, autocomplete: "off", placeholder: "Make the headline smaller. Highlight \"two years\". Slow it down." });
+  wish.setAttribute("aria-label", "What to change");
+  const go = el("button", { textContent: "Change it", disabled: true, onclick: () => { go.disabled = true; change(m, key, out, wish.value.trim()).catch(e => { go.disabled = false; say(e.message, 0); }); } });
+  wish.oninput = () => { go.disabled = !wish.value.trim(); };
+  view.append(el("label", { textContent: "Change something" }), wish, el("div", { className: "gap" }), go);
+}
+// asks for the finished piece once more, with one more wish; everything else about it stays
+async function change(m, key, out, wish) {
+  say("Sending", 0);
+  const n = (m.change || 0) + 1;
+  await put(key, m.id, [{ n, blob: new Blob([JSON.stringify({ edits: [...out.edits, wish], now: out.work })]) }], "job", () => {}, "edit");
+  const { woken } = await (await api(`items/${m.id}/again`, { method: "POST", body: JSON.stringify({ change: n }) })).json();
+  say(woken ? "The robot is changing it now. It will appear here again." : "The robot has it, but could not be woken: it starts at its next check, usually within 15 minutes.", 12e3);
+  items();
 }
 async function reopen(m) {
-  if ((files.length || $("context").value || $("head").value) && !confirm("Opening this wipes what is in the tab now. Go on?")) return;
+  if ((files.length || $("context").value || $("head").value || $("edits").value) && !confirm("Opening this wipes what is in the tab now. Go on?")) return;
   say("Opening", 0);
   const { about: a, got } = await unpack(m);
   wipe();
   files = got.map(f => ({ ...f, url: link(f.blob) })); from = m; ticked = new Set(a.backs);
   document.querySelector(`[name=type][value=${a.type}]`).checked = true;
-  $("head").value = a.headline; $("context").value = a.context; $("on").checked = a.show;
+  $("head").value = a.headline; $("context").value = a.context; $("edits").value = a.edits || ""; $("on").checked = a.show;
   drawFiles(); ready(); check(); say("Opened.");
 }
 
@@ -436,7 +456,7 @@ for (const t of ["pointerdown", "keydown", "scroll"]) addEventListener(t, () => 
 // the readouts at the top show only what is true right now
 function lock(state, text) { $("lock").className = state; $("lock").textContent = text; }
 function clock() {
-  const some = files.length || $("head").value || $("context").value, t = Math.max(0, Math.ceil((IDLE - (Date.now() - last)) / 1000));
+  const some = files.length || $("head").value || $("context").value || $("edits").value, t = Math.max(0, Math.ceil((IDLE - (Date.now() - last)) / 1000));
   $("holds").textContent = files.length ? `${files.length} file${files.length > 1 ? "s" : ""}, ${(files.reduce((n, f) => n + f.blob.size, 0) / 1e6).toFixed(1)} MB` : some ? "Words only" : "Empty";
   $("left").textContent = busy ? "On hold" : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
   $("left").className = !busy && t < 120 ? "soon" : "";

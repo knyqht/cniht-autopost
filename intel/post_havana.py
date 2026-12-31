@@ -39,7 +39,7 @@ def main():
         D.chip(im, (M, 80), tag, 34)
         y = D.write(im, (M, 990), head, 84, W - 2 * M, gap=1.08)
         D.write(im, (M, y + 14), sub, 34, W - 2 * M, "mono")
-        D.footer(im, CREDIT, "@cniht", f"{i}/3")
+        D.footer(im, CREDIT, "", f"{i}/3")
         slides.append(im)
     im = D.canvas(W, H)
     D.write(im, (M, 80), "WHAT THIS CAN AND CANNOT SHOW", 30, W - 2 * M, "mono", D.HOT)
@@ -49,7 +49,7 @@ def main():
                   (False, "Each dot is 10 metres wide. A hit on one building can be missed.")):
         D.arrow(im, M, y + 58, 28, up)
         y = D.write(im, (M + 56, y + 46), t, 42, W - 2 * M - 56, "mono", D.INK, 1.35)
-    D.footer(im, CREDIT, "@cniht", "3/3")
+    D.footer(im, CREDIT, "", "3/3")
     slides.append(im)
     for i, im in enumerate(slides, 1):
         im.save(OUT / f"slide-{i}.jpg", quality=94, subsampling=0)

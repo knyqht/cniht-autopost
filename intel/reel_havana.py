@@ -61,7 +61,7 @@ def main():
         D.chip(im, (M, 270), tag, 38)
         yy = D.write(im, (M, 1130), head, size, w, gap=1.08)
         D.write(im, (M, yy + 18), sub, 38, w, "mono", D.INK, 1.3)
-        D.footer(im, CREDIT, "@cniht", y=1500, x=M)
+        D.footer(im, CREDIT, "", y=1500, x=M)
         return im
     before = lambda t: scene("before", t, "8 DECEMBER 2026", "Before.", "20 days before the strikes. Clear sky.")
     after = lambda t: scene("after", t, "28 DECEMBER 2026", "After.", "11:17 am ET, about nine hours after the strikes.")
@@ -81,7 +81,7 @@ def main():
                   (False, "Each dot is 10 metres wide. A hit on one building can be missed.")):
         D.arrow(end, M, yy + 64, 32, up)
         yy = D.write(end, (M + 62, yy + 50), s, 44, w - 62, "mono", D.INK, 1.35)
-    D.footer(end, CREDIT, "@cniht", y=1500, x=M)
+    D.footer(end, CREDIT, "", y=1500, x=M)
 
     def frame(t):
         if t < 2.8:

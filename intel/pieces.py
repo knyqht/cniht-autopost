@@ -40,22 +40,31 @@ def tall(text, size, width, kind="bold", gap=1.18):
     return len(D.wrap(text, D.font(kind, size), width)) * round(size * gap)
 
 
+def best(text, sizes, width, room, kind="bold", gap=1.18, role="text"):
+    """The largest size at which the text fits, and no word is wider than the page. The owner may want it smaller or larger."""
+    k = {"small": .72, "large": 1.35}.get(D.LOOK.get(role, {}).get("size"), 1)
+    sizes = [round(s * k) for s in sizes] + ([sizes[-1]] if k > 1 else [])
+    fits = lambda s: tall(text, s, width, kind, gap) <= room and all(D.font(kind, s).getlength(w) <= width for w in text.split())
+    return next(filter(fits, sizes), sizes[-1])
+
+
 def fit(im, xy, text, sizes, width, bottom, kind="bold", gap=1.18, **k):
     """Write at the largest size that stays above `bottom`."""
-    s = next((s for s in sizes if xy[1] + tall(text, s, width, kind, gap) <= bottom), sizes[-1])
+    s = best(text, sizes, width, bottom - xy[1], kind, gap)
     return D.write(im, xy, text, s, width, kind, gap=gap, **k)
 
 
 def typed(S, t):
     """Letters to type out in a reel; 0 for short lines and carousels, which show at once."""
-    return len(t) if S.reel and len(t) >= 45 else 0
+    return len(t) if S.reel and len(t) >= 45 and D.LOOK.get("typing", True) else 0
 
 
 def cover(S, src, handle, chip, head, stamp, picture=None, credit=""):
     base = D.photo(picture, round(S.W * 1.1), round(S.H * 1.1), .3) if picture else None
     room = S.bottom - 60 - (S.top + (330 if picture else 170))
-    size = next((s for s in (108, 96, 84, 72, 62, 54, 46) if tall(head, s, S.w, gap=1.08) <= room), 46)
-    y0 = S.bottom - 60 - tall(head, size, S.w, gap=1.08) if picture else S.top + 250
+    size = best(head, (108, 96, 84, 72, 62, 54, 46), S.w, room, gap=1.08, role="headline")
+    low, place = S.bottom - 60 - tall(head, size, S.w, gap=1.08), D.LOOK.get("headline", {}).get("place", "auto")
+    y0 = {"top": S.top + 110, "middle": (S.top + low) // 2, "bottom": low}.get(place, low if picture else S.top + 250)
 
     def draw(q, z):
         if base:
@@ -64,9 +73,9 @@ def cover(S, src, handle, chip, head, stamp, picture=None, credit=""):
             im = base.crop((round(dx / 2 * m), round(dy / 2 * m), base.width - round(dx / 2 * m), base.height - round(dy / 2 * m))).resize((S.W, S.H), Image.BILINEAR)
         else:
             im = D.canvas(S.W, S.H)
-        D.chip(im, (S.M, S.top), chip, 34)
-        y = D.write(im, (S.M, y0), head, size, S.w, gap=1.08)
-        D.write(im, (S.M, y + 20), stamp, 36, S.w, "mono")
+        D.chip(im, (S.M, S.top), chip, 34, S.w)
+        y = D.write(im, (S.M, y0), head, size, S.w, gap=1.08, role="headline")
+        D.write(im, (S.M, y + 20), stamp, 36, S.w, "mono", role="stamp")
         S.foot(im, credit or src, handle)
         return im
     draw.live = bool(base) and S.reel
@@ -96,7 +105,7 @@ def points(S, src, handle, label, head, items):
         size = next((s for s in (46, 42, 38, 34) if y + sum(48 + tall(t, s, S.w, "mono", 1.35) for t in items) <= S.bottom), 30)
         left = round(n * q)
         for t in items:
-            y = D.write(im, (S.M, y + 48), t, size, S.w, "mono", D.INK, 1.35, shown=max(0, left) if n and q < 1 else None)
+            y = D.write(im, (S.M, y + 48), t, size, S.w, "mono", gap=1.35, shown=max(0, left) if n and q < 1 else None)
             left -= len(t)
         return im
     draw.live, draw.words, draw.typed = False, len(" ".join((head, *items)).split()), n
@@ -326,7 +335,7 @@ def building(draw):
 
 
 def seconds(draw):
-    if getattr(draw, "secs", None):  # a video of the owner plays in full
+    if getattr(draw, "secs", None):  # a video of the owner plays in full, or the owner chose the time
         return draw.secs
     if getattr(draw, "typed", 0):  # long texts stay readable for a moment after the last letter
         return min(13, max(building(draw) + 1.8, 1.6 + draw.words / 4))

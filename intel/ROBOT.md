@@ -39,6 +39,8 @@ The context is guidance and is never printed or copied. A language model writes 
 `faults` in `intel/desk.py` sends its words back when they copy the context, are too long, or (info pieces) hold a banned word or a number that was not given.
 Someone else's photo or video is never used. Screenshots of a post's words are shown whole. Every page carries only the credit of what is on it.
 Without an official statement ticked by the owner, an info piece says UNVERIFIED. With one, the robot adds its text and how much the news reports about it.
+The owner may also say how a piece should look or move ("edits"). The robot does it within a fixed list (`EDIT` in `intel/desk.py`) and says plainly what it could not do. Edits never remove
+the word UNVERIFIED, the date, sources or credits, and never bring in someone else's file. An animated graph is only the owner's own picture appearing step by step, never redrawn or estimated.
 Memes make no claims, so they need no source, but the ownership rule stays. Reels use the same typing and page sounds, no music; a video keeps its own sound unless it is unticked.
 
 ## Choosing
@@ -48,6 +50,7 @@ an earlier picture to the newest), `news` or `board` (needs 14 days of history).
    reached; otherwise the one used longest ago, so it keeps learning. 4. If a format has no good data today, it tries the next. If none has, it posts nothing.
 
 ## Never (enforced by `intel/check.py`; a post that fails is not published)
+- Name the account (cniht) on a piece or in a caption (owner, 31 December 2026).
 - Predict, or claim damage, causes or intentions. No "imminent", "confirmed", "proof", "will attack" and similar words.
 - Show missing data as zero or as quiet. Post without a source line and a date. Use more than 5 hashtags. Make a reel below 720p or 30 fps (they are made at 1080p, 30 fps).
 - Post live positions, names or call signs of aircraft or ships. Post betting odds. Use a source that bans automated reading or commercial use.

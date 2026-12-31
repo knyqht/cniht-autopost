@@ -24,6 +24,8 @@ def problems(folder):
     out, cap = [], (folder / "caption.txt").read_text("utf8")
     if hit := re.search(rf"\b({BANNED})\b", cap, re.I):
         out.append(f"banned wording: {hit[0]}")
+    if re.search("cniht", cap, re.I):  # owner, 31 December 2026
+        out.append("it names the account")
     if len(cap) > 2200 or cap.count("#") > 5:
         out.append("caption too long or too many hashtags")
     if not re.search(r"^(Source|Sources|Contains modified Copernicus)", cap, re.M):

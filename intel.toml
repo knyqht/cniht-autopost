@@ -3,7 +3,7 @@ live = true
 # false: nothing is posted. Each finished piece becomes a zip (pictures or reel, and caption) and an ntfy alert with its link.
 # true: the robot posts to Instagram by itself.
 autopost = false
-handle = "@cniht"
+handle = ""  # nothing names the account on a piece or in a caption (owner, 31 December 2026)
 timezone = "Asia/Kolkata"
 # One piece a day from this time on. Approved pieces in queue/ go first (in name order); when the queue is empty, the
 # daily signal check goes out, once enough history exists.

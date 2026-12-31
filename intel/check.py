@@ -5,7 +5,14 @@ import subprocess
 import imageio_ffmpeg
 from PIL import Image
 
+from . import design
+
 BANNED = r"imminent|confirmed|proof|proves that|will (attack|strike|invade|bomb)|about to|world war|guaranteed|breaking|odds|polymarket|kalshi"
+# The robot informs, it never sets the viewer a guess or a quiz (owner, 31 December 2026). Only what is aimed at the viewer counts:
+# an official who says "our allies tell us" or "what has changed since May" must not cost a real alert.
+QUIZ = (r"\b(guess (what|where|which|who|how|the|this)|(take a|your( best)?) guess|quiz|riddle|true or false|spot (the (difference|change)|what)|name this"
+        r"|tell us (in the comments|below|what you (see|spot|notice)))\b"
+        r"|\b(what(['\u2019]s| is| has)? (changed|different)|(where|what|which \w+) is this|(can|could|did|do) you (see|spot|find|notice|tell|know|name|count))\b[^.!?\n]{0,80}\?")
 
 
 def size(path):
@@ -24,6 +31,10 @@ def problems(folder):
     out, cap = [], (folder / "caption.txt").read_text("utf8")
     if hit := re.search(rf"\b({BANNED})\b", cap, re.I):
         out.append(f"banned wording: {hit[0]}")
+    seen = "\n".join((cap, *design.SAID))  # the caption and every word on the screen
+    design.SAID.clear()
+    if hit := re.search(QUIZ, seen, re.I):
+        out.append(f"quiz wording: {hit[0]}")
     if re.search("cniht", cap, re.I):  # owner, 31 December 2026
         out.append("it names the account")
     if len(cap) > 2200 or cap.count("#") > 5:

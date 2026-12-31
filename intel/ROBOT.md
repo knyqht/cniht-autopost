@@ -44,14 +44,16 @@ the word UNVERIFIED, the date, sources or credits, and never bring in someone el
 Memes make no claims, so they need no source, but the ownership rule stays. Reels use the same typing and page sounds, no music; a video keeps its own sound unless it is unticked.
 
 ## Choosing
-1. Pieces in `queue/` first. 2. Otherwise a format it makes itself, always a reel: `satellite` (a watched place is the subject: its newest picture, why it matters, and a sweep from
-an earlier picture to the newest), `news` or `board` (needs 14 days of history).
+1. Pieces in `queue/` first. 2. Otherwise a format it makes itself, always a reel: `satellite` (a watched place is the subject: its newest clear picture, the names of what it
+shows, and three dated facts with their sources, all from `data/places.json`), `news` or `board` (needs 14 days of history).
 3. Never the same format twice in a row if another works. 7 times in 10 it takes the format with the most sends and saves per person
    reached; otherwise the one used longest ago, so it keeps learning. 4. If a format has no good data, it tries the next. If none has, it posts nothing.
 5. `news` has eight topics (`TOPICS` in `intel/auto.py`) and never takes one of its last four again. `satellite` looks through all places until one has a new clear picture.
 
 ## Never (enforced by `intel/check.py`; a post that fails is not published)
 - Name the account (cniht) on a piece or in a caption (owner, 31 December 2026).
+- Set the viewer a guess or a quiz, on the screen or in the caption (owner, 31 December 2026: "it could be an intel or info reel"): no "What changed?", "Can you spot it?" or "Tell us". Say what is there and why it matters.
+- Say something about a place that the picture does not show. The labels in `data/places.json` must stand on the thing itself, and every figure carries its date and source.
 - Predict, or claim damage, causes or intentions. No "imminent", "confirmed", "proof", "will attack" and similar words.
 - Show missing data as zero or as quiet. Post without a source line and a date. Use more than 5 hashtags. Make a reel below 720p or 30 fps (they are made at 1080p, 30 fps).
 - Post live positions, names or call signs of aircraft or ships. Post betting odds. Use a source that bans automated reading or commercial use.

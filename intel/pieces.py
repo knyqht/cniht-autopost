@@ -194,7 +194,7 @@ def space(S, src, handle, picture, chip, head, note):
     """Satellite picture filling the frame; `picture` is 1.15 times the page so a reel can move in slowly."""
     fade = Image.linear_gradient("L").resize((S.W, S.H)).point(lambda v: min(255, max(0, round((v - 120) * 2.6))))
     dark = D.canvas(S.W, S.H)
-    size = 78 if len(head) < 45 else 62
+    size = best(head, (108, 96, 84, 78, 62), S.w, 130, gap=1.08)  # on one line if it can
     y0 = S.bottom - tall(head, size, S.w, gap=1.08) - tall(note, 34, S.w, "mono") - 20
 
     def draw(q, z):
@@ -210,27 +210,38 @@ def space(S, src, handle, picture, chip, head, note):
     return draw
 
 
-def compare(S, src, handle, old, new, head, note):
-    """Two pictures of the same place, each as (picture, date): a line sweeps across and turns the earlier one into the later one."""
-    fade = Image.linear_gradient("L").resize((S.W, S.H)).point(lambda v: min(255, max(0, round((v - 120) * 2.6))))
-    sides = []
-    for im, date in (old, new):
-        im = Image.composite(D.canvas(S.W, S.H), im, fade)
-        D.chip(im, (S.M, S.top), date, 34)
-        y = D.write(im, (S.M, S.bottom - tall(head, 62, S.w, gap=1.08) - tall(note, 34, S.w, "mono") - 20), head, 62, S.w, gap=1.08)
-        D.write(im, (S.M, y + 14), note, 34, S.w, "mono")
-        S.foot(im, src, handle)
-        sides.append(im)
+def named(S, src, handle, picture, chip, marks):
+    """The same picture, held where `space` stopped, while the names of what it shows are typed in one after another.
+    `marks`: (name, across, down), as shares of the whole picture."""
+    mx, my = (picture.width - S.W) // 2, (picture.height - S.H) // 2
+    low = Image.new("L", (S.W, S.H))  # dark only behind the source line, so the ground stays visible
+    low.paste(255, (0, S.bottom + 90, S.W, S.H))
+    low.paste(Image.linear_gradient("L").resize((S.W, 200)), (0, S.bottom - 110))
+    base = Image.composite(D.canvas(S.W, S.H), picture.crop((mx, my, mx + S.W, my + S.H)), low)
+    D.chip(base, (S.M, S.top), chip, 34)
+    S.foot(base, src, handle)
+    places = [label(S, t, x * picture.width - mx, y * picture.height - my) for t, x, y in marks]
+    n = sum(len(t) for t, *_ in places) if S.reel else 0
 
     def draw(q, z):
-        x = round(S.W * min(1, max(0, (z - .25) / .45)))
-        im = sides[0].copy()
-        im.paste(sides[1].crop((0, 0, x, S.H)), (0, 0))
-        if 0 < x < S.W:
-            ImageDraw.Draw(im).rectangle((x - 4, 0, x + 4, S.H), fill=D.HOT)
+        im, left = base.copy(), round(n * q) if n and q < 1 else 10 ** 9
+        d = ImageDraw.Draw(im)
+        for t, x, y, box in places:
+            if left > 0:
+                d.rectangle(box, fill=D.BG)
+                d.text((box[0] + 16, box[1] + 7), t[:left], font=D.font("mono", 36), fill=D.INK)
+                d.ellipse((x - 13, y - 13, x + 13, y + 13), fill=D.HOT, outline=D.BG, width=4)
+            left -= len(t)
         return im
-    draw.live, draw.words, draw.secs = True, 0, 8
+    draw.live, draw.words, draw.typed, draw.secs, draw.places = False, len(marks) * 2, n, 6, places
     return draw
+
+
+def label(S, text, x, y):
+    """A name beside its spot, on whichever side has room: (text, x, y, box)."""
+    w = D.font("mono", 36).getlength(text) + 32
+    x0 = x + 28 if x + 28 + w <= S.W - 40 else x - 28 - w
+    return text, x, y, (x0, y - 29, x0 + w, y + 29)
 
 
 def board(S, src, handle, label, rows):

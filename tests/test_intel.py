@@ -1,4 +1,4 @@
-import json, tempfile, unittest
+import json, re, tempfile, unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
@@ -398,6 +398,21 @@ class Run(unittest.TestCase):
             run.publish(run.QUEUE / "03-pizza-carousel", "03-pizza-carousel", self.CFG, True)
         self.assertEqual(p.call_args[0][0][0], "https://raw.githubusercontent.com/o/r/abc/queue/03-pizza-carousel/slide-1.jpg")
         self.assertEqual(len(p.call_args[0][0]), 6)
+    def test_a_quiz_is_held_back(self):
+        from intel import check, design, desk
+        im = design.canvas(1080, 1920); design.SAID.clear()
+        with tempfile.TemporaryDirectory() as t:
+            for words, ok in (("What changed?", False), ("Tell us in the comments.", False), ("Can you spot it?", False), ("Guess where this is.", False), ("What\u2019s different here?", False),
+                              ("Which port is this?", False), ("Do you know this place?", False), ("Spot the difference", False),
+                              ("The ceasefire changed in April.", True), ("Your view is welcome in the comments.", True), ("Do you agree with the minister?", True),
+                              ("Our allies tell us the strait is open. We do not guess.", True), ("The minister said what has changed since May.", True), ("As you can see, it is over.", True)):
+                fill(Path(t), GOOD + "\n\n" + words)
+                self.assertEqual(not check.problems(Path(t)), ok, words)
+                self.assertEqual(desk.problems(Path(t), False), [], words)  # the owner's own pieces may ask
+                fill(Path(t), GOOD)
+                for draw in (lambda: design.write(im, (90, 390), words, 60, 860), lambda: design.chip(im, (90, 290), words, 34)):
+                    draw(); self.assertEqual(not check.problems(Path(t)), ok, "on the screen: " + words)
+                    self.assertEqual(check.problems(Path(t)), [])  # and it does not stick to the next piece
     def test_every_queued_piece_passes_the_gate(self):
         from intel import check, run
         for d in run.QUEUE.iterdir():
@@ -452,17 +467,51 @@ class Deliver(unittest.TestCase):
 class Satellite(unittest.TestCase):
     def test_makes_a_complete_post_and_moves_to_a_new_place(self):
         from PIL import Image
-        from intel import auto, check, satellite
-        def clear(b, start, end, **k): return {"at": "2026-12-25T07:01" if end > "2026-12-20" else "2026-11-28T07:02", "url": "u"}
-        pic = lambda p, b, w, h: Image.new("RGB", (w, h), "#357")
-        with tempfile.TemporaryDirectory() as t, mock.patch.object(satellite, "newest_clear", clear), \
-                mock.patch.object(satellite, "picture", pic):
+        from intel import auto, check, design, pieces, satellite
+        def clear(b, start, end, **k): return {"id": self.grid(b[0]), "at": "2026-12-25T07:01", "url": "u"}
+        pic = lambda p, b, w, h: Image.effect_noise((w, h), 90).point(lambda v: max(v, 1)).convert("RGB")  # never pure black, which means missing ground
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(satellite, "newest_clear", clear), mock.patch.object(satellite, "picture", pic), \
+                mock.patch.object(pieces, "seconds", return_value=1), mock.patch.object(design, "write", side_effect=design.write) as said:
             t = Path(t); st = {"posted": {}}
             a = auto.satellite(t, NOW, st, "@x"); self.assertEqual(check.problems(t), []); self.assertTrue((t / "reel.mp4").exists())
-            self.assertIn("27 days earlier", (t / "caption.txt").read_text("utf8"))
+            cap, page, p = (t / "caption.txt").read_text("utf8"), " ".join({c.args[2] for c in said.call_args_list}), auto.PLACES[0]
+            for x in (p["name"], *(f for f, _ in p["facts"])):
+                self.assertIn(x, cap); self.assertIn(x, page)
+            self.assertNotIn("?", cap + page)  # it informs and never asks
             st["posted"][a] = {"id": "1", "at": NOW.isoformat()}
             b = auto.satellite(t, NOW + timedelta(days=1), st, "@x")
         self.assertNotEqual(a.split("-")[1], b.split("-")[1])
+    def grid(self, lon): return f"X_{int((lon + 180) // 6) + 1}N"
+    def test_every_place_has_dated_facts_with_a_source(self):
+        from intel import auto
+        for p in auto.PLACES:
+            self.assertLessEqual(len(p["where"]), 42, p["id"])  # one line under the name
+            self.assertEqual(len(p["facts"]), 3, p["id"]); self.assertLessEqual(len("Sources: " + auto.sources(p)), 57, p["id"])  # one line at the foot of the page
+            for t, by in p["facts"]:
+                self.assertTrue(by and t.endswith(".") and "?" not in t, t)
+                if re.search(r"\d%|million|containers|struck", t):  # what changes with time carries its year, here or in the sentence before it
+                    self.assertRegex(t, r"\b20\d\d\b")
+    def test_labels_stand_clear(self):
+        """On the picture, inside what Instagram leaves free, and never over each other or the date."""
+        from types import SimpleNamespace
+        from intel import auto, pieces as P, satellite as S
+        R = P.Size(True); wide = lambda kind, size: SimpleNamespace(getlength=lambda t: len(t) * size * .602)  # the letters on GitHub, wider than on this PC
+        for p in auto.PLACES:
+            at = S.spots({"id": self.grid(p["lon"])}, S.box(p["lat"], p["lon"], p["km"], R.H / R.W), [m[1:] for m in p["marks"]])
+            taken = [(90, 290, 474, 352)]
+            for (t, *_), (x, y) in zip(p["marks"], at):
+                with mock.patch.object(P.D, "font", wide):
+                    _, x, y, box = P.label(R, t, x * 1242 - 81, y * 2208 - 144)
+                self.assertTrue(box[0] >= 40 and box[2] <= 1040 and 40 <= x <= 1040 and box[1] >= 290 and y <= 1344 and box[3] <= 1440, (p["id"], t, x, y, box))  # the spot on visible ground, the name above the source line
+                for b in (box, (x - 13, y - 13, x + 13, y + 13)):
+                    for q in taken:
+                        self.assertFalse(b[0] < q[2] and q[0] < b[2] and b[1] < q[3] and q[1] < b[3], (p["id"], t))
+                taken += [box, (x - 13, y - 13, x + 13, y + 13)]
+    def test_spots_follow_the_map(self):
+        from intel import satellite as S
+        for lat, lon, grid in ((27.14, 56.205, "S2B_40RDR_1"), (-33.0, -71.6, "S2A_19HBD_1")):  # north and south of the equator
+            b = S.box(lat, lon, 9, 16 / 9); (x, y), (left, top) = S.spots({"id": grid}, b, [(lat, lon), (b[3], b[0])])
+            self.assertAlmostEqual(x, .5, 2); self.assertAlmostEqual(y, .5, 2); self.assertLess(max(left, top), .06)
     def test_missing_ground_is_never_posted(self):
         import numpy as np
         from PIL import Image
@@ -471,7 +520,7 @@ class Satellite(unittest.TestCase):
         with mock.patch.object(S, "_read", return_value=np.array([[[1, 1, 6, 6]]])):
             self.assertEqual(S.clear([S._look(x, None)]), [])
         im = Image.new("RGB", (1080, 1350), "#357"); im.paste((0, 0, 0), (0, 0, 500, 500))
-        with mock.patch.object(S, "newest_clear", lambda b, s, e, **k: {"at": e + "T10:00"}), \
+        with mock.patch.object(S, "newest_clear", lambda b, s, e, **k: {"id": self.grid(b[0]), "at": e + "T10:00"}), \
                 mock.patch.object(S, "picture", return_value=im), self.assertRaises(auto.Skip):
             auto.satellite(Path("."), NOW, {"posted": {}}, "@x")
     def test_no_clear_pictures_means_skip(self):

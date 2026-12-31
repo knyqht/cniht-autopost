@@ -315,7 +315,7 @@ def faults(a, ev, state):
     if re.search(r"#|https?:|www\.", words) or "cniht" in words.lower():
         out.append("no hashtags, links or account names")
     if hit := re.search(rf"\b({check.BANNED})\b", words, re.I):
-        out.append(f"do not use the words '{hit[0]}'")
+        out.append(f"do not use the words '{hit[0]}' anywhere, also not in the caption: rewrite that sentence without them")
     if re.search(r"[^\n\x20-\x7e\u00a0-\u017f\u2013\u2014\u2018\u2019\u201c\u201d\u2026\u20ac]", words):
         out.append("Latin letters only")
     flat = lambda t: re.findall(r"[^\W_]+", t.lower())
@@ -341,10 +341,11 @@ def confidence(a, ev):
 
 def tidy(got):
     """The model's JSON in one fixed shape. Raises when a part is missing."""
-    t = lambda v: re.sub(r"\s+", " ", str(v or "")).strip()
+    even = lambda v: re.sub(r"[\u200b-\u200d\u2060\ufeff\u00ad]", "", re.sub(r"[\u2010\u2011\u2012\u2212]", "-", str(v or "")))  # odd hyphens and invisible signs are no foreign letters
+    t = lambda v: re.sub(r"\s+", " ", even(v)).strip()
     ids = lambda v: [t(i) for i in v or [] if t(i)]
     return {"judgement": t(got["judgement"]), "ids": ids(got["ids"]), "claim": t(got["claim"]), "claim_ids": ids(got["claim_ids"]), "why": [{"text": t(x["text"]), "ids": ids(x["ids"])} for x in got["why"]],
-            "other": t(got["other"]), "markers": [{"sign": t(x["sign"]), "means": t(x["means"]), "way": "for" if x["way"] == "for" else "against"} for x in got["markers"]], "caption": str(got["caption"] or "").strip()}
+            "other": t(got["other"]), "markers": [{"sign": t(x["sign"]), "means": t(x["means"]), "way": "for" if x["way"] == "for" else "against"} for x in got["markers"]], "caption": re.sub(r"[^\S\n]+", " ", even(got["caption"])).strip()}
 
 
 ASK = """
@@ -354,7 +355,8 @@ This time the owner asked one question, given in "state". Answer only that. Thes
 - "judgement": a forecast for that question, with exactly one of these chances: almost no chance, very unlikely, unlikely, roughly even, likely, very likely, almost certain. It must name the last day, DAY. Example: "A US strike on X by DAY is unlikely."
 - "ids" for the judgement: the items that weigh most, for and against. Newer items weigh more than old ones.
 - "why": at least one reason must speak against your forecast. It too must rest on evidence, such as a low count of refuelling planes, never only on items of the kind claim: what a leader says goes in "claim".
-- Use only names and numbers that stand in the items. "markers": what would raise or lower the chance before the last day.
+- Use only names and numbers that stand in the items.
+- Nowhere, also not in the caption or the markers, write "will strike", "will attack", "will bomb", "will invade", "odds" or "world war". Write "a strike", "a new attack" or "the chance" instead. "markers": what would raise or lower the chance before the last day.
 - "worth" is false only if there are no recent items on this question."""
 CHANCE = re.compile("|".join(w for _, w in sorted(forecast.WORDS, key=lambda x: -len(x[1]))), re.I)  # the longer words first: "very unlikely" before "unlikely"
 

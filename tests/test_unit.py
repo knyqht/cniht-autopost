@@ -341,6 +341,11 @@ class Asked(unittest.TestCase):
         self.assertIsNone(brain.chance("A US strike on Iran is likely, or unlikely."))
         self.assertIsNone(brain.chance("A US strike on Iran may come."))
 
+    def test_odd_signs(self):
+        got = {"judgement": "A US strike on Iran by 14\u202fJanuary is un\u200blikely.", "ids": ["I1"], "claim": "", "claim_ids": [], "why": [], "other": "so\u2011called", "markers": [], "caption": "One\u202ftwo.\n\nThree\u2011four."}
+        a = brain.tidy(got)
+        self.assertEqual((a["judgement"], a["other"], a["caption"]), ("A US strike on Iran by 14 January is unlikely.", "so-called", "One two.\n\nThree-four."))
+
     def test_scored(self):
         now = datetime(2027, 1, 20, tzinfo=timezone.utc)
         f = {"kind": "strike", "country": "iran", "p": .32, "by": "2027-01-14T00:00+00:00", "asked": "2026-12-31T00:00+00:00", "text": "x", "outcome": None}

@@ -1,0 +1,793 @@
+{
+ "fleet": {
+  "2026-12-21": {
+   "Arabian Sea": [
+    2,
+    1
+   ],
+   "Japan": [
+    1,
+    1
+   ],
+   "Map Ta Phut, Thailand": [
+    0,
+    1
+   ],
+   "Mediterranean Sea": [
+    0,
+    0
+   ],
+   "Pearl Harbor, Hawaii": [
+    0,
+    0
+   ],
+   "Red Sea": [
+    0,
+    0
+   ],
+   "Western Atlantic": [
+    0,
+    1
+   ]
+  },
+  "2026-12-28": {
+   "Arabian Sea": [
+    2,
+    1
+   ],
+   "Caribbean Sea": [
+    0,
+    0
+   ],
+   "Gulf of Thailand": [
+    0,
+    1
+   ],
+   "Japan": [
+    1,
+    1
+   ],
+   "Mediterranean Sea": [
+    0,
+    0
+   ],
+   "Red Sea": [
+    0,
+    0
+   ],
+   "South Pacific": [
+    0,
+    0
+   ]
+  }
+ },
+ "flights": {
+  "afghanistan": {
+   "name": "Afghanistan",
+   "notices": {
+    "SFAR 119": {
+     "area": "all",
+     "kind": "ban",
+     "rule": true,
+     "seen": "",
+     "title": "Standing rule"
+    }
+   }
+  },
+  "belarus": {
+   "name": "Belarus",
+   "notices": {
+    "A0003/22": {
+     "area": "all",
+     "kind": "ban",
+     "seen": "",
+     "title": "Prohibition Against Certain Flights in the Minsk Flight Information Region ( FIR ) ( UMMV )"
+    }
+   }
+  },
+  "central-america": {
+   "name": "Central America",
+   "notices": {
+    "A0054/26": {
+     "area": "part",
+     "from": "2026-09-14T18:23:00+00:00",
+     "kind": "warning",
+     "seen": "",
+     "title": "Advisory for Potentially Hazardous Situation in the Overwater Areas Above the Pacific Ocean in the Central America Flight Information Region (MHCC)",
+     "until": "2027-03-13T05:00:00+00:00",
+     "why": ""
+    }
+   }
+  },
+  "colombia": {
+   "name": "Colombia",
+   "notices": {
+    "A0050/26": {
+     "area": "part",
+     "from": "",
+     "kind": "warning",
+     "seen": "",
+     "title": "Advisory for Potentially Hazardous Situation in the Overwater Areas Above the Pacific Ocean in the Bogota Flight Information Region (SKED)",
+     "until": "2027-03-13T05:00:00+00:00",
+     "why": ""
+    }
+   }
+  },
+  "cuba": {
+   "name": "Cuba",
+   "notices": {
+    "A0061/26": {
+     "area": "all",
+     "from": "",
+     "gone": "2026-12-29T19:00+00:00",
+     "kind": "ban",
+     "renewed": true,
+     "seen": "",
+     "title": "Prohibition, the whole Havana flight region",
+     "until": "2026-12-29T19:00:00+00:00",
+     "why": "ongoing military activity"
+    },
+    "A0062/26": {
+     "area": "part",
+     "from": "",
+     "gone": "2026-12-30T16:07+00:00",
+     "kind": "ban",
+     "renewed": true,
+     "seen": "",
+     "title": "Prohibition, eastern Cuba",
+     "until": "2026-12-30T19:00:00+00:00",
+     "why": "ongoing military activity"
+    },
+    "A0064/26": {
+     "area": "part",
+     "from": "2026-12-30T16:03:00+00:00",
+     "kind": "ban",
+     "seen": "",
+     "title": "Prohibition Against Certain Flights in Portions of the Territory and Airspace of Cuba",
+     "until": "2027-01-01T19:00:00+00:00",
+     "why": "ongoing military activity"
+    }
+   }
+  },
+  "ecuador": {
+   "name": "Ecuador",
+   "notices": {
+    "A0051/26": {
+     "area": "part",
+     "from": "",
+     "kind": "warning",
+     "seen": "",
+     "title": "Advisory for Potentially Hazardous Situation in the Overwater Areas of the Guayaquil Flight Information Region (SEFG)",
+     "until": "",
+     "why": ""
+    }
+   }
+  },
+  "haiti": {
+   "name": "Haiti",
+   "notices": {
+    "A0046/26": {
+     "area": "all",
+     "from": "",
+     "kind": "ban",
+     "seen": "",
+     "title": "Prohibition Against Certain Flights in the Territory and Airspace of Haiti",
+     "until": "",
+     "why": "ongoing instability"
+    }
+   }
+  },
+  "iran": {
+   "name": "Iran",
+   "notices": {
+    "SFAR 117": {
+     "area": "all",
+     "kind": "ban",
+     "rule": true,
+     "seen": "",
+     "title": "Standing rule"
+    }
+   }
+  },
+  "iraq": {
+   "name": "Iraq",
+   "notices": {
+    "SFAR 77": {
+     "area": "all",
+     "kind": "ban",
+     "rule": true,
+     "seen": "",
+     "title": "Standing rule"
+    }
+   }
+  },
+  "libya": {
+   "name": "Libya",
+   "notices": {
+    "SFAR 112": {
+     "area": "all",
+     "kind": "ban",
+     "rule": true,
+     "seen": "",
+     "title": "Standing rule"
+    }
+   }
+  },
+  "mali": {
+   "name": "Mali",
+   "notices": {
+    "A0023/26": {
+     "area": "all",
+     "from": "",
+     "kind": "warning",
+     "seen": "",
+     "title": "Advisory for Mali",
+     "until": "",
+     "why": ""
+    }
+   }
+  },
+  "mexico": {
+   "name": "Mexico",
+   "notices": {
+    "A0047/26": {
+     "area": "all",
+     "from": "",
+     "kind": "warning",
+     "seen": "",
+     "title": "Advisory for Potentially Hazardous Situation in the Mazatlan Flight Information Region (MMFO)",
+     "until": "",
+     "why": ""
+    },
+    "A0053/26": {
+     "area": "part",
+     "from": "",
+     "kind": "warning",
+     "seen": "",
+     "title": "Advisory for Potentially Hazardous Situation in the Overwater Areas Above the Pacific Ocean and the Gulf of California in the Mexico Flight Information Region (",
+     "until": "",
+     "why": ""
+    }
+   }
+  },
+  "north-korea": {
+   "name": "North Korea",
+   "notices": {
+    "SFAR 79": {
+     "area": "all",
+     "kind": "ban",
+     "rule": true,
+     "seen": "",
+     "title": "Standing rule"
+    }
+   }
+  },
+  "pacific-ocean": {
+   "name": "Pacific Ocean",
+   "notices": {
+    "A0052/26": {
+     "area": "part",
+     "from": "",
+     "kind": "warning",
+     "seen": "",
+     "title": "Advisory for Potentially Hazardous Situation in the Specified Portion of the No FIR Flight Information Region (XX01)",
+     "until": "",
+     "why": ""
+    }
+   }
+  },
+  "panama": {
+   "name": "Panama",
+   "notices": {
+    "A0048/26": {
+     "area": "part",
+     "from": "2026-09-10T13:46:00+00:00",
+     "kind": "warning",
+     "seen": "",
+     "title": "Advisory for Potentially Hazardous Situation in the Overwater Areas Above the Pacific Ocean in the Panama Flight Information Region (MPZL)",
+     "until": "2027-03-13T05:00:00+00:00",
+     "why": ""
+    }
+   }
+  },
+  "persian-gulf-and-gulf-of-oman": {
+   "name": "Persian Gulf and Gulf of Oman",
+   "notices": {
+    "A0016/20": {
+     "area": "part",
+     "kind": "warning",
+     "seen": "",
+     "title": "Advisory for Overwater Airspace Above the Persian Gulf and the Gulf of Oman"
+    }
+   }
+  },
+  "russian-federation": {
+   "name": "Russian Federation",
+   "notices": {
+    "A0005/22": {
+     "area": "part",
+     "kind": "ban",
+     "seen": "",
+     "title": "Prohibition Against Certain Flights in the specified areas of the Moscow ( UUWV ), Samara ( UWWW ) and Rostov-Na Donu ( URRV ) Flight Information Regions ( FIR "
+    }
+   }
+  },
+  "saudi-arabia": {
+   "name": "Saudi Arabia",
+   "notices": {
+    "A0057/26": {
+     "area": "all",
+     "from": "",
+     "kind": "warning",
+     "seen": "",
+     "title": "Advisory for Potentially Hazardous Situation in the Jeddah Flight Information Region (OEJD)",
+     "until": "",
+     "why": ""
+    }
+   }
+  },
+  "somalia": {
+   "name": "Somalia",
+   "notices": {
+    "SFAR 107": {
+     "area": "all",
+     "kind": "ban",
+     "rule": true,
+     "seen": "",
+     "title": "Standing rule"
+    }
+   }
+  },
+  "syria": {
+   "name": "Syria",
+   "notices": {
+    "A0009/18": {
+     "area": "part",
+     "kind": "warning",
+     "seen": "",
+     "title": "Advisory for Airspace Immediately Adjacent to Damascus Flight Information Region ( OSTT FIR )"
+    },
+    "SFAR 114": {
+     "area": "all",
+     "kind": "ban",
+     "rule": true,
+     "seen": "",
+     "title": "Standing rule"
+    }
+   }
+  },
+  "ukraine": {
+   "name": "Ukraine",
+   "notices": {
+    "A0004/22": {
+     "area": "all",
+     "kind": "ban",
+     "seen": "",
+     "title": "Prohibition Against Certain Flights in the Lviv ( UKLV ), Kyiv ( UKBV ), Dnipro ( UKDV ), Simferopol ( UKFV ), and Odesa ( UKOV ) Flight Information Regions ( F"
+    }
+   }
+  },
+  "yemen": {
+   "name": "Yemen",
+   "notices": {
+    "SFAR 115": {
+     "area": "all",
+     "kind": "ban",
+     "rule": true,
+     "seen": "",
+     "title": "Standing rule"
+    }
+   }
+  }
+ },
+ "travel": {
+  "afghanistan": [
+   {
+    "day": "2026-11-24",
+    "level": 4,
+    "name": "Afghanistan",
+    "staff": "Embassy in Kabul suspended operations in 2021."
+   }
+  ],
+  "azerbaijan": [
+   {
+    "day": "2026-04-28",
+    "level": 3,
+    "name": "Azerbaijan",
+    "staff": ""
+   }
+  ],
+  "bahrain": [
+   {
+    "day": "2026-10-23",
+    "level": 3,
+    "name": "Bahrain",
+    "staff": ""
+   }
+  ],
+  "belarus": [
+   {
+    "day": "2025-12-29",
+    "level": 4,
+    "name": "Belarus",
+    "staff": "Ordered departure On February 28, 2022, the U."
+   }
+  ],
+  "burkina-faso": [
+   {
+    "day": "2026-05-04",
+    "level": 4,
+    "name": "Burkina Faso",
+    "staff": ""
+   }
+  ],
+  "burma": [
+   {
+    "day": "2026-05-08",
+    "level": 4,
+    "name": "Burma",
+    "staff": ""
+   }
+  ],
+  "burundi": [
+   {
+    "day": "2025-04-29",
+    "level": 3,
+    "name": "Burundi",
+    "staff": ""
+   }
+  ],
+  "central-african-republic": [
+   {
+    "day": "2026-01-15",
+    "level": 4,
+    "name": "Central African Republic",
+    "staff": ""
+   }
+  ],
+  "chad": [
+   {
+    "day": "2026-04-28",
+    "level": 4,
+    "name": "Chad",
+    "staff": ""
+   }
+  ],
+  "colombia": [
+   {
+    "day": "2026-03-31",
+    "level": 3,
+    "name": "Colombia",
+    "staff": ""
+   }
+  ],
+  "cuba": [
+   {
+    "day": "2026-12-28",
+    "level": 3,
+    "name": "Cuba",
+    "staff": ""
+   }
+  ],
+  "democratic-republic-of-the-congo": [
+   {
+    "day": "2026-07-15",
+    "level": 4,
+    "name": "Democratic Republic of the Congo",
+    "staff": ""
+   }
+  ],
+  "ethiopia": [
+   {
+    "day": "2026-08-27",
+    "level": 3,
+    "name": "Ethiopia",
+    "staff": ""
+   }
+  ],
+  "gaza": [
+   {
+    "day": "2026-08-26",
+    "level": 4,
+    "name": "Gaza",
+    "staff": ""
+   }
+  ],
+  "guatemala": [
+   {
+    "day": "2026-12-01",
+    "level": 3,
+    "name": "Guatemala",
+    "staff": ""
+   }
+  ],
+  "guinea-bissau": [
+   {
+    "day": "2025-12-11",
+    "level": 3,
+    "name": "Guinea-Bissau",
+    "staff": ""
+   }
+  ],
+  "guyana": [
+   {
+    "day": "2026-08-26",
+    "level": 3,
+    "name": "Guyana",
+    "staff": ""
+   }
+  ],
+  "haiti": [
+   {
+    "day": "2026-12-01",
+    "level": 4,
+    "name": "Haiti",
+    "staff": ""
+   }
+  ],
+  "honduras": [
+   {
+    "day": "2026-08-25",
+    "level": 3,
+    "name": "Honduras",
+    "staff": ""
+   }
+  ],
+  "iran": [
+   {
+    "day": "2026-10-23",
+    "level": 4,
+    "name": "Iran",
+    "staff": ""
+   }
+  ],
+  "iraq": [
+   {
+    "day": "2026-10-23",
+    "level": 4,
+    "name": "Iraq",
+    "staff": ""
+   }
+  ],
+  "israel": [
+   {
+    "day": "2026-10-23",
+    "level": 3,
+    "name": "Israel",
+    "staff": ""
+   }
+  ],
+  "jordan": [
+   {
+    "day": "2026-10-23",
+    "level": 3,
+    "name": "Jordan",
+    "staff": ""
+   }
+  ],
+  "kenya": [
+   {
+    "day": "2026-10-19",
+    "level": 3,
+    "name": "Kenya",
+    "staff": ""
+   }
+  ],
+  "kuwait": [
+   {
+    "day": "2026-10-23",
+    "level": 3,
+    "name": "Kuwait",
+    "staff": ""
+   }
+  ],
+  "lebanon": [
+   {
+    "day": "2026-10-23",
+    "level": 4,
+    "name": "Lebanon",
+    "staff": ""
+   }
+  ],
+  "libya": [
+   {
+    "day": "2026-08-31",
+    "level": 4,
+    "name": "Libya",
+    "staff": ""
+   }
+  ],
+  "macau": [
+   {
+    "day": "2026-09-04",
+    "level": 3,
+    "name": "Macau",
+    "staff": ""
+   }
+  ],
+  "mali": [
+   {
+    "day": "2026-06-08",
+    "level": 4,
+    "name": "Mali",
+    "staff": ""
+   }
+  ],
+  "mauritania": [
+   {
+    "day": "2026-08-18",
+    "level": 3,
+    "name": "Mauritania",
+    "staff": ""
+   }
+  ],
+  "nicaragua": [
+   {
+    "day": "2026-05-14",
+    "level": 3,
+    "name": "Nicaragua",
+    "staff": ""
+   }
+  ],
+  "niger": [
+   {
+    "day": "2026-07-09",
+    "level": 4,
+    "name": "Niger",
+    "staff": ""
+   }
+  ],
+  "nigeria": [
+   {
+    "day": "2026-06-12",
+    "level": 3,
+    "name": "Nigeria",
+    "staff": ""
+   }
+  ],
+  "north-korea": [
+   {
+    "day": "2025-04-29",
+    "level": 4,
+    "name": "North Korea",
+    "staff": ""
+   }
+  ],
+  "oman": [
+   {
+    "day": "2026-12-11",
+    "level": 3,
+    "name": "Oman",
+    "staff": ""
+   }
+  ],
+  "pakistan": [
+   {
+    "day": "2026-06-16",
+    "level": 3,
+    "name": "Pakistan",
+    "staff": ""
+   }
+  ],
+  "papua-new-guinea": [
+   {
+    "day": "2025-04-29",
+    "level": 3,
+    "name": "Papua New Guinea",
+    "staff": ""
+   }
+  ],
+  "qatar": [
+   {
+    "day": "2026-10-23",
+    "level": 3,
+    "name": "Qatar",
+    "staff": ""
+   }
+  ],
+  "russia": [
+   {
+    "day": "2025-12-29",
+    "level": 4,
+    "name": "Russia",
+    "staff": "consulates in Russia have suspended operations, including consular services."
+   }
+  ],
+  "rwanda": [
+   {
+    "day": "2026-06-04",
+    "level": 3,
+    "name": "Rwanda",
+    "staff": ""
+   }
+  ],
+  "saudi-arabia": [
+   {
+    "day": "2026-10-23",
+    "level": 3,
+    "name": "Saudi Arabia",
+    "staff": ""
+   }
+  ],
+  "somalia": [
+   {
+    "day": "2026-05-21",
+    "level": 4,
+    "name": "Somalia",
+    "staff": ""
+   }
+  ],
+  "south-sudan": [
+   {
+    "day": "2026-05-17",
+    "level": 4,
+    "name": "South Sudan",
+    "staff": ""
+   }
+  ],
+  "sudan": [
+   {
+    "day": "2026-05-15",
+    "level": 4,
+    "name": "Sudan",
+    "staff": "Embassy in Khartoum suspended its operations in April 2023 due to the outbreak of armed conflict in Sudan."
+   }
+  ],
+  "syria": [
+   {
+    "day": "2026-10-23",
+    "level": 4,
+    "name": "Syria",
+    "staff": ""
+   }
+  ],
+  "the-west-bank": [
+   {
+    "day": "2026-08-26",
+    "level": 3,
+    "name": "The West Bank",
+    "staff": ""
+   }
+  ],
+  "uganda": [
+   {
+    "day": "2026-06-04",
+    "level": 4,
+    "name": "Uganda",
+    "staff": ""
+   }
+  ],
+  "ukraine": [
+   {
+    "day": "2026-08-28",
+    "level": 4,
+    "name": "Ukraine",
+    "staff": ""
+   }
+  ],
+  "united-arab-emirates": [
+   {
+    "day": "2026-12-21",
+    "level": 3,
+    "name": "United Arab Emirates",
+    "staff": ""
+   }
+  ],
+  "venezuela": [
+   {
+    "day": "2026-06-27",
+    "level": 3,
+    "name": "Venezuela",
+    "staff": ""
+   }
+  ],
+  "yemen": [
+   {
+    "day": "2026-10-23",
+    "level": 4,
+    "name": "Yemen",
+    "staff": "Embassy in Sana'a suspended its operations in February 2015."
+   }
+  ]
+ }
+}

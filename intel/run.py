@@ -1,5 +1,5 @@
-"""Twice an hour: collect, track results, hand over an alert piece at once if something stands out, and one
-normal piece from each time in post_at (or post them, if autopost is on). Rules: intel/ROBOT.md.  python -m intel.run
+"""Twice an hour: collect, keep the watch list and the forecasts up to date, track results, hand over an alert piece at once if something
+stands out, and one normal piece from each time in post_at (or post them, if autopost is on). Rules: intel/ROBOT.md.  python -m intel.run
 
 queue/NAME/ holds an approved piece: caption.txt plus reel.mp4, or slide-1.jpg, slide-2.jpg... It is published as is.
 """
@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import alert, analyse, auto, check, collect, deliver, track
+from . import alert, analyse, arms, auto, check, collect, deliver, forecast, track, watch
 
 CFG = tomllib.loads((collect.ROOT / "intel.toml").read_text("utf8"))
 STATE = collect.ROOT / "data" / "intel_state.json"
@@ -81,7 +81,7 @@ def make(tmp, now, state, cfg):
     if piece and not (bad := check.problems(piece)):
         return piece.name, piece, True
     notes = [f"{piece.name}: {', '.join(bad)}"] if piece else []
-    for f in track.order(list(auto.MAKERS), state, track.load(), now):
+    for f in auto.order(state, now.astimezone(timezone.utc)):
         folder = Path(tmp) / f
         folder.mkdir()
         try:
@@ -92,7 +92,7 @@ def make(tmp, now, state, cfg):
         except Exception as e:  # one broken format must not stop the others
             notes.append(f"{f} broke: {type(e).__name__}: {e}"[:200])
             continue
-        bad = check.problems(folder)
+        bad = check.problems(folder, own=True)
         if name in state["posted"] or state["tries"].get(name, 0) >= TRIES:
             bad.append("already posted or given up on")
         if not bad:
@@ -124,24 +124,75 @@ def hand_over(name, folder, queued, state, cfg, now, save, urgent=False):
 
 
 def instant(state, cfg, now, save):
-    """Something stands out in the newest readings: make and hand over its piece straight away."""
-    recs = analyse.load()
-    found = alert.find(recs, state, now.astimezone(timezone.utc), cfg["alerts_a_day"])
-    if not found:
-        return
-    name, event = found
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        alert.build(event, recs, now.astimezone(timezone.utc), Path(tmp), cfg["handle"])
-        if bad := check.problems(Path(tmp)):
-            state["tries"][name] = TRIES  # the same words would fail again
-            save()
-            return tell("Intel alert held back", f"{name}: {', '.join(bad)}", "warning")
-        hand_over(name, Path(tmp), False, state, cfg, now, save, urgent=True)
+    """Something stands out in the newest readings: make and hand over its piece straight away. An event that turns out too thin makes room for the next."""
+    recs, at = analyse.load(), now.astimezone(timezone.utc)
+    for _ in range(3):
+        found = alert.find(recs, state, at, cfg["alerts_a_day"])
+        if not found:
+            return
+        name, event = found
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            try:
+                alert.build(event, state, at, Path(tmp), cfg["handle"])
+            except auto.Skip as e:
+                print("alert not made:", name, e)
+                state["tries"][name] = TRIES  # not again today
+                save()
+                continue
+            except Exception as e:  # tried again at the next runs, and the owner hears of it once
+                state["tries"][name] = state["tries"].get(name, 0) + 1
+                save()
+                print("alert broke:", name, type(e).__name__, str(e)[:120])
+                if state["tries"][name] == TRIES:
+                    tell("Intel alert given up", f"{name}: {type(e).__name__}. The normal pieces are not affected.", "warning")
+                continue
+            if bad := check.problems(Path(tmp), own=True):
+                state["tries"][name] = TRIES  # the same words would fail again
+                save()
+                return tell("Intel alert held back", f"{name}: {', '.join(bad)}", "warning")
+            return hand_over(name, Path(tmp), False, state, cfg, now, save, urgent=True)
+
+
+def upkeep(now):
+    """The unit's own files: official lists every three hours, arms notices once a day, forecasts every time. One that fails waits for the next run."""
+    def step(what, fn):
+        try:
+            return fn()
+        except Exception as e:
+            print("upkeep failed:", what, type(e).__name__, str(e)[:120])
+
+    def lists():
+        w = watch.load()
+        if watch.old(w, now):
+            watch.save(watch.update(now, w)[0])
+
+    def sales():
+        s = arms.load()
+        if s.get("looked", "") != f"{now:%Y-%m-%d}":
+            new = arms.update(s)
+            s["looked"] = f"{now:%Y-%m-%d}"
+            arms.save(s)
+            print("new arms notices:", len(new))
+
+    def forecasts():
+        recs, w, s, book = analyse.load(), watch.load(), forecast.strikes(), forecast.load()
+        done = forecast.settle(book, recs, w, now)
+        grew = forecast.learn(s, book, recs, now)
+        new = forecast.plan(book, w, now, s)
+        if grew:
+            forecast.keep(s)
+        if done or new:
+            forecast.save(book)
+            watch.save(w)  # a settled flight ban is noted there too
+            print("forecasts: new", len(new), "settled", len(done))
+    for what, fn in (("official lists", lists), ("arms notices", sales), ("forecasts", forecasts)):
+        step(what, fn)
 
 
 def main(cfg=CFG, now=None):
     collect.save(collect.run())
     now = now or datetime.now(ZoneInfo(cfg["timezone"]))
+    upkeep(now.astimezone(timezone.utc))
     state, today = load_state(), f"{now:%Y-%m-%d}"
     save = lambda: STATE.write_text(json.dumps(state, indent=1), "utf8")
     if state["posted"]:
@@ -170,9 +221,10 @@ def main(cfg=CFG, now=None):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         made = make(tmp, now, state, cfg)
         if not made:
-            if now.hour >= 23:
+            if now.hour >= 23 and state.get("quiet") != today:
+                state["quiet"] = today
                 tell("Intel: no evening piece", "No format had good enough data. It will try again tomorrow.", "zzz")
-            return
+            return save()  # also which leads were weighed
         name, folder, queued = made
         if not hand_over(name, folder, queued, state, cfg, now, save):
             sys.exit("failed: " + name)

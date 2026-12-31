@@ -11,9 +11,14 @@ const STORE = {
   async list({ prefix, cursor = 0 }) { const all = [...data.keys()].filter(k => k.startsWith(prefix) && alive(k)).sort(), keys = all.slice(0, 1000).map(name => ({ name, expiration: data.get(name).expiration, metadata: data.get(name).metadata })); return { keys, list_complete: all.length <= 1000, cursor: 1 }; },
 };
 const env = { STORE, OWNERS: "owner@example.test", ROBOT_KEY: "test-robot", DESK_KEY: btoa("0123456789abcdef0123456789abcdef"), READINGS: location.origin + "/_readings/", WAKE_TOKEN: "test-wake", ROBOT: location.origin + "/_wake",
-  AI: { run: async (_, { messages, response_format: f }) => ({ choices: [{ message: { content: JSON.stringify(answers[f.json_schema.name](messages.at(-1)?.content)) } }] }) } };
+  AI: { run: async (model, { messages, response_format: f }) => { // the larger model can be told to stay silent, or to answer in its other shape
+    const last = messages.at(-1)?.content, got = answers[f.json_schema.name](last, model);
+    if (model.includes("gpt-oss") && last === "silent") throw Error("no answer");
+    return model.includes("gpt-oss") && last === "object" ? { response: got } : { choices: [{ message: { content: JSON.stringify(got) } }] };
+  } } };
 // The stand-in for the model: it "sees" the size of the picture, and finds what shares a word of four letters or more with the idea.
 const answers = window.answers = {
+  assessment: (_, model) => ({ worth: false, judgement: model }), check: () => ({ bad: [] }),
   piece: c => ({ headline: "Test headline", points: ["A test point."], lines: c ? JSON.parse(c[0].text || c).files.map(() => "") : [], caption: "A test caption.", reply: "A test reply.", look: {} }),
   look: c => ({ seen: "a test picture of " + c[1].image_url.url.length + " letters" }),
   find: c => { const { idea, reserve } = JSON.parse(c), w = idea.toLowerCase().match(/[a-z]{4,}/g) || []; return { picks: [...reserve.filter(r => w.some(x => (r.notes + " " + r.shows).toLowerCase().includes(x))).map(r => r.n), 999, -1] }; },

@@ -32,7 +32,10 @@ jobs:
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
-          DVIDS_KEY: ${{ secrets.DVIDS_KEY }}
+          DESK_URL: ${{ secrets.DESK_URL }}          # the language model behind the desk writes the assessments
+          DESK_ROBOT_KEY: ${{ secrets.DESK_ROBOT_KEY }}
+          DESK_ACCESS_ID: ${{ secrets.DESK_ACCESS_ID }}
+          DESK_ACCESS_SECRET: ${{ secrets.DESK_ACCESS_SECRET }}
         run: python -m intel.run
       - name: Save readings
         if: always()
@@ -40,7 +43,7 @@ jobs:
           git config user.name "autopost-bot"
           git config user.email "autopost-bot@users.noreply.github.com"
           git add data/signals
-          for f in data/intel_state.json data/intel_results.json; do [ -f $f ] && git add $f; done
+          for f in data/intel_state.json data/intel_results.json data/watch.json data/forecasts.json data/studies/strikes.json data/studies/arms.json; do [ -f $f ] && git add $f; done
           git diff --cached --quiet && exit 0
           git commit -q -m "signal readings [skip ci]"
           for i in 1 2 3; do git pull --rebase -q && git push -q && exit 0; sleep 5; done; exit 1

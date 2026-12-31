@@ -1,93 +1,73 @@
-"""Instant pieces: when a reading stands out, make one at once instead of waiting for the evening piece. Rules: intel/ROBOT.md.
+"""What must not wait for the next normal piece. Rules: intel/ROBOT.md.
 
-`find` looks for an event. `gather` then collects what is about that event itself (statement, screenshot, charts of its own counts), so a piece has as
-many pages as its story needs. Pictures that only show the place are never used. `build` makes a reel.
+`find` looks for a new US strike, an explosion at a nuclear test site, a change on an official list, refuelling planes gathering, and leads that many news sites
+carry at once. News alone never makes a piece: the last two finders only say where to look, and the piece is an assessment from several sources (`unit.at_once`) or nothing.
 """
-import json
 import re
 from datetime import datetime, timedelta, timezone
+from math import cos, hypot, radians
 from statistics import median
-from zoneinfo import ZoneInfo
+from urllib.parse import urlparse
 
-from . import analyse, collect, design as D, pieces as P
-from .collect import SOURCES
+from . import analyse, forecast, leads, unit, watch
+from .statement import data, force_series, slug, topic
 
-FRESH, STRONG = timedelta(hours=12), 4.0
-ET = ZoneInfo("America/New_York")
-# what a statement is about, and the watched region it belongs to (only `footage.py` needs the region, and alerts do not use it now)
-TOPICS = {"cuba": ("cuban?s?", "Caribbean and Florida"), "venezuela": ("venezuelan?s?", "Northern South America"), "iran": ("iran(ian)?s?", "Middle East"),
-          "yemen": ("yemen|houthis?", "Middle East"), "gaza": ("gaza|hamas", "Middle East"), "israel": ("israelis?|israel", "Middle East"),
-          "syria": ("syrian?s?", "Middle East"), "iraq": ("iraqi?s?", "Middle East"), "lebanon": ("lebanon|hezbollah", "Middle East"),
-          "ukraine": ("ukrain(e|ian)s?", "Eastern Europe"), "russia": ("russian?s?", "Eastern Europe"), "taiwan": ("taiwan(ese)?", "Taiwan and East Asia"),
-          "north-korea": ("north korean?s?|dprk", "Taiwan and East Asia"), "china": ("china|chinese", "Taiwan and East Asia"),
-          "sudan": ("sudan(ese)?", "East Africa and Red Sea"), "ethiopia": ("ethiopian?s?", "East Africa and Red Sea"), "somalia": ("somali(a|as|s)?", "East Africa and Red Sea"),
-          "saudi-arabia": ("saudis?|saudi arabian?", "Middle East"), "pakistan": ("pakistani?s?", "South Asia"), "india": ("indian?s?", "South Asia"),
-          "bangladesh": ("bangladeshi?s?", "South Asia"), "afghanistan": ("afghan(istan)?s?|taliban", "South Asia"), "finland": ("finland|finnish", "Northern Europe"),
-          "poland": ("poland|polish", "Eastern Europe"), "colombia": ("colombian?s?", "Northern South America"), "haiti": ("haitian?s?", "Caribbean and Florida"),
-          "south-korea": ("south korean?s?", "Taiwan and East Asia"), "japan": ("japan(ese)?", "Taiwan and East Asia"), "philippines": ("philippines?|filipino", "Taiwan and East Asia")}
-FORCE_PAST = json.loads((collect.ROOT / "data" / "studies" / "force_history.json").read_text("utf8"))
-COUNTRIES = sorted(FORCE_PAST["countries"], key=len, reverse=True)  # longest first, so South Sudan is not read as Sudan
+FRESH, STRONG, MANY = timedelta(hours=12), 4.0, 12  # MANY: sites that carry one lead about the Pentagon, the CIA or another US service
+TEST_SITES = {"North Korea's nuclear test site": (41.28, 129.08), "China's nuclear test site": (41.6, 88.8), "Russia's nuclear test site": (73.4, 54.8)}
+when = datetime.fromisoformat
 
 
-def slug(s):
-    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:48].strip("-")
+def struck(recs, now):
+    """Many news sites say the US struck a state, and hardly any did in the week before."""
+    if x := forecast.struck(recs, now):
+        yield {"key": f"strike-{x[0]}", "topic": x[0], "country": x[0], "sites": x[2], "make": unit.struck}
 
 
-def data(rec, src):
-    s = rec["signals"].get(src, {})
-    return s["data"] if s.get("status") == "ok" else None
+def explosion(recs, now):
+    """The earthquake list calls something an explosion, close to where nuclear weapons were tested. Mining blasts elsewhere never count."""
+    look = lambda r: {x["id"]: x for x in d["explosions"] if isinstance(x, dict)} if (d := data(r, "quakes")) else None
+    cur, old = look(recs[-1]) or {}, [x for r in recs[:-1] if now - when(r["at"]) > FRESH and (x := look(r)) is not None]
+    for i, x in cur.items():
+        for name, (la, lo) in TEST_SITES.items():
+            if hypot(x["lat"] - la, (x["lon"] - lo) * cos(radians(la))) * 111 < 120 and old and all(i not in o for o in old):
+                yield {"key": "explosion-" + slug(i), "place": name, "quake": x, "make": unit.explosion}
 
 
-def fresh_items(recs, now, src, read, key=lambda v: v):
-    """Items in the newest reading that were in no reading older than FRESH. With no older reading, nothing can be called new."""
-    look = lambda r: read(d) if (d := data(r, src)) else None  # None also when `read` finds the list incomplete
-    cur, old = look(recs[-1]), [x for r in recs[:-1] if now - datetime.fromisoformat(r["at"]) > FRESH and (x := look(r)) is not None]
-    return [x for x in cur if all(key(x) not in map(key, o) for o in old)] if cur and old else []
+def changed(recs, now):
+    """An official list says something it did not say before: embassy staff leave, the highest travel warning, or a new flight ban."""
+    w, fresh = watch.load(), lambda x: x.get("seen") and now - when(x["seen"]) < FRESH
+    for c, rows in w["travel"].items():
+        new, old = rows[-1], rows[-2] if len(rows) > 1 else {"level": 0, "staff": ""}
+        if fresh(new) and now - when(new["day"] + "T00:00+00:00") < timedelta(days=10) and (new["staff"] and not old["staff"] or new["level"] == 4 > old["level"]):  # an old warning under a new name is no change
+            yield {"key": f"travel-{c}", "topic": c, "country": c, "by": "US State Department", **unit.told(new, bool(new["staff"] and not old["staff"])), "make": unit.changed}
+    for c, x in w["flights"].items():
+        for i, r in x["notices"].items():
+            before = [y for j, y in x["notices"].items() if j != i and (not y.get("gone") or now - when(y["gone"]) < timedelta(days=60))]
+            if fresh(r) and not r.get("rule") and (not before or r["area"] == "all" and all(y["area"] == "part" for y in before)):  # a renewal is no news
+                yield {"key": f"flights-{c}", "topic": c, "country": c, "by": "US aviation regulator FAA", **unit.grounded(x["name"], i, r), "make": unit.changed}
 
 
-def topic(*texts):
-    for t in texts:  # the headline decides before the text does
-        for k, (words, _) in TOPICS.items():
-            if re.search(rf"\b({words})\b", t.replace("South Sudan", ""), re.I):
-                return k
-        for c in COUNTRIES:
-            if c != "United States" and re.search(rf"\b{re.escape(c)}\b", t):
-                return slug(c)
-
-
-def named(by):
-    return by if by.startswith("The ") else f"the {by}"
-
-
-def official(recs, now):
-    items = (data(recs[-1], "official") or {}).get("action", [])
-    when = lambda a: datetime.fromisoformat(a["at"])
-    for a in items:
-        if now - when(a) >= FRESH:
+def gathering(recs, now):
+    """Refuelling planes far above normal in one region, in two different readings in a row. It came before each of the last strikes."""
+    for r in analyse.judge(recs, now):
+        if not r["key"].startswith("tanker:") or r["state"] != "up" or r["z"] < STRONG or now - (at := when(r["at"])) > timedelta(hours=2):
             continue
-        t = topic(a["title"], a["text"])
-        more = [b for b in items if b is not a and t and topic(b["title"], b["text"]) == t]
-        by = a["by"]
-        yield {"key": "official-" + (t or slug(a["title"])), "again": bool(t), "chip": by.upper().removeprefix("THE ") + " SAYS", "head": a["title"], "topic": t, "at": when(a),
-               "label": "WHAT WAS PUBLISHED", "text": a["text"], "note": f"Published by {named(by)}", "statements": [a, *more[:2]],
-               "limits": ("This is the publisher's own account. We have not checked it independently.", "First reports often change. Read the full statement before you share."),
-               "src": f"{by}, {a['url']}"}
+        before = next(b for b in analyse.judge([x for x in recs if when(x["at"]) < at], now) if b["key"] == r["key"])
+        if before["state"] == "up":
+            yield {"key": "tankers-" + slug(r["key"][7:]), "region": r["key"][7:], "row": r, "make": unit.gathering}
 
 
-def force_series(recs, country):
-    """(time, number of news sites reporting force there), hour by hour. A country missing from a good reading had fewer than two sites."""
-    old = FORCE_PAST["countries"].get(country, {})
-    s = {datetime.fromisoformat(t): old.get(str(i), 0) for i, t in enumerate(FORCE_PAST["hours"])}
-    for r in recs:
-        if d := data(r, "force"):
-            s[datetime.fromisoformat(d["until"])] = d["countries"].get(country, {}).get("n", 0)
-    return sorted(s.items())
+def lead(recs, now):
+    """One finding about the Pentagon, the CIA or another US service that many sites carry."""
+    for g in leads.recent(recs, now, 12):
+        if g["us"] and g["n"] >= MANY:
+            yield {"key": f"assess-{g['country'] or slug(g['key'])}", "topic": g["country"], "country": g["country"], "groups": [g], "make": unit.at_once}
 
 
 def fighting(recs, now):
-    """News about military force in any country jumps far above what is usual for that country, in two readings in a row."""
+    """News about military force in one country jumps far above what is usual there, in two readings in a row. Where to look, never a piece by itself."""
     cur = data(recs[-1], "force")
-    if not cur or now - (at := datetime.fromisoformat(cur["until"])) > timedelta(hours=3):
+    if not cur or now - (at := when(cur["until"])) > timedelta(hours=3):
         return
     for c, d in sorted(cur["countries"].items(), key=lambda x: -x[1]["n"]):
         if d["n"] < 8 or c == "United States":  # it is named in most stories as the one acting, not as the place
@@ -102,193 +82,35 @@ def fighting(recs, now):
         before = [v for t, v in s if t < at][-1]
         if d["n"] < (4 if m < 3 else 3) * (m + 1) or (d["n"] - m) / spread < STRONG or before < 2 * (m + 1) or d["n"] <= 1.25 * max(recent, default=0):
             continue  # the last test keeps a story that goes on for days from coming back every day
-        t, where = topic(c) or slug(c), ("the " if re.match("United|Neth|Phil|Gaza S|West B|Dem|Dom|Central", c) else "") + c
-        said = [a for a in (data(recs[-1], "official") or {}).get("action", []) if topic(a["title"], a["text"]) == t]
-        yield {"key": f"force-{t}", "topic": t, "again": True, "chip": "WORLD NEWS SIGNAL", "head": f"Reports of armed force in {where}: far above normal.", "at": at,
-               "label": "THE READING", "bars": (("Last hour", d["n"]), ("Normal hour" if m >= 2 else "Normal hour (0 or 1)", m)), "series": s, "normal": m, "words": d.get("words"), "statements": said[:2],
-               "text": f"{d['n']} news sites reported armed force in {where} within one hour. The usual number is {P.num(m) if m >= 2 else '0 or 1'}.", "note": "Counted from world news, two readings in a row",
-               "links": d.get("links", []),
-               "limits": ("A computer reads the news and sorts it by place. It makes mistakes, and it counts reports, not events.", "Many reports can come from one story. Read the reports before you share."),
-               "src": "GDELT Project, https://www.gdeltproject.org"}
+        t = topic(c) or slug(c)
+        items = [{"t": c, "u": u, "s": urlparse(u).netloc.removeprefix("www."), "n": 1, "us": False} for u in d.get("links", ())]
+        yield {"key": f"assess-{t}", "topic": t, "country": t, "groups": [{"country": t, "n": d["n"], "us": False, "first": recs[-1]["at"], "key": t, "items": items}], "make": unit.at_once}
 
 
-def explosion(recs, now):
-    for i, x in fresh_items(recs, now, "quakes", lambda d: [(x["id"], x) for x in d["explosions"] if isinstance(x, dict)], key=lambda v: v[0]):
-        yield {"key": "explosion-" + slug(i), "chip": "SEISMIC EVENT", "head": f"Explosion on the seismic list: {x['place']}", "label": "THE READING",
-               "text": f"The US Geological Survey lists this event as \"{x['type']}\", not an earthquake. Magnitude {x['mag']}. Place: {x['place']}.",
-               "at": datetime.fromisoformat(x["at"]), "note": "Automatic listings are sometimes corrected later",
-               "src": "US Geological Survey",
-               "limits": ("Large mining blasts can also be listed as explosions.", "The list does not say who or what caused it.")}
-
-
-def pizza(recs, now):
-    d = data(recs[-1], "pizza")
-    busy = {n: v for n, v in d["venues"].items() if v} if d else {}  # 0 means no data at this source
-    if len(busy) < 3 or (d.get("level") or 5) > 3 or not d["reading_time"]:
-        return
-    at = datetime.strptime(f"{now.astimezone(ET).year} {d['reading_time'][:-3]}", "%Y %a %b %d %H:%M").replace(tzinfo=ET)
-    if not timedelta(0) <= now - at < timedelta(minutes=100):
-        return
-    yield {"key": "pizza", "again": True, "chip": "PENTAGON PIZZA INDEX", "head": "Places near the Pentagon are busier than usual.", "at": at,
-           "label": "HOW FULL THEY ARE", "rows": sorted(busy.items(), key=lambda x: -x[1]), "note": f"{len(busy)} of {d['of']} tracked places have a reading",
-           "text": f"The tracker's level is {d['level']} on a scale from 5 (normal) to 1 (highest), against the same half hour on past days.",
-           "limits": ("Between January and July 2026 this index jumped 37 times. 68% of those jumps were around lunch.",
-                      "Crowd figures are estimates. Busy restaurants do not show what is happening inside the Pentagon."),
-           "src": "Pentagon Pizza Alert (Google crowd data)"}
-
-
-def airspace(recs, now):
-    for i, text in fresh_items(recs, now, "airspace", lambda d: [(x["id"], x["text"]) for x in d["washington"]]):
-        yield {"key": "airspace-" + slug(i), "chip": "AIRSPACE NOTICE", "head": "New security flight restriction listed for Washington DC.", 
-               "label": "THE NOTICE", "text": text, "note": f"Notice {i}, US Federal Aviation Administration", "src": "US Federal Aviation Administration, tfr.faa.gov",
-               "limits": ("Many of these notices are routine: visits, ceremonies, sports events or renewals.", "The notice does not give the reason beyond its own words.")}
-
-
-def signal(recs, now):
-    """A counted signal far above normal, in two different readings in a row."""
-    for r in analyse.judge(recs, now):
-        if r["state"] != "up" or r["z"] < STRONG or r["key"] in ("pizza", "advisories") or now - (at := datetime.fromisoformat(r["at"])) > timedelta(hours=2):
-            continue
-        before = next(b for b in analyse.judge([x for x in recs if datetime.fromisoformat(x["at"]) < at], now) if b["key"] == r["key"])
-        if before["state"] == "up":
-            yield {"key": slug(r["key"]), "again": True, "signal": r["key"], "normal": r["normal"], "chip": "SIGNAL ALERT", "head": f"{r['label']}: far above normal.", "at": at, "label": "THE READING",
-                   "bars": (("Now", r["value"]), ("Normal at this hour", r["normal"])), "unit": r["unit"], "note": "Two readings in a row",
-                   "text": f"{P.num(r['value'])} {r['unit']} now. The usual figure at this hour is {P.num(r['normal'])}, from the last {r['days']} days on record.",
-                   "limits": ("A high count does not say why. Exercises, weather and better coverage can all raise it.", "One signal alone proves nothing about what comes next."),
-                   "src": SOURCES[analyse.SIGNALS[r["key"]][3]][1]}
-
-
-def advisory(recs, now):
-    new = fresh_items(recs, now, "advisories", lambda d: d["level4"] if d["countries"] > 150 else None)
-    if 0 < len(new) <= 3:  # more at once means the list itself changed shape
-        names = " and ".join(new) if len(new) < 3 else f"{new[0]}, {new[1]} and {new[2]}"
-        yield {"key": "advisory-" + slug(names), "chip": "TRAVEL WARNING", "head": f"US now says: do not travel to {names}.", "label": "WHAT CHANGED",
-               "text": f"{names} moved to level 4 of 4, the highest US travel warning.", "note": f"{len(data(recs[-1], 'advisories')['level4'])} places are now on level 4", "listed": data(recs[-1], "advisories")["level4"], "new": new,
-               "limits": ("This is advice for US citizens. It can follow crime, unrest, health risks or conflict.", "Check your own government's advice too."),
-               "src": "US State Department, travel.state.gov"}
-
-
-FINDERS = (explosion, official, fighting, pizza, airspace, signal, advisory)  # most important first
+FINDERS = (struck, explosion, changed, gathering, lead, fighting)  # most important first
 
 
 def find(recs, state, now, a_day):
-    """The first event worth a piece that was not used already, as (name, event), or None. `a_day`: how many alerts 24 hours may hold."""
+    """The first event worth a look that was not used already, as (name, event), or None. `a_day`: how many alerts 24 hours may hold."""
     if not recs:
         return None
-    past = {n: datetime.fromisoformat(p["at"]) for n, p in state["posted"].items() if n.startswith("alert-")}
+    past = {n: when(p["at"]) for n, p in state["posted"].items() if n.startswith("alert-")}
     if sum(now - t < timedelta(hours=24) for t in past.values()) >= a_day:
         return None
+    today = [n for n, t in past.items() if now - t < timedelta(hours=24)]
     for f in FINDERS:
         try:
             for e in f(recs, now):
-                name = f"alert-{e['key']}" + (f"-{now:%Y-%m-%d}" if e.get("again") else "")
-                same = rf"alert-({re.escape(e['key'])}" + (rf"|(official|force)-{e['topic']}" if e.get("topic") else "") + r")-\d{4}-"  # one alert per country a day
-                recent = e.get("again") and any(re.match(same, n) and now - t < timedelta(hours=24) for n, t in past.items())
-                if name not in past and not recent and state["tries"].get(name, 0) < 3:
+                name = f"alert-{e['key']}-{now:%Y-%m-%d}"
+                about = re.compile(rf"-({re.escape(e.get('topic') or e['key'])}|{re.escape(e['key'])})-20\d\d-")
+                same = [n for n in today if about.search(n) and (f is not struck or "-strike-" in n)]  # one alert per country a day; a strike always goes out
+                if not same and state["tries"].get(name, 0) < 3:
                     return name, e
         except Exception as x:  # one broken reading must not hide the others
             print("alert check broke:", f.__name__, type(x).__name__, x)
     return None
 
 
-def day(t):
-    return f"{t.day} {t:%B %Y}"
-
-
-def gather(e, recs, now, S, handle):
-    """Every page that has real material about the event itself. A source that fails only costs its own page. Returns (pages, credits, time)."""
-    src, at = re.split(r", (?=https?:|\w+\.gov)", e["src"])[0], e.get("at", now)
-    et = at.astimezone(ET)
-    stamp = f"{day(et)}, {et:%I:%M %p} ET".replace(", 0", ", ")
-    pages, credits = [P.cover(S, src, handle, e["chip"], e["head"], stamp)], []
-
-    def add(what, make):
-        try:
-            if page := make():
-                pages.append(page)
-                return True
-        except Exception as x:
-            print("page left out:", what, type(x).__name__, x)
-
-    def shots(a):
-        """Screenshots of the page: its headline, then its first paragraphs. True if they carry the words, so no text page is needed.
-        A reel shows only the headline: a page of small print cannot be read in a few seconds, so its words are typed out instead."""
-        got = P.screenshot(a["url"], " ".join(re.split(r"[^\w :]", a["title"])[0].split()[:5])) or []
-        for im, label in zip(got[:1] if S.reel else got, ("THE STATEMENT ITSELF", "IN ITS OWN WORDS")):
-            pages.append(P.paper(S, "whitehouse.gov", handle, label, im, f"Screenshot of whitehouse.gov, {day(now)}"))
-        return bool(got) and not S.reel
-
-    def history():
-        s = e.get("series") or [(t, v) for t, v in analyse.series(recs, e["signal"]) if now - t < timedelta(days=14)]
-        return len(s) >= 12 and P.chart(S, src, handle, "THE LAST 14 DAYS", e["head"].split(": far")[0], s, e["normal"], "now",
-                                        "Zero means none or only one site." if e.get("series") else "Gaps are times without a reading.", ET)
-
-    def coverage():
-        """For a statement: how much world news reported force in that country, hour by hour."""
-        c = {**{slug(c): c for c in COUNTRIES}, "gaza": "Gaza Strip"}.get(e.get("topic"))
-        s = [(t, v) for t, v in force_series(recs, c) if timedelta(0) <= now - t <= timedelta(days=14)] if c else []
-        if len(s) >= 150 and max(v for _, v in s) >= 4:
-            credits.append("News count: GDELT Project, https://www.gdeltproject.org")
-            return P.chart(S, "Data: GDELT Project", handle, "HOW MUCH THE NEWS REPORTS", f"News sites reporting armed force in {c}, per hour", s, median(v for _, v in s), "now",
-                           "Counted by computer from world news. It counts reports, not events. Zero means none or only one site.", ET)
-
-    def others():
-        r = [x for x in analyse.judge(recs, now) if x["key"] != e["signal"] and x["state"] in ("up", "down", "normal")]
-        up = [x["label"] for x in r if x["state"] == "up"]
-        return len(r) >= 3 and P.text(S, "Sources in caption", handle, "THE OTHER SIGNALS", ("Also above normal: " + ", ".join(up) + ".") if up else
-                                      f"None of the other {len(r)} signals we could check is above normal.", "Each one is compared with its own past days")
-
-    if e.get("rows"):
-        add("places", lambda: P.bars(S, src, handle, e["label"], "How full each place is, in percent", e["rows"][:7], "%", 100, e["note"]))
-        add("level", lambda: P.text(S, src, handle, "THE LEVEL", e["text"]))
-        study = json.loads((collect.ROOT / "data" / "studies" / "pizza_index.json").read_text("utf8"))
-        count = [0] * 24
-        for x in study["episodes"]:
-            count[x["hour"]] += 1
-        add("past", lambda: P.hours(S, src, handle, "WHEN IT JUMPED BEFORE", f"{sum(count)} jumps in seven months, by hour", count, (11, 12, 13),
-                                    "Washington time, January to July 2026"))
-    elif e.get("bars"):
-        add("reading", lambda: P.bars(S, src, handle, e["label"], e["text"], e["bars"], note=e["note"]))
-        if e.get("words"):
-            add("words", lambda: P.bars(S, src, handle, "WHAT THE REPORTS ARE ABOUT", "Words the news links share, and in how many links", e["words"], note="Taken from the links of the reports we counted"))
-        add("history", history)
-        if e.get("signal"):
-            add("others", others)
-    if e.get("statements") or not (e.get("rows") or e.get("bars")):
-        seen = False
-        for a in e.get("statements", ())[:2 if S.reel else 3]:  # a third one makes a reel too long to watch
-            if a["url"] not in e["src"]:
-                credits.append(f"Also: {a['by']}, {a['url']}")
-            try:
-                if a["url"].startswith("https://www.whitehouse.gov/") and not seen:
-                    seen = True
-                    if shots(a):
-                        continue
-            except Exception as x:
-                print("page left out: screenshot", type(x).__name__, x)
-            add("text", lambda: P.text(S, a["by"], handle, "WHAT WAS PUBLISHED", a["text"],
-                                       f"Published by {named(a['by'])}, {day(datetime.fromisoformat(a['at']).astimezone(ET))}"))
-        if not e.get("statements"):
-            add("text", lambda: P.text(S, src, handle, e["label"], e["text"], e["note"]))
-        if e.get("listed"):
-            add("list", lambda: P.points(S, src, handle, "THE FULL LIST", f"{len(e['listed'])} places on level 4", (", ".join(e["listed"]) + ".",)))
-    if e.get("topic") and not e.get("series"):
-        add("coverage", coverage)
-    return pages, credits, stamp
-
-
-def licences(e):
-    by = " ".join([e["src"], *(a["by"] for a in e.get("statements", ()))])
-    return (["Contains public sector information licensed under the Open Government Licence v3.0."] if "UK " in by else []) \
-        + (["European Commission text: CC BY 4.0, shortened."] if "European Commission" in by else [])
-
-
-def build(e, recs, now, folder, handle):
-    S = P.Size(True)
-    pages, credits, stamp = gather(e, recs, now, S, handle)
-    P.reel(folder, pages[:10], S)
-    readings = "\n".join(f"{n}: {v}%" for n, v in e.get("rows", ()))
-    (folder / "caption.txt").write_text(
-        f"{e['head']}\n\n{stamp}. {e['note']}.\n\n{e['text']}\n\n" + (readings + "\n\n" if readings else "") + " ".join(e["limits"])
-        + f"\n\nSource: {e['src']}\n" + "".join(c + "\n" for c in credits + [f"Report: {u}" for u in e.get("links", ())] + licences(e))
-        + "\nSend this to someone who follows the news closely. What do you make of it?\n\n#osint #geopolitics #defense #worldnews #" + (e.get("topic") or "pentagon").replace("-", ""), "utf8")
+def build(e, state, now, folder, handle):
+    """Make the piece. Raises `unit.Skip` when a closer look finds too little."""
+    e["make"](e, folder, now.astimezone(timezone.utc), handle, state)

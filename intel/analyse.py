@@ -9,7 +9,7 @@ import json
 from datetime import datetime, timedelta
 from statistics import median
 
-from .collect import REGIONS, STORE, TOPICS
+from .collect import REGIONS, STORE
 
 MIN_DAYS, MIN_Z, MAX_AGE_H = 14, 3.0, 6
 
@@ -24,18 +24,9 @@ SIGNALS = {"pizza": ("Places near the Pentagon", "% full", 15, "pizza", _pizza)}
 for _r in REGIONS:
     if _r != "Washington DC":
         SIGNALS[f"tanker:{_r}"] = (f"Refuel planes: {_r}", "in view", 4, "aircraft", lambda d, r=_r: d["regions"].get(r, {}).get("tanker"))
-for _t in TOPICS:
-    SIGNALS[f"news:{_t}"] = (f"News volume: {_t}", "% of coverage", .5, "news",
-                             lambda d, t=_t: d["last_6h"] if d["topic"] == t else None)
 SIGNALS["drones"] = ("Military drones broadcasting", "in watched areas", 3, "aircraft",
                      lambda d: sum(d["regions"][r]["drone"] for r in list(REGIONS)[:5] if r in d["regions"]) if "drone" in d["regions"]["Middle East"] else None)
 SIGNALS["ships"] = ("Tanker ships: Baltic", "moving", 8, "ships", lambda d: d["tankers_moving"])
-SIGNALS["advisories"] = ("Do-not-travel countries", "countries", 1, "advisories", lambda d: len(d["level4"]))
-
-
-def average(xs):
-    xs = list(xs)
-    return sum(xs) / len(xs)
 
 
 def load(now=None, days=60):
@@ -79,8 +70,3 @@ def judge(recs, now):
         state = "normal" if abs(z) < MIN_Z or abs(v - m) < step else "up" if z > 0 else "down"
         res.append(row | {"normal": m, "z": round(z, 1), "state": state})
     return res
-
-
-def ready(res):
-    """A daily post needs at least four signals with a real baseline."""
-    return sum(r["state"] in ("up", "down", "normal") for r in res) >= 4

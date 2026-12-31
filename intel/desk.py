@@ -20,7 +20,7 @@ import requests
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageOps
 
-from . import alert as A, analyse, check, collect, design as D, pieces as P
+from . import analyse, check, collect, design as D, pieces as P, statement as A
 from .footage import picture, run
 
 PART, SECS, ALL = 16 << 20, 30, 80  # bytes in one part; seconds used of one video, and of all together
@@ -448,7 +448,7 @@ def info(a, S, w, said, recs, now, tmp):
     pages = pages[:10]
     cap = [head, f"{today}. " + ("" if said else "Unverified: we found no official statement for this."), w["caption"], " ".join(limits if said else limits[1:]),
            "\n".join([f"Source: {src if said else (', '.join(credits) or 'shown in the pictures')}", *(f"Also: {x['by']}, {x['url']}" for x in said[1:]), *(f"Credit: {c}" for c in credits), *more, *(A.licences(e) if said else ())]),
-           "Send this to someone who follows the news. What do you make of it?", "#news #worldnews #explained #currentaffairs"]
+           "Send this to someone who follows the news. Add what you know in the comments.", "#news #worldnews #explained #currentaffairs"]
     return pages, "\n\n".join(c.strip() for c in cap if c.strip())
 
 

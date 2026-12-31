@@ -21,11 +21,12 @@ from urllib.parse import urlparse
 
 import requests
 
+from . import leads
+
 ROOT = Path(__file__).resolve().parent.parent
 STORE = ROOT / "data" / "signals"
 UA = {"User-Agent": "Mozilla/5.0 (compatible; signal-log/1.0)"}
 TIMEOUT = 15
-WEEK_POINTS = 140  # of 168 hours
 
 # name: (south, west, north, east)
 REGIONS = {
@@ -47,8 +48,6 @@ ROLES = {
     "command": {"E4", "E6", "B742"},
     "drone": {"Q4", "Q9", "MQ9", "RQ4", "Q1", "HRON"},  # most military drones do not broadcast, so 0 is not "none"
 }
-TOPICS = {"Cuba": "cuba (strike OR military)", "Iran": "iran (strike OR military)",
-          "Taiwan": "taiwan (strike OR military)", "Ukraine": "ukraine (strike OR military)"}
 
 
 def get(url, **params):
@@ -94,30 +93,6 @@ def aircraft():
     return {"worldwide": len(ac), "regions": out}
 
 
-def news():
-    """Share of world news coverage for one topic. Each answer covers the past 7 days, so one topic per hourly run
-    (GDELT is slow and limits requests) still records all of them without gaps."""
-    name = list(TOPICS)[int(time.time() // 3600) % len(TOPICS)]
-    for wait in (6, 0):  # GitHub's machines share addresses, so the limit is often used up by others: ask once more
-        r = requests.get("https://api.gdeltproject.org/api/v2/doc/doc", headers=UA, timeout=25,
-                         params={"query": TOPICS[name], "mode": "timelinevol", "format": "json", "timespan": "7d"})
-        if r.status_code != 429 or not wait:
-            break
-        time.sleep(wait)
-    r.raise_for_status()
-    if not r.text.lstrip().startswith("{"):
-        raise ValueError(r.text.strip()[:120])
-    d = r.json()["timeline"][0]["data"]
-    end = d[-1]["date"]
-    since = f"{datetime.strptime(end, '%Y%m%dT%H%M%SZ') - timedelta(hours=6):%Y%m%dT%H%M%SZ}"
-    new = [x["value"] for x in d if x["date"] > since]
-    if len(new) < 4:
-        raise ValueError("too few recent points")
-    # the source sometimes has holes: an average over a patchy week would mislead, so it is left empty
-    week = round(sum(x["value"] for x in d) / len(d), 4) if len(d) >= WEEK_POINTS else None
-    return {"topic": name, "last_6h": round(sum(new) / len(new), 4), "week_mean": week, "points": len(d), "until": end}
-
-
 # GDELT event codes for armies using force: general, blockade, occupation, artillery and tanks, air weapons, broken ceasefire.
 # Small-arms fighting (193) is left out because crime reports fill it.
 FORCE = {"190", "191", "192", "194", "195", "1951", "1952", "196"}
@@ -125,7 +100,7 @@ FORCE = {"190", "191", "192", "194", "195", "1951", "1952", "196"}
 
 def force_file(t):
     """One 15-minute file of world events: (country, exact place or None, lat, lon, news site, link) for every report of force."""
-    z = zipfile.ZipFile(io.BytesIO(get(f"http://data.gdeltproject.org/gdeltv2/{t:%Y%m%d%H%M}00.export.CSV.zip").content))
+    z = zipfile.ZipFile(io.BytesIO(get(f"https://data.gdeltproject.org/gdeltv2/{t:%Y%m%d%H%M}00.export.CSV.zip").content))
     out = []
     for f in (x.split("\t") for x in z.read(z.namelist()[0]).decode("utf8", "replace").splitlines()):
         if len(f) > 60 and f[26] in FORCE and f[51] != "0" and f[52]:  # 51: 0 means no place was recognised
@@ -161,14 +136,14 @@ def force_count(rows):
             best = sorted(one, key=lambda x: -sum(words[w] for w in link_words(x[5])))
             top, n = Counter(x[1:4] for x in one if x[1]).most_common(1)[0] if any(x[1] for x in one) else (None, 0)
             named = top and sum(top[0].split(",")[0].lower() in x[5].lower().replace("-", " ") for x in one) >= 3
-            out[c] |= {"sites": sites[:12], "links": [x[5] for x in best[:3]], "words": [[w, k] for w, k in words.most_common(6) if k >= 3],
+            out[c] |= {"sites": sites[:12], "links": [x[5] for x in best[:6]], "words": [[w, k] for w, k in words.most_common(6) if k >= 3],
                        "place": [top[0], float(top[1]), float(top[2])] if named and n >= 4 else None}
     return out
 
 
 def force():
     """Reports of military force in every country, over the last hour of world news (four files)."""
-    last = datetime.strptime(re.search(r"/(\d{14})\.export", get("http://data.gdeltproject.org/gdeltv2/lastupdate.txt").text)[1], "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
+    last = datetime.strptime(re.search(r"/(\d{14})\.export", get("https://data.gdeltproject.org/gdeltv2/lastupdate.txt").text)[1], "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
     if datetime.now(timezone.utc) - last > timedelta(hours=2):
         raise ValueError("files are old")
     with ThreadPoolExecutor(4) as ex:
@@ -205,15 +180,6 @@ def quakes():
                                              "at": datetime.fromtimestamp(x["properties"]["time"] / 1000, timezone.utc).isoformat(timespec="seconds"),
                                              "lat": x["geometry"]["coordinates"][1], "lon": x["geometry"]["coordinates"][0]}
                                             for x in f if "explosion" in (x["properties"].get("type") or "")]}
-
-
-def advisories():
-    """Countries on US State Department level 4 (do not travel)."""
-    x = get("https://travel.state.gov/_res/rss/TAsTWs.xml").content.decode("utf8", "ignore")
-    items = re.findall(r"<title>([^<]+?)\s*-\s*Level (\d)", x)
-    if not items:
-        raise ValueError("feed layout changed")
-    return {"level4": sorted({html.unescape(n).strip() for n, l in items if l == "4"}), "countries": len(items)}
 
 
 # Official headlines that report force being used. Training, tests, awards and casualty names never count.
@@ -281,11 +247,10 @@ SOURCES = {
     "aircraft": (aircraft, "adsb.lol (ODbL)"),
     "force": (force, "GDELT Project"),
     "ships": (ships, "Fintraffic / digitraffic.fi (CC BY 4.0)"),
-    "news": (news, "GDELT Project"),
     "quakes": (quakes, "US Geological Survey"),
-    "advisories": (advisories, "US State Department"),
     "official": (official, "US Department of War, US State Department, The White House, UK government (OGL v3.0), European Commission (CC BY 4.0)"),
     "airspace": (airspace, "US Federal Aviation Administration"),
+    "leads": (lambda: leads.read(get), "GDELT Project"),
 }
 
 

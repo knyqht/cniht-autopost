@@ -33,7 +33,7 @@ class Size:
 
 
 def num(v):
-    return f"{v:.0f}" if abs(v) >= 10 or v == int(v) else f"{v:.1f}"
+    return f"{v:.0f}" if abs(v) >= 100 else f"{v:.1f}".removesuffix(".0")
 
 
 def tall(text, size, width, kind="bold", gap=1.18):
@@ -244,27 +244,6 @@ def label(S, text, x, y):
     return text, x, y, (x0, y - 29, x0 + w, y + 29)
 
 
-def board(S, src, handle, label, rows):
-    """One line per signal: (name, small print, word, state). They appear one after the other."""
-    def draw(q, z):
-        im, y = S.page(label, src, handle)
-        d, step = ImageDraw.Draw(im), min(130, (S.bottom - y) // len(rows))
-        for name, small, word, state in rows[:max(1, round(len(rows) * q))]:
-            d.line((S.M, y, S.M + S.w, y), fill=D.LINE, width=2)
-            d.text((S.M, y + 10), name, font=D.font("bold", 34), fill=D.INK)
-            d.text((S.M, y + 52), small, font=D.font("mono", 25), fill=D.MUTE)
-            hot = state in ("up", "down")
-            f = D.font("bold" if hot else "mono", 30)
-            x = S.M + S.w - f.getlength(word)
-            d.text((x, y + 12), word, font=f, fill={"up": D.UP, "down": D.DOWN}.get(state, D.MUTE))
-            if hot:
-                D.arrow(im, x - 40, y + 18, 24, state == "up")
-            y += step
-        return im
-    draw.live, draw.words, draw.secs = False, 0, 9
-    return draw
-
-
 def clip(S, src, handle, shots, chip, head, note):
     """Real footage in the upper part of a reel, with what it is and what it is not below it. `shots` are JPEG frames, one per reel frame."""
     from .footage import picture
@@ -355,6 +334,7 @@ def seconds(draw):
 
 def reel(folder, pages, S):
     from . import sounds
+    D.SAID.clear()  # words of an earlier piece that was given up on
     secs = [seconds(draw) for draw in pages]
     ease = lambda v: 1 - (1 - min(1, max(0, v))) ** 3
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:

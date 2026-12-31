@@ -1,0 +1,352 @@
+{
+ "about": "First US strikes on a government's own targets since 1986, what that government did next, and what could be seen before the newest ones. Left out: strikes together with allies in longer campaigns (Iraq in January 1991 and 1993, Bosnia, Kosovo, Afghanistan, Iraq 2003, Libya 2011), strikes on armed groups, and later rounds of a war already going on (Iran after 28 February 2026).",
+ "back": "Days from the strike until that state fired at US forces, bases, ships or a partner's territory in answer. Air defence against the strike itself does not count. null: none found in the sources.",
+ "said": "The last time given in public for a decision, in days, and the days it really took, by Washington's calendar.",
+ "signs": "Days before the strike when each sign was first reported in public. null: none reported beforehand.",
+ "alone": [
+  "Iran"
+ ],
+ "why_alone": "Iran answered every time, so it is counted by itself and never mixed with the others.",
+ "checked": "2026-12-31",
+ "cases": [
+  {
+   "id": "libya-1986",
+   "country": "Libya",
+   "day": "1986-04-15",
+   "what": "Bases in Tripoli and Benghazi",
+   "back": {
+    "days": 0,
+    "what": "Missiles at a US station on the Italian island of Lampedusa"
+   },
+   "src": [
+    [
+     "Congressional Research Service",
+     "https://www.everycrsreport.com/files/2023-06-07_R42738_7ce2dbdbb073468b5e1e4f1c9c80d16da09bf7ee.html"
+    ],
+    [
+     "History.com",
+     "https://www.history.com/this-day-in-history/april-14/u-s-bombs-libya"
+    ]
+   ],
+   "more": "https://en.wikipedia.org/wiki/1986_United_States_bombing_of_Libya"
+  },
+  {
+   "id": "iran-1987",
+   "country": "Iran",
+   "day": "1987-10-19",
+   "what": "Two armed oil platforms",
+   "back": {
+    "days": 3,
+    "what": "A missile at Kuwait's Sea Island oil terminal"
+   },
+   "src": [
+    [
+     "Christian Science Monitor",
+     "https://www.csmonitor.com/1987/1023/okuw.html"
+    ]
+   ]
+  },
+  {
+   "id": "iran-1988",
+   "country": "Iran",
+   "day": "1988-04-18",
+   "what": "Two oil platforms, then its navy",
+   "back": {
+    "days": 0,
+    "what": "Boats and aircraft against US ships"
+   },
+   "src": [
+    [
+     "Congressional Research Service",
+     "https://www.everycrsreport.com/files/2023-06-07_R42738_7ce2dbdbb073468b5e1e4f1c9c80d16da09bf7ee.html"
+    ],
+    [
+     "US Navy",
+     "https://allhands.navy.mil/Stories/Article/1839468/operation-praying-mantis"
+    ]
+   ],
+   "more": "https://en.wikipedia.org/wiki/Operation_Praying_Mantis"
+  },
+  {
+   "id": "iraq-1993",
+   "country": "Iraq",
+   "day": "1993-06-26",
+   "what": "Intelligence headquarters in Baghdad",
+   "back": null,
+   "src": [
+    [
+     "Congressional Research Service",
+     "https://www.globalsecurity.org/wmd/library/report/crs/94-049.htm"
+    ]
+   ]
+  },
+  {
+   "id": "iraq-1996",
+   "country": "Iraq",
+   "day": "1996-09-03",
+   "what": "Air defences in the south",
+   "back": {
+    "days": 8,
+    "what": "Missiles at US jets over the no-fly zone"
+   },
+   "src": [
+    [
+     "Congressional Research Service",
+     "https://www.globalsecurity.org/wmd/library/report/crs/94-049.htm"
+    ]
+   ]
+  },
+  {
+   "id": "sudan-1998",
+   "country": "Sudan",
+   "day": "1998-08-20",
+   "what": "Al-Shifa factory in Khartoum",
+   "back": null,
+   "src": [
+    [
+     "Congressional Research Service",
+     "https://www.everycrsreport.com/files/2023-06-07_R42738_7ce2dbdbb073468b5e1e4f1c9c80d16da09bf7ee.html"
+    ]
+   ],
+   "more": "https://en.wikipedia.org/wiki/Operation_Infinite_Reach"
+  },
+  {
+   "id": "iraq-1998",
+   "country": "Iraq",
+   "day": "1998-12-16",
+   "what": "About 100 military sites in four days",
+   "back": {
+    "days": 12,
+    "what": "Three missiles at US jets over the no-fly zone"
+   },
+   "src": [
+    [
+     "Congressional Research Service",
+     "https://www.everycrsreport.com/files/2023-06-07_R42738_7ce2dbdbb073468b5e1e4f1c9c80d16da09bf7ee.html"
+    ],
+    [
+     "US military",
+     "https://www.globalsecurity.org/wmd/library/news/iraq/1998/98122801_tlt.html"
+    ]
+   ]
+  },
+  {
+   "id": "syria-2017",
+   "country": "Syria",
+   "day": "2017-04-07",
+   "what": "Shayrat air base",
+   "back": null,
+   "src": [
+    [
+     "CSIS",
+     "https://missilethreat.csis.org/us-launches-59-tomahawk-cruise-missiles-assad-regime/"
+    ]
+   ],
+   "more": "https://en.wikipedia.org/wiki/2017_Shayrat_missile_strike"
+  },
+  {
+   "id": "syria-2018",
+   "country": "Syria",
+   "day": "2018-04-14",
+   "what": "Three chemical weapons sites",
+   "back": null,
+   "src": [
+    [
+     "Congressional Research Service",
+     "https://www.everycrsreport.com/files/2023-06-07_R42738_7ce2dbdbb073468b5e1e4f1c9c80d16da09bf7ee.html"
+    ]
+   ],
+   "more": "https://en.wikipedia.org/wiki/April_2018_missile_strikes_against_Syria"
+  },
+  {
+   "id": "iran-2020",
+   "country": "Iran",
+   "day": "2020-01-03",
+   "what": "General Soleimani, in Baghdad",
+   "back": {
+    "days": 5,
+    "what": "Missiles at two bases in Iraq with US troops"
+   },
+   "src": [
+    [
+     "Congressional Research Service",
+     "https://www.everycrsreport.com/reports/R46148.html"
+    ]
+   ],
+   "more": "https://en.wikipedia.org/wiki/Operation_Martyr_Soleimani"
+  },
+  {
+   "id": "iran-2025",
+   "country": "Iran",
+   "day": "2025-06-22",
+   "what": "Three nuclear sites",
+   "back": {
+    "days": 1,
+    "what": "Missiles at Al Udeid air base in Qatar"
+   },
+   "said": {
+    "days": 2,
+    "limit": 14,
+    "words": "within the next two weeks",
+    "day": "2025-06-19",
+    "by": "White House",
+    "src": [
+     "PBS",
+     "https://www.pbs.org/newshour/politics/watch-trump-to-decide-iran-action-within-2-weeks-white-house-says"
+    ]
+   },
+   "signs": {
+    "tankers": {
+     "days": 6,
+     "what": "More than 24 refuelling planes fly to Europe",
+     "by": "Air & Space Forces Magazine",
+     "url": "https://www.airandspaceforces.com/usaf-tankers-deploy-europe-as-us-weighs-options-israel-iran-war/"
+    },
+    "carrier": {
+     "days": 5,
+     "what": "A second aircraft carrier is sent",
+     "by": "USNI News",
+     "url": "https://news.usni.org/2025/06/16/aircraft-carrier-uss-nimitz-sailing-west-through-strait-of-malacca"
+    },
+    "staff": {
+     "days": 10,
+     "what": "Embassy staff leave Baghdad",
+     "by": "Time",
+     "url": "https://time.com/7293392/us-embassy-iraq-iran/"
+    },
+    "airspace": null
+   },
+   "src": [
+    [
+     "Congressional Research Service",
+     "https://www.everycrsreport.com/reports/IN12571.html"
+    ]
+   ],
+   "more": "https://en.wikipedia.org/wiki/2025_United_States_strikes_on_Iranian_nuclear_sites"
+  },
+  {
+   "id": "venezuela-2026",
+   "country": "Venezuela",
+   "day": "2026-01-03",
+   "what": "Caracas, where President Maduro was captured",
+   "back": null,
+   "signs": {
+    "tankers": {
+     "days": 19,
+     "what": "Ten refuelling planes stand in Santo Domingo",
+     "by": "The War Zone",
+     "url": "https://www.twz.com/air/more-kc-135-tankers-deploy-to-the-caribbean"
+    },
+    "carrier": {
+     "days": 48,
+     "what": "An aircraft carrier enters the Caribbean",
+     "by": "USNI News",
+     "url": "https://news.usni.org/2025/11/16/uss-gerald-r-ford-enters-caribbean-sea"
+    },
+    "staff": null,
+    "airspace": {
+     "days": 43,
+     "what": "A US flight warning for Venezuela",
+     "by": "Congressional Research Service",
+     "url": "https://www.everycrsreport.com/reports/IN12636.html"
+    }
+   },
+   "src": [
+    [
+     "Congressional Research Service",
+     "https://www.everycrsreport.com/reports/IN12618.html"
+    ]
+   ],
+   "more": "https://en.wikipedia.org/wiki/2026_United_States_intervention_in_Venezuela"
+  },
+  {
+   "id": "iran-2026",
+   "country": "Iran",
+   "day": "2026-02-28",
+   "what": "The first day of the Iran war",
+   "back": {
+    "days": 0,
+    "what": "Missiles and drones at US bases in the Gulf"
+   },
+   "said": {
+    "days": 9,
+    "limit": 15,
+    "words": "10, 15 days, pretty much maximum",
+    "day": "2026-02-19",
+    "by": "President Trump",
+    "src": [
+     "JNS",
+     "https://www.jns.org/iran-has-10-15-days-pretty-much-maximum-to-reach-deal-trump-says/"
+    ]
+   },
+   "signs": {
+    "tankers": {
+     "days": 13,
+     "what": "More than 100 refuelling planes head for Europe and the Middle East",
+     "by": "Associated Press",
+     "url": "https://www.militarytimes.com/news/your-military/2026/02/26/us-military-assembles-largest-force-of-warships-aircraft-in-middle-east-in-decades/"
+    },
+    "carrier": {
+     "days": 8,
+     "what": "A second aircraft carrier nears",
+     "by": "NPR",
+     "url": "https://www.npr.org/2026/02/20/nx-s1-5720662/trump-warns-bad-things-iran-doesnt-make-deal-second-us-carrier-nears"
+    },
+    "staff": {
+     "days": 5,
+     "what": "Embassy staff leave Beirut",
+     "by": "Military Times",
+     "url": "https://www.militarytimes.com/news/pentagon-congress/2026/02/23/us-pulls-nonessential-staff-from-beirut-embassy-as-tensions-with-iran-ratchet-up/"
+    },
+    "airspace": null
+   },
+   "src": [
+    [
+     "Congressional Research Service",
+     "https://www.congress.gov/crs-product/R48887"
+    ]
+   ],
+   "more": "https://en.wikipedia.org/wiki/2026_Iran_war"
+  },
+  {
+   "id": "cuba-2026",
+   "country": "Cuba",
+   "day": "2026-12-28",
+   "what": "Drone sites at Havana's naval shipyard",
+   "back": null,
+   "open": true,
+   "said": {
+    "days": 4,
+    "limit": 14,
+    "words": "over the next couple of weeks",
+    "day": "2026-12-24",
+    "by": "President Trump",
+    "src": [
+     "NBC News",
+     "https://www.wlrn.org/americas/2026-12-24/president-trump-tells-nbc-news-he-will-review-cuba-military-action-within-weeks"
+    ]
+   },
+   "signs": {
+    "tankers": {
+     "days": 2,
+     "what": "At least 22 refuelling planes land in Florida within a day",
+     "by": "AFP",
+     "url": "https://www.koreatimes.co.kr/world/20261227/wave-of-us-military-aircraft-positioning-near-cuba-afp-analysis"
+    },
+    "carrier": null,
+    "staff": null,
+    "airspace": null
+   },
+   "src": [
+    [
+     "USNI News",
+     "https://news.usni.org/2026/12/28/u-s-f-35s-strike-cuban-drone-facilities-in-havana-officials-say"
+    ],
+    [
+     "Reuters",
+     "https://www.yahoo.com/news/articles/us-prepared-cuba-retaliation-never-192445514.html"
+    ]
+   ]
+  }
+ ]
+}

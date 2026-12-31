@@ -9,6 +9,8 @@ The context is never printed. The robot reads it, writes the headline (if left e
   and answers the owner in one to three sentences what it did and could not do. A graph is animated from its own pixels (`moving`): its data is hidden and appears again, nothing is redrawn.
   A change is a new version beside the old one (`items/ID/edit`, `again`); if it fails, the old piece stays. For this the files sent for a piece stay locked until 2 days after sending, not only until it is made.
 - `items/ID/think` in `worker.js` is the robot's writer: a language model on Workers AI (free up to a daily limit; Cloudflare keeps nothing and trains on nothing), only for an open job. With an edit it also gets small copies of the files.
+- `assess` in `worker.js` has nothing to do with the owner's items: the analysis unit (`intel/brain.py`) sends public evidence it gathered and gets an assessment, or a check of one, back. A larger model (`ANALYST`)
+  answers, or the writer when that one is silent. Only the robot may ask, at most 16 times a day, so that about half of the free allowance stays for the desk. Nothing of it is stored but the count.
 - The reserve list folds open under `Saved items`: a small preview, a title the owner can change, and `Use in a piece`, which copies the item into the piece being written (several can be used). Title and previews
   are kept locked in the item's note (`see`); older items get their previews the first time the list is opened. They leave the tab with every wipe. `Put in reserve only` under new files saves each as an item of its own and nothing else.
 - `Meme from my reserve`: the owner writes an idea, and `find` in `index.html` opens the reserve in the tab, asks the model which files fit (`api/find`), and sends copies of them as a normal meme order.
@@ -16,7 +18,7 @@ The context is never printed. The robot reads it, writes the headline (if left e
   Files marked as someone else's, or not marked at all, are neither looked at nor picked.
 - `../intel/desk.py` the robot's part, run by `.github/workflows/desk.yml`. It never prints anything about an item, because that log is public.
 - Pressing `Make` starts the robot at once: `wake` in `worker.js` starts `desk.yml` on GitHub and tells it nothing about the item. The timer in `desk.yml` stays as the backup.
-- `dev/` tests it on this PC: `python desk/dev/serve.py`, open `/_bridge` and `/`, then `python desk/dev/check_worker.py`. Also `python -m unittest tests.test_desk`. `serve.py 2` imitates a slow line, to watch the sending.
+- `dev/` tests it on this PC: `python desk/dev/serve.py`, open `/_bridge` and `/`, then `python desk/dev/check_worker.py` (load `/_bridge` again before running it a second time). Also `python -m unittest tests.test_desk`. `serve.py 2` imitates a slow line, to watch the sending.
 
 ## Online (since 2026-12-30)
 - Cloudflare worker `cniht-desk` with the KV store `cniht-desk`. Access app `cniht desk` covers the whole worker: `Owner only` (passkey, or a code by email as the backup) and `Robot` (service token).

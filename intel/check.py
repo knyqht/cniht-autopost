@@ -27,14 +27,17 @@ def quality(reel):
     return (min(int(m[1]), int(m[2])), float(m[3])) if m else (0, 0)
 
 
-def problems(folder):
+def problems(folder, own=False):
+    """`own`: made by the robot itself. Then it asks the viewer nothing at all."""
     out, cap = [], (folder / "caption.txt").read_text("utf8")
-    if hit := re.search(rf"\b({BANNED})\b", cap, re.I):
-        out.append(f"banned wording: {hit[0]}")
     seen = "\n".join((cap, *design.SAID))  # the caption and every word on the screen
     design.SAID.clear()
+    if hit := re.search(rf"\b({BANNED})\b", seen if own else cap, re.I):
+        out.append(f"banned wording: {hit[0]}")
     if hit := re.search(QUIZ, seen, re.I):
         out.append(f"quiz wording: {hit[0]}")
+    elif own and "?" in seen:
+        out.append("it asks a question")
     if re.search("cniht", cap, re.I):  # owner, 31 December 2026
         out.append("it names the account")
     if len(cap) > 2200 or cap.count("#") > 5:
@@ -43,7 +46,7 @@ def problems(folder):
         out.append("no source line")
     if not re.search(r"\b\d{1,2} [A-Z][a-z]+ 20\d\d", cap):
         out.append("no date")
-    if re.search(r"\bnan\b|None|\{|\}", cap):
+    if re.search(r"\bnan\b|\bNone\b(?! of)|\{|\}", cap):
         out.append("unfilled value in caption")
     slides, reel = list(folder.glob("slide-*.jpg")), folder / "reel.mp4"
     if reel.exists():

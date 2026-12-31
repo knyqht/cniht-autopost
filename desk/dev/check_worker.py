@@ -1,5 +1,6 @@
-"""Tries the real worker.js for ways in. Start serve.py and open /_bridge first: python desk/dev/check_worker.py"""
+"""Tries the real worker.js for ways in. Start serve.py and open /_bridge first (load it again before a second try): python desk/dev/check_worker.py"""
 import base64
+import json
 import secrets
 
 import requests
@@ -113,6 +114,18 @@ for i, f in ((r, "in"), (j, "out")):
     ask(200, "wiping works", "DELETE", f"items/{i}")
     ask(404, "the key is gone", "GET", f"items/{i}")
     ask(404, "the files are gone", "GET", f"items/{i}/{f}/0/0")
+weigh = lambda want, what, last="x", who=ROBOT, **k: ask(want, what, "POST", "assess", who, json={"messages": [{"role": "user", "content": last}]} | k)
+weigh(404, "the page cannot ask for an assessment", who=OWNER)
+weigh(403, "a stranger cannot ask for one", who={"x-test-as": "stranger@example.test"})
+weigh(413, "evidence that is too long is refused", "x" * 60000)
+for last, model in (("x", "gpt-oss"), ("object", "gpt-oss"), ("silent", "gemma")):
+    if model not in json.loads(weigh(200, f"the robot gets an assessment: {last}", last).json()["text"])["judgement"]:
+        bad.append(f"the wrong model answered: {last}")
+if json.loads(weigh(200, "the robot gets one checked", check=True).json()["text"]) != {"bad": []}:
+    bad.append("the check has the wrong shape")
+if (n := sum(requests.post(URL + "assess", headers=ROBOT, json={"messages": []}, timeout=30).ok for _ in range(14))) != 12:
+    bad.append(f"the daily limit is wrong: {n + 4}")
+weigh(429, "no more than sixteen a day")
 ask(404, "odd addresses lead nowhere", "GET", "items/../../m:x")
 print("all good" if not bad else f"FAILED: {bad}")
 raise SystemExit(bool(bad))

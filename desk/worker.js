@@ -8,9 +8,13 @@ const DAY = 86400, HOUR = 3600;
 const KEEP = { reserve: 0, job: 2 * DAY, failed: 2 * DAY, ready: 3 * DAY }; // the longest anything may stay; 0 is until it is wiped
 const PART = 17 * 1024 * 1024, ROOM = 20, CHANGES = 40; // ROOM: numbers one version of a piece may use for its files, as in intel/desk.py
 const WRITER = "@cf/google/gemma-4-26b-a4b-it"; // Workers AI: works on the free plan, keeps nothing, trains on nothing
+const ANALYST = "@cf/openai/gpt-oss-120b", CALLS = 16; // weighs the robot's evidence, also free; so many calls a day leave about half of the free allowance to the desk
 const text = { type: "string" }, list = { type: "array", items: text };
 const obj = properties => ({ type: "object", properties, required: Object.keys(properties) }), rows = properties => ({ type: "array", items: obj(properties) });
 const among = (...values) => ({ type: "string", enum: values }), num = { type: "number" }, yes = { type: "boolean" }, whole = { type: "integer" };
+// what the robot gets back for its own research (intel/brain.py, which checks every sentence again)
+const ASSESSMENT = { worth: yes, judgement: text, ids: list, claim: text, claim_ids: list, why: rows({ text, ids: list }), other: text, markers: rows({ sign: text, means: text, way: among("for", "against") }), caption: text };
+const CHECK = { bad: rows({ n: whole, why: text }) };
 // what the owner may change about a piece; explained to the model by EDIT in intel/desk.py, which also checks every value again
 const WISHES = { look: obj({
   headline: obj({ color: text, size: among("small", "normal", "large"), align: among("left", "center"), place: among("auto", "top", "middle", "bottom") }),
@@ -102,6 +106,17 @@ async function answer(env, messages, name, properties) {
   stop(503, "The AI model gave no clear answer. Try again.");
 }
 
+// The larger model for the robot's assessments, and the writer when it gives nothing back.
+async function weigh(env, messages, name, properties) {
+  try {
+    const r = await env.AI.run(ANALYST, { messages, max_tokens: 6000, response_format: { type: "json_schema", json_schema: { name, schema: obj(properties) } } });
+    const got = r.choices?.[0]?.message?.content || r.response || r.output_text || r.output?.flatMap(o => o.content || []).map(c => c.text || "").join("");
+    const s = typeof got === "string" ? got : JSON.stringify(got);
+    if (s?.includes("{")) return s;
+  } catch { /* the writer is next */ }
+  return write(env, messages, name, properties);
+}
+
 // The robot's newest public reading, for the check on the page.
 async function latest(env) {
   const d = new Date(), names = [0, 1].map(back => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - back, 1)).toISOString().slice(0, 7));
@@ -135,6 +150,14 @@ async function api(request, env, role, path) {
   if (path === "latest" && method === "GET") return json(await latest(env));
   if (path === "items" && method === "GET") {
     return json((await names(env, "m:")).map(k => ({ id: k.name.slice(2), ...k.metadata })).filter(m => alive(m) && (owner || m.state === "job")).sort((a, b) => b.made - a.made));
+  }
+  // For the robot only: an assessment of the public evidence it gathered, or the check of one. It never sees an item from here.
+  if (path === "assess" && method === "POST" && !owner) {
+    const { messages, check } = await request.json(), day = "n:" + new Date().toISOString().slice(0, 10), n = Number(await env.STORE.get(day)) || 0;
+    if (!Array.isArray(messages) || JSON.stringify(messages).length > 60000) stop(413, "Too much to read.");
+    if (n >= CALLS) stop(429, "Enough for today.");
+    await env.STORE.put(day, String(n + 1), { expiration: now() + 2 * DAY });
+    return json({ text: check ? await weigh(env, messages, "check", CHECK) : await weigh(env, messages, "assessment", ASSESSMENT) });
   }
   // For the page only, which alone can open the reserve: what a saved picture shows, and which saved files fit an idea.
   if (path === "look" && method === "POST" && owner) {

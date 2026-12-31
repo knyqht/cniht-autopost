@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest import mock
 
 from autopost.instagram import Instagram, PublishError
-from intel import analyse, post_daily
+from intel import analyse
 from intel.collect import REGIONS
 
 NOW = datetime(2026, 12, 29, 13, tzinfo=timezone.utc)
@@ -20,8 +20,7 @@ def fill(folder, caption):
 
 def rec(at, tankers, venues=None, ok=True):
     reg = {r: {"tanker": tankers, "drone": 0} for r in REGIONS}
-    s = {"aircraft": {"status": "ok", "data": {"regions": reg}} if ok else {"status": "no reading"},
-         "advisories": {"status": "ok", "data": {"level4": ["x"] * 24, "countries": 218}}}
+    s = {"aircraft": {"status": "ok", "data": {"regions": reg}} if ok else {"status": "no reading"}}
     if venues is not None:
         s["pizza"] = {"status": "ok", "data": {"venues": venues}}
     return {"at": at.isoformat(), "signals": s}
@@ -48,16 +47,6 @@ class Analyse(unittest.TestCase):
     def test_other_hours_do_not_count(self):
         h = [rec(NOW - timedelta(days=i, hours=8), 3) for i in range(20, 0, -1)]
         self.assertEqual(state(h + [rec(NOW, 19)]), "learning")
-    def test_not_ready_without_baseline(self): self.assertFalse(analyse.ready(analyse.judge([rec(NOW, 3)], NOW)))
-    def test_never_says_quiet_without_baseline(self):
-        self.assertNotIn("unusual", post_daily.headline(analyse.judge([rec(NOW, 3)], NOW)))
-    def test_post_builds(self):
-        from intel import check, pieces
-        recs = history(20) + [rec(NOW, 19)]; res = analyse.judge(recs, NOW)
-        self.assertTrue(analyse.ready(res))
-        with tempfile.TemporaryDirectory() as t, mock.patch.object(pieces, "reel", side_effect=pieces.reel) as made, mock.patch.object(pieces, "seconds", return_value=1):
-            post_daily.build(recs, res, NOW, Path(t), "@x"); cap = (Path(t) / "caption.txt").read_text("utf8")
-            self.assertEqual((check.problems(Path(t)), len(made.call_args[0][1])), ([], 4)); self.assertIn("above normal", cap); self.assertLessEqual(cap.count("#"), 5)
 
 
 def said(title, at, text="Words.", *more):
@@ -102,15 +91,15 @@ class Alert(unittest.TestCase):
         self.assertEqual((a["url"], a["text"][:12]), ("https://www.gov.uk/x", "Long enough."))
     def force(self, *n, country="Lebanon", gap=1, base=0):
         """300 quiet hours, then one reading per number in n."""
-        from intel import alert
+        from intel import statement
         t = NOW.replace(minute=0)
         old = {"hours": [(t - timedelta(hours=300 + len(n) - i)).isoformat() for i in range(300)], "countries": {country: {str(i): base for i in range(300) if base}}}
         recs = [one("force", {"until": (t - timedelta(hours=(len(n) - 1 - i) * gap)).isoformat(), "countries": {country: {
             "n": v, "sites": ["a.com"], "links": ["https://a.com/x"], "words": [["bekaa", 5], ["strikes", 4]], "place": ["Beirut", 33.9, 35.5]}}}, (len(n) - 1 - i) * gap) for i, v in enumerate(n)]
-        return recs, mock.patch.dict(alert.FORCE_PAST, old)
+        return recs, mock.patch.dict(statement.FORCE_PAST, old)
     def test_fighting_anywhere_must_jump_and_hold(self):
-        for n, kw, hit in (((9, 11), {}, "alert-force-lebanon-2026-12-29"), ((0, 11), {}, None), ((5, 7), {}, None), ((9, 11), {"country": "United States"}, None),
-                           ((9, 11), {"country": "Chad"}, "alert-force-chad-2026-12-29"), ((9, 11), {"base": 4}, None), ((14, 16), {"base": 4}, "alert-force-lebanon-2026-12-29"),
+        for n, kw, hit in (((9, 11), {}, "alert-assess-lebanon-2026-12-29"), ((0, 11), {}, None), ((5, 7), {}, None), ((9, 11), {"country": "United States"}, None),
+                           ((9, 11), {"country": "Chad"}, "alert-assess-chad-2026-12-29"), ((9, 11), {"base": 4}, None), ((14, 16), {"base": 4}, "alert-assess-lebanon-2026-12-29"),
                            ((12, 12, 3, 3, 3, 9, 11), {"gap": 2}, None)):
             recs, past = self.force(*n, **kw)
             with past: self.assertEqual(self.find(recs), hit, (n, kw))
@@ -118,7 +107,7 @@ class Alert(unittest.TestCase):
         recs, past = self.force(9, 11)
         old = lambda k, h: {f"alert-{k}-lebanon-2026-12-29": {"at": (NOW - timedelta(hours=h)).isoformat()}}
         with past:
-            self.assertIsNone(self.find(recs, old("official", 3))); self.assertTrue(self.find(recs, {"alert-official-cuba-2026-12-29": {"at": NOW.isoformat()}}))
+            self.assertIsNone(self.find(recs, old("travel", 3))); self.assertTrue(self.find(recs, {"alert-travel-cuba-2026-12-29": {"at": NOW.isoformat()}}))
     def test_force_counts_sites_not_stories(self):
         from intel import collect
         row = lambda site, link, spot="Beirut, Beyrouth, Lebanon": ("Lebanon", spot, "33.8", "35.5", site, f"https://{site}/{link}")
@@ -127,75 +116,56 @@ class Alert(unittest.TestCase):
         got = collect.force_count([row(f"s{i}.com", "strike-on-beirut") for i in range(9)])["Lebanon"]; self.assertEqual(got["place"][0], "Beirut, Beyrouth, Lebanon")
         self.assertEqual(collect.force_count([row("s1.com", "x")]), {})
     def test_topics(self):
-        from intel import alert
+        from intel import statement
         for t, k in (("offensive into Sudan from Ethiopian territory", "sudan"), ("South Sudan", "south-sudan"), ("violation of the Finnish airspace", "finland"), ("Mali", "mali"), ("Indiana", None)):
-            self.assertEqual(alert.topic(t), k)
-    def test_official_is_fresh_and_one_topic_a_day(self):
-        t = NOW - timedelta(hours=1)
-        self.assertIsNone(self.find([said("Airstrike on X", NOW - timedelta(hours=13))])); self.assertEqual(self.find([said("Strike on Cuban base", t)]), "alert-official-cuba-2026-12-29")
-        self.assertIsNone(self.find([said("Second strike on Cuba", t)], {"alert-official-cuba-2026-12-28": {"at": (NOW - timedelta(hours=9)).isoformat()}}))
-    def test_pizza_needs_level_places_and_a_fresh_reading(self):
-        self.assertEqual(self.find([self.pizza()]), "alert-pizza-2026-12-29")
-        for bad in (self.pizza(level=4), self.pizza(level=None), self.pizza(busy=2, zero=5), self.pizza(at="TUE DEC 29 01:45 ET"), self.pizza(at=None)):
-            self.assertIsNone(self.find([bad]))
-        self.assertIsNone(self.find([self.pizza()], {"alert-pizza-2026-12-28": {"at": (NOW - timedelta(hours=20)).isoformat()}}))
-    def test_new_items_need_an_older_reading(self):
-        air = lambda h, *ids: one("airspace", {"washington": [{"id": i, "text": "WASHINGTON, DC"} for i in ids]}, h)
-        self.assertIsNone(self.find([air(0, "6/1")])); self.assertIsNone(self.find([air(20, "6/1"), air(0, "6/1")]))
-        self.assertEqual(self.find([air(20, "6/1"), air(1, "6/1", "6/2"), air(0, "6/1", "6/2")]), "alert-airspace-6-2")
-        adv = lambda h, n, *c: one("advisories", {"level4": list(c), "countries": n}, h)
-        self.assertEqual(self.find([adv(20, 218, "Iran"), adv(0, 218, "Iran", "Cuba")]), "alert-advisory-cuba")
-        self.assertIsNone(self.find([adv(20, 218, "Iran"), adv(0, 20, "Iran", "Cuba")])); self.assertIsNone(self.find([adv(20, 9, "Iran"), adv(0, 218, "Iran", "Cuba")]))
-        boom = lambda m=5.0: {"id": "us7", "place": "5 km W of X", "type": "explosion", "mag": m, "at": NOW.isoformat(), "lat": 1.0, "lon": 2.0}
+            self.assertEqual(statement.topic(t), k)
+    def test_a_statement_alone_never_makes_a_piece(self):
+        self.assertIsNone(self.find([said("Precision Strike on Cuba", NOW - timedelta(hours=1))]))
+    def test_only_explosions_at_nuclear_test_sites_count(self):
+        boom = lambda la, lo, i="us7": {"id": i, "place": "5 km W of X", "type": "explosion", "mag": 5.0, "at": NOW.isoformat(), "lat": la, "lon": lo}
         q = lambda h, *p: one("quakes", {"explosions": list(p)}, h)
-        self.assertEqual(self.find([q(20), q(0, boom())]), "alert-explosion-us7"); self.assertIsNone(self.find([q(20, boom()), q(0, boom(5.2))]))
-    def test_signal_must_hold_for_two_readings(self):
+        korea, mine = boom(41.3, 129.1), boom(37.1, -116.0)
+        self.assertEqual(self.find([q(20), q(0, korea)]), "alert-explosion-us7-2026-12-29")
+        for recs in ([q(20), q(0, mine)], [q(20, korea), q(0, korea)], [q(0, korea)]): self.assertIsNone(self.find(recs))
+    def test_refuelling_planes_must_hold_for_two_readings(self):
         h = history(20)
         self.assertIsNone(self.find(h + [rec(NOW, 19)])); self.assertIsNone(self.find(history(13) + [rec(NOW - timedelta(hours=1), 19), rec(NOW, 19)]))
-        self.assertEqual(self.find(h + [rec(NOW - timedelta(minutes=30), 18), rec(NOW, 19)]), "alert-tanker-caribbean-and-florida-2026-12-29")
+        self.assertEqual(self.find(h + [rec(NOW - timedelta(minutes=30), 18), rec(NOW, 19)]), "alert-tankers-caribbean-and-florida-2026-12-29")
     def test_no_more_a_day_than_allowed(self):
-        old = {f"alert-x{i}": {"at": (NOW - timedelta(hours=i + 1)).isoformat()} for i in range(3)}
-        self.assertIsNone(self.find([self.pizza()], old)); old.pop("alert-x0"); self.assertTrue(self.find([self.pizza()], old))
-    def make(self, recs, shot=True):
-        """Build the first event; return (its folder's problems, caption, number of slides or 'reel', number of pages). Nothing that only shows the place may be asked for."""
-        from PIL import Image
-        from intel import alert, check, footage, pieces, satellite
-        never = mock.Mock(side_effect=AssertionError("not about the event"))
-        with tempfile.TemporaryDirectory() as t, mock.patch.object(satellite, "newest_clear", never), mock.patch.object(footage, "find", never), mock.patch("builtins.print"), \
-                mock.patch.object(pieces, "reel", side_effect=pieces.reel) as made, mock.patch.object(pieces, "seconds", return_value=1), mock.patch.object(pieces, "screenshot", lambda u, m: [Image.new("RGB", (1080, 900), "#fff")] * 2 if shot else None):
-            t = Path(t); name, e = alert.find(recs, {"posted": {}, "tries": {}}, NOW, 3); alert.build(e, recs, NOW, t, "@x")
-            return check.problems(t), (t / "caption.txt").read_text("utf8"), "reel" if (t / "reel.mp4").exists() else len(list(t.glob("slide-*.jpg"))), not never.called and len(made.call_args[0][1])
+        old, recs = {f"alert-x{i}": {"at": (NOW - timedelta(hours=i + 1)).isoformat()} for i in range(3)}, history(20) + [rec(NOW - timedelta(minutes=30), 18), rec(NOW, 19)]
+        self.assertIsNone(self.find(recs, old)); old.pop("alert-x0"); self.assertTrue(self.find(recs, old))
+    def test_changes_on_official_lists(self):
+        from intel import watch
+        t = lambda h, level, staff="", day="2026-12-29": {"name": "Iraq", "day": day, "level": level, "staff": staff, "seen": h and (NOW - timedelta(hours=h)).isoformat()}
+        f = lambda h, area="part", gone="": {"kind": "ban", "area": area, "title": "x", "seen": h and (NOW - timedelta(hours=h)).isoformat(), "gone": gone}
+        ago = lambda d: (NOW - timedelta(days=d)).isoformat()
+        for travel, flights, want in (({"iraq": [t("", 3), t(1, 4)]}, {}, "travel-iraq"), ({"iraq": [t("", 4), t(1, 4, "Ordered departure.")]}, {}, "travel-iraq"), ({"iraq": [t(1, 4)]}, {}, "travel-iraq"),
+                                      ({"iraq": [t("", 4)]}, {}, None), ({"iraq": [t(1, 4, day="2026-08-01")]}, {}, None), ({"iraq": [t("", 4), t(1, 3)]}, {}, None), ({"iraq": [t("", 3), t(30, 4)]}, {}, None),
+                                      ({}, {"A1": f(1)}, "flights-cuba"), ({}, {"A1": f(""), "A2": f(1)}, None), ({}, {"A1": f(""), "A2": f(1, "all")}, "flights-cuba"), ({}, {"A1": f("", gone=ago(90)), "A2": f(1)}, "flights-cuba"),
+                                      ({}, {"A1": f("")}, None)):
+            w = {"travel": travel, "flights": {"cuba": {"name": "Cuba", "notices": flights}} if flights else {}, "fleet": {}}
+            with mock.patch.object(watch, "load", return_value=w): self.assertEqual(self.find([rec(NOW, 3)]), want and f"alert-{want}-2026-12-29", (travel, flights))
+    def test_a_strike_goes_out_even_after_another_alert_about_that_state(self):
+        from intel import forecast
+        with mock.patch.object(forecast, "struck", return_value=("cuba", NOW, 16)):
+            self.assertEqual(self.find([rec(NOW, 3)], {"alert-assess-cuba-2026-12-29": {"at": (NOW - timedelta(hours=2)).isoformat()}}), "alert-strike-cuba-2026-12-29")
+            self.assertIsNone(self.find([rec(NOW, 3)], {"alert-strike-cuba-2026-12-28": {"at": (NOW - timedelta(hours=20)).isoformat()}}))
+    def test_a_lead_many_sites_carry_is_judged_at_once(self):
+        lead = lambda n, us=True: one("leads", {"stories": [{"t": "Pentagon report says China keeps some nuclear missiles ready to launch", "u": "https://a.com/1", "s": "a.com", "n": n, "us": us}], "deeds": {}})
+        self.assertEqual(self.find([lead(12)]), "alert-assess-china-2026-12-29"); self.assertIsNone(self.find([lead(11)])); self.assertIsNone(self.find([lead(30, False)]))
+
+
+class Desk(unittest.TestCase):
+    """What the robot adds to a statement on the owner's desk (statement.py)."""
     WH = {"title": "Fact Sheet: Strike on Cuba", "url": "https://www.whitehouse.gov/x", "text": "Words of the house.", "at": NOW.isoformat(), "by": "The White House"}
-    def test_statement_gets_what_exists_and_nothing_else(self):
-        at = NOW - timedelta(hours=1)
-        bad, cap, *n = self.make([said("Strike on Cuba", at, "At the Port of Havana.", self.WH)])
-        self.assertEqual((bad, n), ([], ["reel", 5])); self.assertIn("News count: GDELT Project", cap); self.assertIn("whitehouse.gov/x", cap)
-        for word in ("Copernicus", "adsb.lol", "Photo:", "file footage"): self.assertNotIn(word, cap)
-        self.assertEqual(self.make([said("Strike on Cuba", at, "At the Port of Havana.", self.WH)], shot=False)[2:], ("reel", 4))
-        self.assertEqual(self.make([said("Airstrike on X", at)])[::3], ([], 2))
-    def test_a_statement_reel_stays_short(self):
-        more = [self.WH | {"url": f"https://www.gov.uk/{i}", "by": "UK Foreign Office"} for i in range(4)]
-        self.assertEqual(self.make([said("Strike on Cuba", NOW - timedelta(hours=1), "Words.", *more)])[2:], ("reel", 4))
-    def test_fighting_reel_uses_words_place_and_statements(self):
-        recs, past = self.force(9, 11)
-        recs[-1]["signals"] |= said("UK statement on the strikes in Lebanon", NOW - timedelta(hours=30))["signals"]
-        with past: bad, cap, n, _ = self.make(recs)
-        self.assertEqual((bad, n), ([], "reel")); self.assertIn("Report: https://a.com/x", cap); self.assertIn("Also: US Department of War", cap)
-    def test_old_readings_without_new_regions_still_work(self):
-        from intel import alert
-        old = history(20)
-        for x in old: x["signals"]["aircraft"]["data"]["regions"].pop("South Asia")
-        self.assertEqual(state(old + [rec(NOW, 19)], "tanker:South Asia"), "learning")
-    def test_signals_and_pizza_become_reels(self):
-        bad, cap, n, _ = self.make(history(20) + [rec(NOW - timedelta(minutes=30), 18), rec(NOW, 19)]); self.assertEqual((bad, n), ([], "reel"))
-        bad, cap, n, _ = self.make([self.pizza(busy=9)]); self.assertEqual((bad, n), ([], "reel"))
-    def test_notices_lists_and_explosions_build(self):
-        air = lambda h, *i: one("airspace", {"washington": [{"id": x, "text": "WASHINGTON, DC, Friday, January 1, 2027 Local"} for x in i]}, h)
-        self.assertEqual(self.make([air(20), air(0, "6/2")])[::3], ([], 2))
-        adv = lambda h, *c: one("advisories", {"level4": list(c), "countries": 218}, h)
-        self.assertEqual(self.make([adv(20, "Iran"), adv(0, "Iran", "Cuba")])[::3], ([], 3))
-        x = {"id": "us7", "place": "5 km W of X", "type": "explosion", "mag": 5, "at": NOW.isoformat(), "lat": 1.0, "lon": 2.0}
-        self.assertEqual(self.make([one("quakes", {"explosions": []}, 20), one("quakes", {"explosions": [x]})])[::3], ([], 2))
+    def test_a_statement_gets_its_words_and_the_news_count_and_nothing_else(self):
+        from PIL import Image
+        from intel import pieces, statement
+        a = {"title": "Strike on Cuba", "url": "https://x", "text": "At the port.", "at": NOW.isoformat(), "by": "US Department of War"}
+        e = {"src": "US Department of War, https://x", "head": "h", "chip": "c", "label": "l", "text": "t", "note": "n", "statements": [a, self.WH, self.WH], "topic": "cuba"}
+        with mock.patch.object(pieces, "screenshot", return_value=[Image.new("RGB", (1080, 900), "#fff")] * 2):
+            pages, credits, _ = statement.gather(e, [rec(NOW, 3)], NOW, pieces.Size(True), "")
+        self.assertEqual(len(pages), 5); self.assertEqual(credits, ["Also: The White House, https://www.whitehouse.gov/x", "News count: GDELT Project, https://www.gdeltproject.org"])
 
 
 class Footage(unittest.TestCase):
@@ -286,11 +256,11 @@ class Typing(unittest.TestCase):
         self.assertEqual((loud(0, .99), loud(3.2, 4.7), loud(5.4, 10)), (0, 0, 0)); self.assertGreater(loud(1, 3), 2000); self.assertGreater(loud(4.8, 5.1), 2000)
         self.assertLess(a.max(), 32000)
     def test_no_piece_ends_with_what_it_does_not_tell(self):
-        from intel import alert, pieces
-        e = {"src": "s", "head": "h", "chip": "c", "label": "l", "text": "t", "note": "n", "limits": ("x",)}
+        from intel import pieces, statement
+        e = {"src": "s", "head": "h", "chip": "c", "label": "l", "text": "t", "note": "n"}
         for reel in (True, False):
             with mock.patch.object(pieces, "points", return_value="end") as p:
-                self.assertEqual(len(alert.gather(e, [], NOW, pieces.Size(reel), "@x")[0]), 2); p.assert_not_called()
+                self.assertEqual(len(statement.gather(e, [], NOW, pieces.Size(reel), "@x")[0]), 2); p.assert_not_called()
 
 
 class Run(unittest.TestCase):
@@ -324,7 +294,7 @@ class Run(unittest.TestCase):
                 (t / "s.json").write_text(json.dumps(old))
             with mock.patch.object(run.collect, "run", return_value={}), mock.patch.object(run.collect, "save"), \
                     mock.patch.object(run, "STATE", t / "s.json"), mock.patch.object(run, "QUEUE", t / "q"), \
-                    mock.patch.object(run.track, "FILE", t / "r.json"), mock.patch.object(run, "client"), \
+                    mock.patch.object(run.track, "FILE", t / "r.json"), mock.patch.object(run, "client"), mock.patch.object(run, "upkeep"), \
                     mock.patch.object(run.track, "update", return_value=0), \
                     mock.patch.dict(auto.MAKERS, {f: maker(f, x) for f, x in (formats or {}).items()}, clear=True), \
                     mock.patch.object(run, "publish", pub), mock.patch.object(run.deliver, "deliver", hand), \
@@ -344,13 +314,6 @@ class Run(unittest.TestCase):
         go = lambda times, **k: self.go(times, list("abcdefg"), old=old, post_at=three, **k)
         self.assertEqual(go([(29, 20), (30, 6), (30, 7), (30, 8), (30, 13), (30, 18), (30, 19), (30, 23), (31, 2), (31, 7)]), ["b", "c", "d", "e"])  # an old state file: nothing more that day
         self.assertEqual(go([(30, 14), (30, 15), (30, 20)]), ["b", "c"])  # a missed time is not made up for
-    def test_news_leaves_out_its_last_four_topics(self):
-        from intel import auto
-        names, st = set(auto.TOPICS), {"posted": {}}
-        for i in range(8):
-            t = auto.pick_topic([], st)[0]
-            self.assertNotIn(t, [k.split("-")[1] for k in list(st["posted"])[-4:]]); st["posted"][f"news-{t}-{i}"] = {"at": f"2026-12-{10 + i}"}
-        self.assertEqual({k.split("-")[1] for k in st["posted"]}, names)
     def test_cloudy_places_never_block_the_others(self):
         from intel import auto, satellite as S
         asked, clear = [], S.box(*(auto.PLACES[-1][k] for k in ("lat", "lon", "km")), 1920 / 1080)
@@ -358,36 +321,58 @@ class Run(unittest.TestCase):
                 mock.patch.object(S, "picture", side_effect=KeyError("reached")), self.assertRaises(KeyError):
             auto.satellite(Path("."), NOW, {"posted": {}}, "")
         self.assertIn(clear, asked)
-    def test_robot_takes_over_and_alternates(self):
-        n = self.go([(28, 20), (29, 20), (30, 20), (31, 20)], ["a"], {"news": GOOD, "satellite": GOOD})
-        self.assertEqual(n[0], "a"); self.assertNotEqual(n[1][:4], n[2][:4]); self.assertNotEqual(n[2][:4], n[3][:4])
+    def test_forecasts_first_then_turns_then_one_satellite(self):
+        n = self.go([(27, 20), (28, 20), (29, 20), (30, 20)], ["a"], {"arms": GOOD, "study": GOOD, "satellite": GOOD})
+        self.assertEqual(n[0], "a"); self.assertNotEqual(n[1][:4], n[2][:4]); self.assertNotEqual(n[2][:4], n[3][:4]); self.assertNotIn("sate", [x[:4] for x in n])
+        self.assertEqual(self.go([(29, 20), (30, 20)], formats={"arms": GOOD, "outlook": GOOD, "satellite": GOOD}), ["outlook-2026-12-29", "outlook-2026-12-30"])
+        self.assertEqual(self.go([(29, 20)], formats={"arms": None, "satellite": GOOD}), ["satellite-2026-12-29"])
     def test_skips_missing_and_broken_formats(self):
-        self.assertEqual(self.go([(29, 20)], formats={"board": None, "news": "crash", "satellite": GOOD}), ["satellite-2026-12-29"])
+        self.assertEqual(self.go([(29, 20)], formats={"study": None, "arms": "crash", "satellite": GOOD}), ["satellite-2026-12-29"])
     def test_rule_breaking_post_never_goes_out(self):
-        self.assertEqual(self.go([(29, 20)], formats={"news": GOOD + " A strike is imminent."}), [])
-    def test_nothing_good_posts_nothing(self): self.assertEqual(self.go([(29, 20)], formats={"news": None}), [])
+        self.assertEqual(self.go([(29, 20)], formats={"study": GOOD + " A strike is imminent."}), [])
+    def test_a_question_to_the_viewer_never_goes_out(self):
+        self.assertEqual(self.go([(29, 20)], formats={"study": GOOD + " Do you agree?"}), [])
+    def test_nothing_good_posts_nothing(self): self.assertEqual(self.go([(29, 20)], formats={"study": None}), [])
     def test_gives_up_after_three_tries(self):
         self.assertEqual(self.go([(29, h) for h in (15, 16, 17, 18, 19)], ["a"], fail=True), ["failed"] * 3)
         self.assertEqual(self.told, 3)
     def test_zip_mode_never_posts_and_starts_with_the_reel_already_up(self):
         old = {"posted": {"a": "77"}, "tries": {}, "last_day": "2026-12-29"}
-        n = self.go([(29, 21), (29, 22), (30, 10), (30, 20), (31, 20)], ["a", "b"], {"news": GOOD}, old=old, autopost=False)
-        self.assertEqual(n, ["zip:a", "zip:b", "zip:news-2026-12-31"])
+        n = self.go([(29, 21), (29, 22), (30, 10), (30, 20), (31, 20)], ["a", "b"], {"study": GOOD}, old=old, autopost=False)
+        self.assertEqual(n, ["zip:a", "zip:b", "zip:study-2026-12-31"])
     def test_autopost_is_off_unless_asked_for(self):
         from intel import run
         self.assertFalse(run.CFG["autopost"]); self.assertFalse(run.done({"id": "1"}, {}))
-    def test_alert_goes_out_at_once_and_only_once_beside_the_daily_piece(self):
-        old, recs = {"posted": {"a": "77"}, "tries": {}, "last_day": "2026-12-29"}, [said("Airstrike on X", datetime(2026, 12, 30, 3, tzinfo=timezone.utc))]
-        n = self.go([(30, 10), (30, 11), (30, 20)], formats={"news": GOOD}, old=old, autopost=False, recs=recs)
-        self.assertEqual(n, ["zip:alert-official-airstrike-on-x", "zip:news-2026-12-30"])
-        n = self.go([(30, 10), (30, 11), (30, 12), (30, 13)], old=old, autopost=False, recs=recs, fail=True)
-        self.assertEqual((n, self.told), ([], 3))
+    def alarm(self, text, thin=()):
+        """Two events are there; the pieces about those in `thin` cannot be made."""
+        from intel import alert, auto
+        def find(recs, state, now, a_day):
+            return next(((n, n) for n in ("alert-one", "alert-two") if n not in state["posted"] and state["tries"].get(n, 0) < 3), None)
+        def build(e, state, now, folder, handle):
+            if e in thin:
+                raise auto.Skip("too little")
+            fill(folder, text)
+        return mock.patch.multiple(alert, find=find, build=build)
+    def test_alerts_go_out_at_once_beside_the_daily_piece(self):
+        old = {"posted": {"a": {"at": "2026-12-29T15:00:00+00:00", "zip": "u"}}, "tries": {}, "last_day": "2026-12-29 19:30"}
+        with self.alarm(GOOD):
+            n = self.go([(30, 10), (30, 11), (30, 20)], formats={"study": GOOD}, old=old, autopost=False)
+            self.assertEqual(n, ["zip:alert-one", "zip:alert-two", "zip:study-2026-12-30"])
+            n = self.go([(30, 10), (30, 11), (30, 12)], old=old, autopost=False, fail=True); self.assertEqual((n, self.told), ([], 3))
+    def test_a_thin_event_makes_room_for_the_next_and_is_not_tried_again(self):
+        with self.alarm(GOOD, thin=("alert-one",)):
+            self.assertEqual(self.go([(30, 10), (30, 11)], old={"posted": {"a": "77"}, "last_day": "2026-12-30"}, autopost=False), ["zip:alert-two"]); self.assertEqual(self.told, 0)
     def test_alert_breaking_the_rules_is_held_back(self):
-        recs = [said("Imminent airstrike on X", datetime(2026, 12, 30, 3, tzinfo=timezone.utc))]
-        self.assertEqual(self.go([(30, 10), (30, 11)], old={"posted": {"a": "77"}, "last_day": "2026-12-30"}, recs=recs), []); self.assertEqual(self.told, 1)
+        with self.alarm(GOOD + " A strike is imminent.", thin=("alert-two",)):
+            self.assertEqual(self.go([(30, 10), (30, 11)], old={"posted": {"a": "77"}, "last_day": "2026-12-30"}), []); self.assertEqual(self.told, 1)
+    def test_a_failing_alert_is_tried_three_times_and_told_once(self):
+        from intel import alert
+        with self.alarm(GOOD, thin=("alert-two",)), mock.patch.object(alert, "build", side_effect=RuntimeError("the desk answered 503")) as b:
+            self.assertEqual(self.go([(30, 10), (30, 11), (30, 12), (30, 13)], old={"posted": {"a": "77"}, "last_day": "2026-12-30"}, autopost=False), [])
+            self.assertEqual(b.call_count, 6); self.assertEqual(self.told, 2)  # two events, each given up once
     def test_broken_alert_does_not_stop_the_daily_piece(self):
         with mock.patch("intel.alert.find", side_effect=KeyError("x")):
-            self.assertEqual(self.go([(29, 20)], formats={"news": GOOD}), ["news-2026-12-29"])
+            self.assertEqual(self.go([(29, 20)], formats={"study": GOOD}), ["study-2026-12-29"])
     def test_reads_state_from_first_version(self):
         self.assertEqual(self.go([(29, 21), (30, 20)], ["a", "b"], old={"posted": {"a": "77"}, "tries": {}, "last_day": "2026-12-29"}), ["b"])
 

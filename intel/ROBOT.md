@@ -1,37 +1,58 @@
 # The robot's instructions
 
-Twice an hour: 1) collect the public signals, 2) update how past posts performed, 3) if something stands out, make an alert piece at once,
-4) from 07:30, 13:30 and 19:30 India time, make one normal piece each (`post_at` in `intel.toml`). A time that finds no good data is dropped when the next one comes.
+The robot is a small intelligence unit: it finds leads, researches them, judges them, makes forecasts and checks itself (owner, 31 December 2026).
+First come the Pentagon, the CIA and the other US services; second, intelligence that matters worldwide; with predictions and signs to watch, as in a war room.
+What a president, a ministry or a spokesperson announces has little value by itself. It is a claim to be tested against evidence, never the finding.
+
+Twice an hour (`intel/run.py`): 1) collect the public signals, 2) bring its own lists and forecasts up to date, 3) update how past posts performed, 4) if something stands out,
+make an alert piece at once, 5) from 07:30, 13:30 and 19:30 India time, make one normal piece each (`post_at` in `intel.toml`). A time that finds no good data is dropped when the next one comes.
 
 `autopost = false` in `intel.toml` (since 29 December 2026): nothing is posted. The piece goes to the owner as a zip link by ntfy, with its caption,
 with one reel in it. The owner posts it; the robot finds it on Instagram by its first caption line and tracks it from there.
 Everything below applies to both ways of working.
 
-## Alerts (`intel/alert.py`)
-Made at once, beside the normal pieces, at most 6 in 24 hours (`alerts_a_day` in `intel.toml`), never the same event twice. In order of importance:
-1. The US earthquake list shows an explosion. 2. An official source publishes a headline about force being used (not training, tests or casualty names):
-US Department of War, White House, US State Department, UK Foreign Office and Ministry of Defence (Open Government Licence), European Commission (CC BY 4.0).
-3. News about armed force in any country except the US jumps: at least 8 news sites in one hour, 4 times that country's normal, in two readings in a row, and above the last two days.
-Counted from GDELT's 15-minute files; it counts reports, not events. Until the robot has 14 days of its own, `data/studies/force_history.json` fills in.
-4. The Pentagon pizza tracker is at level 3 or higher with at least 3 places reporting, in a fresh reading. 5. A new security flight restriction for Washington DC.
-6. A counted signal is far above its normal (4 deviations, needs 14 days of history) in two readings in a row. 7. A country is new on the US do-not-travel list.
-One country gets at most one alert in 24 hours, whether it came from a statement or from the news count.
-Not used because of their terms: UN (wants to be told first), NATO, IAEA, India's foreign ministry, Taiwan's ministry (refuses robots).
-Google Maps crowd and traffic data is never read directly: Google's terms forbid it.
+## Finding
+- `leads.py` reads the titles of world news (GDELT, two files of 15 minutes) and keeps those about something a service found, warned of or did. The CIA, the Pentagon and other US services
+  count double. It also counts how many separate sites say that the US struck a state, or a state hit US forces. Words such as "may", "warns" or "plans" never count.
+- `watch.py`, every three hours: US travel warnings and orders for embassy staff, US flight bans and warnings with their exact end, and how many US carriers are in each sea.
+- `arms.py`, once a day: what the Pentagon tells Congress about arms sales (Federal Register). The table is complete from January 2026 on.
+- `collect.py`: aircraft counts per region, tanker ships, explosions on the earthquake list, official statements (only as claims).
 
-Everything the robot makes by itself is a reel (owner, 30 December 2026: "focus on reels only for now until I ask a carousel myself"). Carousels are only made
-when the owner presses `Make a post` on the desk.
-An alert has as many pages as it has real material (up to 10), and a page whose source fails is left out (`gather` in `intel/alert.py`, drawn by `intel/pieces.py`):
-statements as text (at most two in a reel), a screenshot of the headline on whitehouse.gov (not war.gov, which refuses automated readers, and not social media),
-how much the news reports about it, charts of our own counts, past patterns, other signals.
-Every page must be about the event itself. Never add something that needs the words "it shows the place, not the event" or "this does not show a link to the event":
-no satellite picture of the place, no file footage, no stock photo of a building, no aircraft count of the region.
-No piece, reel or carousel, ends with a page about what it does not tell. The limits are in the caption only.
+## Research (`brain.py`)
+For one lead it gathers up to six articles, the official lists, its own counts, what 18 institutes and the auditors and researchers of the US Congress published, and past cases. Every sentence carries its real
+source: ten sites that copy Reuters are one source, and so is a report everybody quotes. A site that does not want automated readers is left alone; state propaganda and opinion pages are never read.
+The texts are only read while a piece is made. They are never stored, printed in the public log or copied onto a piece.
+
+## Judgement (`brain.py`)
+A language model behind the desk weighs the evidence (`assess` in `desk/worker.js`, at most 16 calls a day). Its words only go out when all of this holds, or there is no piece:
+- The judgement rests on at least two different sources, the whole on three (or on two of different kinds). A claim is no evidence.
+- Every number and name is in the evidence; nothing is copied; no question, no banned word; every part is short.
+- A second look at each sentence finds that its sources really say it.
+- Confidence follows a fixed rule: high from four sources and three kinds of evidence, otherwise moderate. Low never goes out.
+- The piece also gives the best other explanation and three things to watch.
+
+## Forecasts (`forecast.py`)
+Only questions that the robot can settle from its own readings, with a chance counted from past cases (`data/studies/strikes.json`), in the words US intelligence uses for chances, and a last day.
+A forecast is never changed once made. It is settled by two readings in a row; without enough readings it is void, never a "no". After every five a piece shows how good they were, also the wrong ones.
+The table of strikes grows by itself: a new strike is added when many sites report it, and closed after 30 days with what followed.
+
+## Pieces (`unit.py`, drawn by `brief.py` and `pieces.py`), always reels
+`outlook` a forecast with its basis · `assess` a judgement on a lead · `signs` what was seen before US strikes, as it stands around one state (at least two signs) · `study` a pattern in past cases ·
+`arms` who was offered US arms · `fleet` a carrier changed seas · `score` how good the forecasts were · `satellite` the newest clear picture of a watched place, labelled, with three dated facts (`data/places.json`).
+Carousels are only made when the owner presses `Make a post` on the desk.
+Every page must be about the event itself: no satellite picture of the place, no file footage, no stock photo of a building. No piece ends with a page about what it does not tell. The limits are in the caption only.
 In reels, longer texts are typed out letter by letter, with quiet computer typing; page changes get a soft sweep (`intel/sounds.py`). No music.
+File footage is switched off since 30 December 2026, because it never shows the event itself. The finder (`intel/footage.py`, DVIDS) is kept but no piece uses it. If the owner wants it back: only clips filmed in the
+30 days before the event by the command that covers the region, always labelled with the filming date. Never strikes, weapons being loaded, people hurt, or other people's clips.
 
-File footage is switched off since 30 December 2026, because it never shows the event itself. The finder (`intel/footage.py`, DVIDS, the US military's public library) is kept
-but no piece uses it. If the owner wants it back: only clips filmed in the 30 days before the event by the command that covers the region, always labelled with the filming date.
-Never strikes, weapons being loaded, people hurt, or other people's clips (X, Telegram, TikTok, news). The clip's own sound is dropped.
+## Alerts (`alert.py`)
+Made at once, beside the normal pieces, at most 6 in 24 hours (`alerts_a_day` in `intel.toml`), one per country a day (a new strike always goes out), never the same event twice. In order of importance:
+1. Many news sites say the US struck a state, and hardly any did in the week before. 2. The US earthquake list shows an explosion within 120 km of North Korea's, China's or Russia's nuclear test site.
+3. An official list changed: embassy staff told to leave, the highest travel warning, or a first or wider flight ban (not a renewal).
+4. Refuelling planes in one region are far above normal (4 deviations, needs 14 days of history) in two readings in a row.
+5. At least 12 sites carry one lead about a US service. 6. News about armed force in one country jumps to 4 times its normal, in two readings in a row (until the robot has 14 days of its own, `data/studies/force_history.json` fills in).
+The last two only say where to look: the piece is an assessment that holds up, or nothing. A statement or a headline never makes a piece by itself.
+Not used because of their terms: UN (wants to be told first), NATO, IAEA, India's foreign ministry, Taiwan's ministry (refuses robots). Google Maps crowd and traffic data is never read directly: Google's terms forbid it.
 
 ## The desk (`intel/desk.py`, page in `desk/`)
 The owner uploads media, says whose each file is and writes the context; the robot makes the post, reel or meme and returns it to the private page only.
@@ -44,17 +65,15 @@ the word UNVERIFIED, the date, sources or credits, and never bring in someone el
 Memes make no claims, so they need no source, but the ownership rule stays. Reels use the same typing and page sounds, no music; a video keeps its own sound unless it is unticked.
 
 ## Choosing
-1. Pieces in `queue/` first. 2. Otherwise a format it makes itself, always a reel: `satellite` (a watched place is the subject: its newest clear picture, the names of what it
-shows, and three dated facts with their sources, all from `data/places.json`), `news` or `board` (needs 14 days of history).
-3. Never the same format twice in a row if another works. 7 times in 10 it takes the format with the most sends and saves per person
-   reached; otherwise the one used longest ago, so it keeps learning. 4. If a format has no good data, it tries the next. If none has, it posts nothing.
-5. `news` has eight topics (`TOPICS` in `intel/auto.py`) and never takes one of its last four again. `satellite` looks through all places until one has a new clear picture.
+1. Pieces in `queue/` first. 2. Then a new forecast, then an assessment (at most two in 20 hours). 3. Then `signs`, `study`, `arms`, `fleet` and `score` take turns: 7 times in 10 the format with the most sends and saves per person
+reached, otherwise the one used longest ago, so it keeps learning. 4. Last a satellite picture, at most one a day. A format without anything new is passed over. If none has something, nothing goes out.
 
 ## Never (enforced by `intel/check.py`; a post that fails is not published)
 - Name the account (cniht) on a piece or in a caption (owner, 31 December 2026).
-- Set the viewer a guess or a quiz, on the screen or in the caption (owner, 31 December 2026: "it could be an intel or info reel"): no "What changed?", "Can you spot it?" or "Tell us". Say what is there and why it matters.
+- Ask the viewer anything, on the screen or in the caption (owner, 31 December 2026): no guess, no quiz, no question mark. Say what is there and why it matters.
+- State a forecast as certain, or without its basis, its range and its last day. Claim causes or intentions that no source gives. No "imminent", "confirmed", "proof", "will attack" and similar words.
+- Give an official's word as a finding, or a finding without naming who reported it.
 - Say something about a place that the picture does not show. The labels in `data/places.json` must stand on the thing itself, and every figure carries its date and source.
-- Predict, or claim damage, causes or intentions. No "imminent", "confirmed", "proof", "will attack" and similar words.
 - Show missing data as zero or as quiet. Post without a source line and a date. Use more than 5 hashtags. Make a reel below 720p or 30 fps (they are made at 1080p, 30 fps).
 - Post live positions, names or call signs of aircraft or ships. Post betting odds. Use a source that bans automated reading or commercial use.
 - Repeat a satellite picture or a post already published.

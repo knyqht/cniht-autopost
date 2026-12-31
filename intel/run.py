@@ -157,6 +157,8 @@ def on_request(state, cfg, now, save):
     """Pieces the owner asked for in intel.toml, each made once, at the next run."""
     for ask in cfg.get("asked", []):
         c, key = ask.split()[0], "asked " + ask
+        if ask.split()[1] > f"{now.astimezone(timezone.utc):%Y-%m-%d}":  # not before its day, so no try is wasted
+            continue
         if key in state.get("asked", []) or state["tries"].get(key, 0) >= TRIES:
             continue
         state["tries"][key] = state["tries"].get(key, 0) + 1

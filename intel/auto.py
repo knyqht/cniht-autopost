@@ -14,6 +14,8 @@ from . import analyse, collect
 from . import design as D
 
 PLACES = json.loads((collect.ROOT / "data" / "places.json").read_text("utf8"))
+# The counted topics, and more that are only looked up when a piece is made, so the counted ones keep their full history
+TOPICS = collect.TOPICS | {t: f"{t.lower()} (strike OR military)" for t in ("Israel", "Russia", "Venezuela", "Yemen")}
 
 
 class Skip(Exception):
@@ -32,7 +34,7 @@ def satellite(folder, now, state, handle):
     R = P.Size(True)
     W, H = R.W, R.H
     stop = time.monotonic() + 300  # a slow server must not hold up the hourly run
-    for p in order[:4]:
+    for p in order:  # all of them: some places stay under cloud for weeks
         if time.monotonic() > stop:
             raise Skip("satellite server too slow")
         b = S.box(p["lat"], p["lon"], p["km"], H / W)
@@ -68,7 +70,7 @@ def satellite(folder, now, state, handle):
 
 def timeline(topic):
     r = requests.get("https://api.gdeltproject.org/api/v2/doc/doc", headers=collect.UA, timeout=25,
-                     params={"query": collect.TOPICS[topic], "mode": "timelinevol", "format": "json", "timespan": "7d"})
+                     params={"query": TOPICS[topic], "mode": "timelinevol", "format": "json", "timespan": "7d"})
     r.raise_for_status()
     if not r.text.lstrip().startswith("{"):
         raise ValueError(r.text[:80])
@@ -77,15 +79,17 @@ def timeline(topic):
 
 
 def pick_topic(recs, state):
-    """The topic furthest from its week average that was not the subject of the last news post."""
-    last = max(((v["at"], k) for k, v in state["posted"].items() if k.startswith("news-")), default=("", ""))[1]
+    """The topic furthest from its week average, after leaving out the half that were the subject of a news piece most recently.
+    A topic without a count is taken as average; between equals, the one used longest ago goes first."""
+    used = {t: max((v["at"] for k, v in state["posted"].items() if k.startswith(f"news-{t}-")), default="") for t in TOPICS}
+    last = sorted(filter(used.get, used), key=used.get)[-(len(TOPICS) // 2):]
     best = {}
     for r in recs[-48:]:  # about a day
         s = r["signals"].get("news", {})
         if s.get("status") == "ok" and s["data"]["week_mean"]:
             best[s["data"]["topic"]] = abs(s["data"]["last_6h"] / s["data"]["week_mean"] - 1)
-    names = [t for t in collect.TOPICS if f"news-{t}-" not in last]
-    return sorted(names, key=lambda t: -best.get(t, -1))
+    usual = sum(best.values()) / len(best) if best else 0
+    return sorted((t for t in TOPICS if t not in last), key=lambda t: (-best.get(t, usual), used[t]))
 
 
 def news(folder, now, state, handle):

@@ -5,7 +5,8 @@ live = true
 autopost = false
 handle = ""  # nothing names the account on a piece or in a caption (owner, 31 December 2026)
 timezone = "Asia/Kolkata"
-# One piece a day from this time on. Approved pieces in queue/ go first (in name order); when the queue is empty, the
-# daily signal check goes out, once enough history exists.
-post_at = "19:30"
+# One normal piece from each of these times on. Approved pieces in queue/ go first (in name order), then the robot makes its own.
+post_at = ["07:30", "13:30", "19:30"]
+# Alert pieces come on top, at most this many in any 24 hours.
+alerts_a_day = 6
 api_version = "v23.0"

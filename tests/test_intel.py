@@ -73,7 +73,7 @@ class Alert(unittest.TestCase):
     def find(self, recs, posted=None, now=NOW):
         from intel import alert
         with mock.patch("builtins.print") as p:
-            got = alert.find(recs, {"posted": posted or {}, "tries": {}}, now)
+            got = alert.find(recs, {"posted": posted or {}, "tries": {}}, now, 3)
         self.assertFalse(p.called, p.call_args); return got and got[0]
     def pizza(self, level=2, busy=4, at="TUE DEC 29 07:45 ET", zero=0):
         v = {f"p{i}": 80 for i in range(busy)} | {f"z{i}": 0 for i in range(zero)}
@@ -153,7 +153,7 @@ class Alert(unittest.TestCase):
         h = history(20)
         self.assertIsNone(self.find(h + [rec(NOW, 19)])); self.assertIsNone(self.find(history(13) + [rec(NOW - timedelta(hours=1), 19), rec(NOW, 19)]))
         self.assertEqual(self.find(h + [rec(NOW - timedelta(minutes=30), 18), rec(NOW, 19)]), "alert-tanker-caribbean-and-florida-2026-12-29")
-    def test_three_a_day_at_most(self):
+    def test_no_more_a_day_than_allowed(self):
         old = {f"alert-x{i}": {"at": (NOW - timedelta(hours=i + 1)).isoformat()} for i in range(3)}
         self.assertIsNone(self.find([self.pizza()], old)); old.pop("alert-x0"); self.assertTrue(self.find([self.pizza()], old))
     def make(self, recs, shot=True):
@@ -163,7 +163,7 @@ class Alert(unittest.TestCase):
         never = mock.Mock(side_effect=AssertionError("not about the event"))
         with tempfile.TemporaryDirectory() as t, mock.patch.object(satellite, "newest_clear", never), mock.patch.object(footage, "find", never), mock.patch("builtins.print"), \
                 mock.patch.object(pieces, "reel", side_effect=pieces.reel) as made, mock.patch.object(pieces, "seconds", return_value=1), mock.patch.object(pieces, "screenshot", lambda u, m: [Image.new("RGB", (1080, 900), "#fff")] * 2 if shot else None):
-            t = Path(t); name, e = alert.find(recs, {"posted": {}, "tries": {}}, NOW); alert.build(e, recs, NOW, t, "@x")
+            t = Path(t); name, e = alert.find(recs, {"posted": {}, "tries": {}}, NOW, 3); alert.build(e, recs, NOW, t, "@x")
             return check.problems(t), (t / "caption.txt").read_text("utf8"), "reel" if (t / "reel.mp4").exists() else len(list(t.glob("slide-*.jpg"))), not never.called and len(made.call_args[0][1])
     WH = {"title": "Fact Sheet: Strike on Cuba", "url": "https://www.whitehouse.gov/x", "text": "Words of the house.", "at": NOW.isoformat(), "by": "The White House"}
     def test_statement_gets_what_exists_and_nothing_else(self):
@@ -294,9 +294,9 @@ class Typing(unittest.TestCase):
 
 
 class Run(unittest.TestCase):
-    CFG = {"live": True, "autopost": True, "handle": "@x", "timezone": "Asia/Kolkata", "post_at": "19:30", "api_version": "v"}
+    CFG = {"live": True, "autopost": True, "handle": "@x", "timezone": "Asia/Kolkata", "post_at": ["19:30"], "alerts_a_day": 3, "api_version": "v"}
 
-    def go(self, times, queue=(), formats=None, live=True, fail=False, caption=GOOD, old=None, autopost=True, recs=()):
+    def go(self, times, queue=(), formats=None, live=True, fail=False, caption=GOOD, old=None, autopost=True, recs=(), post_at=("19:30",)):
         """Run once per (day, hour); return the names published, in order."""
         from intel import run, auto
         names = []
@@ -331,7 +331,7 @@ class Run(unittest.TestCase):
                     mock.patch.object(run.track, "find", return_value=False), mock.patch.object(run.analyse, "load", return_value=recs), mock.patch.object(run, "tell") as tell, mock.patch("builtins.print"):
                 for d, h in times:
                     try:
-                        run.main(self.CFG | {"live": live, "autopost": autopost}, datetime(2026, 12, d, h, 35, tzinfo=run.ZoneInfo("Asia/Kolkata")))
+                        run.main(self.CFG | {"live": live, "autopost": autopost, "post_at": post_at}, datetime(2026, 12, d, h, 35, tzinfo=run.ZoneInfo("Asia/Kolkata")))
                     except SystemExit:
                         names.append("failed")
                 self.told = tell.call_count
@@ -339,6 +339,25 @@ class Run(unittest.TestCase):
     def test_off_never_posts(self): self.assertEqual(self.go([(29, 20)], ["a"], live=False), [])
     def test_first_now_then_one_a_day_in_order(self):
         self.assertEqual(self.go([(29, 15), (29, 20), (30, 10), (30, 19), (30, 20), (31, 21)], ["b", "a", "c"]), ["a", "b", "c"])
+    def test_one_piece_from_each_time(self):
+        three, old = ("07:30", "13:30", "19:30"), {"posted": {"a": "77"}, "tries": {}, "last_day": "2026-12-29"}
+        go = lambda times, **k: self.go(times, list("abcdefg"), old=old, post_at=three, **k)
+        self.assertEqual(go([(29, 20), (30, 6), (30, 7), (30, 8), (30, 13), (30, 18), (30, 19), (30, 23), (31, 2), (31, 7)]), ["b", "c", "d", "e"])  # an old state file: nothing more that day
+        self.assertEqual(go([(30, 14), (30, 15), (30, 20)]), ["b", "c"])  # a missed time is not made up for
+    def test_news_leaves_out_its_last_four_topics(self):
+        from intel import auto
+        names, st = set(auto.TOPICS), {"posted": {}}
+        for i in range(8):
+            t = auto.pick_topic([], st)[0]
+            self.assertNotIn(t, [k.split("-")[1] for k in list(st["posted"])[-4:]]); st["posted"][f"news-{t}-{i}"] = {"at": f"2026-12-{10 + i}"}
+        self.assertEqual({k.split("-")[1] for k in st["posted"]}, names)
+    def test_cloudy_places_never_block_the_others(self):
+        from intel import auto, satellite as S
+        asked, clear = [], S.box(*(auto.PLACES[-1][k] for k in ("lat", "lon", "km")), 1920 / 1080)
+        with mock.patch.object(S, "newest_clear", side_effect=lambda b, *_: asked.append(b) or (b == clear and {"at": "2026-12-01T00:00", "url": "u"} or None)), \
+                mock.patch.object(S, "picture", side_effect=KeyError("reached")), self.assertRaises(KeyError):
+            auto.satellite(Path("."), NOW, {"posted": {}}, "")
+        self.assertIn(clear, asked)
     def test_robot_takes_over_and_alternates(self):
         n = self.go([(28, 20), (29, 20), (30, 20), (31, 20)], ["a"], {"news": GOOD, "satellite": GOOD})
         self.assertEqual(n[0], "a"); self.assertNotEqual(n[1][:4], n[2][:4]); self.assertNotEqual(n[2][:4], n[3][:4])

@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 from . import analyse, collect, design as D, pieces as P
 from .collect import SOURCES
 
-FRESH, A_DAY, STRONG = timedelta(hours=12), 3, 4.0
+FRESH, STRONG = timedelta(hours=12), 4.0
 ET = ZoneInfo("America/New_York")
 # what a statement is about, and the watched region it belongs to (only `footage.py` needs the region, and alerts do not use it now)
 TOPICS = {"cuba": ("cuban?s?", "Caribbean and Florida"), "venezuela": ("venezuelan?s?", "Northern South America"), "iran": ("iran(ian)?s?", "Middle East"),
@@ -171,12 +171,12 @@ def advisory(recs, now):
 FINDERS = (explosion, official, fighting, pizza, airspace, signal, advisory)  # most important first
 
 
-def find(recs, state, now):
-    """The first event worth a piece that was not used already, as (name, event), or None."""
+def find(recs, state, now, a_day):
+    """The first event worth a piece that was not used already, as (name, event), or None. `a_day`: how many alerts 24 hours may hold."""
     if not recs:
         return None
     past = {n: datetime.fromisoformat(p["at"]) for n, p in state["posted"].items() if n.startswith("alert-")}
-    if sum(now - t < timedelta(hours=24) for t in past.values()) >= A_DAY:
+    if sum(now - t < timedelta(hours=24) for t in past.values()) >= a_day:
         return None
     for f in FINDERS:
         try:

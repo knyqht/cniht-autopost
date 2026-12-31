@@ -1,5 +1,5 @@
-"""Twice an hour: collect, track results, hand over an alert piece at once if something stands out, and from post_at the
-day's normal piece (or post them, if autopost is on). Rules: intel/ROBOT.md.  python -m intel.run
+"""Twice an hour: collect, track results, hand over an alert piece at once if something stands out, and one
+normal piece from each time in post_at (or post them, if autopost is on). Rules: intel/ROBOT.md.  python -m intel.run
 
 queue/NAME/ holds an approved piece: caption.txt plus reel.mp4, or slide-1.jpg, slide-2.jpg... It is published as is.
 """
@@ -26,11 +26,13 @@ def done(entry, cfg):
 
 
 def due(now, state, cfg):
-    """Once a day from post_at; the very first piece goes out straight away."""
+    """The time in post_at whose piece is still to be made, as "2026-12-31 19:30", or None. A time that found nothing is dropped when the next one comes.
+    The very first piece goes out straight away."""
+    today, last = f"{now:%Y-%m-%d}", state["last_day"]
+    slot = max((f"{today} {t}" for t in cfg["post_at"] if t <= f"{now:%H:%M}"), default=None)
     if not any(done(p, cfg) for n, p in state["posted"].items() if not n.startswith("alert-")):
-        return True
-    h, m = map(int, cfg["post_at"].split(":"))
-    return state["last_day"] != f"{now:%Y-%m-%d}" and (now.hour, now.minute) >= (h, m)
+        return slot or today + " 00:00"
+    return slot if slot and last != today and last < slot else None  # only a date: from when there was one piece a day
 
 
 def next_piece(state, cfg):
@@ -124,7 +126,7 @@ def hand_over(name, folder, queued, state, cfg, now, save, urgent=False):
 def instant(state, cfg, now, save):
     """Something stands out in the newest readings: make and hand over its piece straight away."""
     recs = analyse.load()
-    found = alert.find(recs, state, now.astimezone(timezone.utc))
+    found = alert.find(recs, state, now.astimezone(timezone.utc), cfg["alerts_a_day"])
     if not found:
         return
     name, event = found
@@ -159,21 +161,22 @@ def main(cfg=CFG, now=None):
         return print("collected; posting is switched off")
     try:
         instant(state, cfg, now, save)
-    except Exception as e:  # must never stop the daily piece
+    except Exception as e:  # must never stop the normal piece
         print("alert failed:", type(e).__name__, e)
-        tell("Intel alert broke", f"{type(e).__name__}. The daily piece is not affected.", "warning")
-    if not due(now, state, cfg):
+        tell("Intel alert broke", f"{type(e).__name__}. The normal pieces are not affected.", "warning")
+    slot = due(now, state, cfg)
+    if not slot:
         return print("collected; nothing due")
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         made = make(tmp, now, state, cfg)
         if not made:
             if now.hour >= 23:
-                tell("Intel: no post today", "No format had good enough data. It will try again tomorrow.", "zzz")
+                tell("Intel: no evening piece", "No format had good enough data. It will try again tomorrow.", "zzz")
             return
         name, folder, queued = made
         if not hand_over(name, folder, queued, state, cfg, now, save):
             sys.exit("failed: " + name)
-    state["last_day"] = today
+    state["last_day"] = slot
     save()
 
 

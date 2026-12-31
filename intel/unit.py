@@ -246,7 +246,7 @@ def asked(folder, now, state, handle, c, within=14):
     end = now + timedelta(days=within)
     text = f"A US strike on {named(c)} by {day(end)}"
     ev = brain.about(c, recs, w, now)
-    a = brain.assess(ev, f"{named(c)}. The question: {text}", now, think, ask=(text, day(end, False)))
+    a = brain.assess(ev, f"{named(c)}. The question: {text}", now, think, tries=5, ask=(text, day(end, False)))
     if not a:
         raise Skip("no forecast that holds up")
     lo, hi = next((x, y) for word, x, y in forecast.ranges() if word == brain.chance(a["judgement"]))

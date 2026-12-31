@@ -353,7 +353,8 @@ This time the owner asked one question, given in "state". Answer only that. Thes
 - Use only items that bear on whether the US will use force against this state in that time: forces moved or ready, refuelling planes, carriers, strikes and attacks of the last days, talks, deadlines, warnings. Ignore every other item, however striking.
 - "judgement": a forecast for that question, with exactly one of these chances: almost no chance, very unlikely, unlikely, roughly even, likely, very likely, almost certain. It must name the last day, DAY. Example: "A US strike on X by DAY is unlikely."
 - "ids" for the judgement: the items that weigh most, for and against. Newer items weigh more than old ones.
-- "why": at least one reason must speak against your forecast. "markers": what would raise or lower the chance before the last day.
+- "why": at least one reason must speak against your forecast. It too must rest on evidence, such as a low count of refuelling planes, never only on items of the kind claim: what a leader says goes in "claim".
+- Use only names and numbers that stand in the items. "markers": what would raise or lower the chance before the last day.
 - "worth" is false only if there are no recent items on this question."""
 CHANCE = re.compile("|".join(w for _, w in sorted(forecast.WORDS, key=lambda x: -len(x[1]))), re.I)  # the longer words first: "very unlikely" before "unlikely"
 
@@ -437,7 +438,7 @@ def assess(ev, state, now, think, tries=3, ask=None):
                 bad = ["the check of the statements against the items could not be read; write shorter, simpler statements"]
         if not bad:
             return a
-        print("assessment: to correct:", len(bad))  # the words themselves stay out of the public log
+        print("assessment: to correct:", len(bad), "|", "; ".join(re.sub(r"'.*'|:.*", "", b)[:70] for b in bad))  # which rule only; the words themselves stay out of the public log
         talk[2:] = [{"role": "assistant", "content": text}, {"role": "user", "content": "Correct this and send the whole JSON again: " + "; ".join(bad[:8]) + "."}]
     return None
 

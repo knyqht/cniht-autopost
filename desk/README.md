@@ -9,6 +9,8 @@ The context is never printed. The robot reads it, writes the headline (if left e
   and answers the owner in one to three sentences what it did and could not do. A graph is animated from its own pixels (`moving`): its data is hidden and appears again, nothing is redrawn.
   A change is a new version beside the old one (`items/ID/edit`, `again`); if it fails, the old piece stays. For this the files sent for a piece stay locked until 2 days after sending, not only until it is made.
 - `items/ID/think` in `worker.js` is the robot's writer: a language model on Workers AI (free up to a daily limit; Cloudflare keeps nothing and trains on nothing), only for an open job. With an edit it also gets small copies of the files.
+- The reserve list folds open under `Saved items`: a small preview, a title the owner can change, and `Use in a piece`, which copies the item into the piece being written (several can be used). Title and previews
+  are kept locked in the item's note (`see`); older items get their previews the first time the list is opened. They leave the tab with every wipe. `Put in reserve only` under new files saves each as an item of its own and nothing else.
 - `Meme from my reserve`: the owner writes an idea, and `find` in `index.html` opens the reserve in the tab, asks the model which files fit (`api/find`), and sends copies of them as a normal meme order.
   The robot itself still cannot open the reserve. So that pictures without notes can be found, the model looks once at a small copy of each (`api/look`); what it saw is kept locked with the item (`see`).
   Files marked as someone else's, or not marked at all, are neither looked at nor picked.

@@ -453,8 +453,8 @@ def info(a, S, w, said, recs, now, tmp):
 
 
 def problems(folder, is_meme):
-    """The robot's own gate. The words may hold a brace or the word None, and a meme makes no claims. One picture is enough."""
-    skip = r"unfilled" + (r"|banned|no source|no date" if is_meme else "")
+    """The robot's own gate. The words may hold a brace, the word None or a question of the owner's, and a meme makes no claims. One picture is enough."""
+    skip = r"unfilled|quiz" + (r"|banned|no source|no date" if is_meme else "")
     bad = [p for p in check.problems(folder) if not re.match(skip, p)]
     one = [check.size(s) for s in folder.glob("slide-*.jpg")] == [(1080, 1350)]
     return [p for p in bad if not (one and p.startswith("slides"))]

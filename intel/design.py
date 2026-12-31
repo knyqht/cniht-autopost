@@ -96,10 +96,14 @@ def wrap(text, f, width):
     return out
 
 
+SAID = set()  # the words put on a piece since the last check; check.py reads them
+
+
 def write(im, xy, text, size, width, kind="bold", fill=None, gap=1.18, hot=(), shown=None, role="text"):
     """Draw wrapped text and return the y below it. Words listed in `hot` are drawn in the highlight colour.
     `role`: "headline", "text", or "stamp" for the date under a headline; the owner's wishes in LOOK go by it.
     `shown`: only this many letters so far, with a cursor behind them; every letter already stands where it will stay."""
+    SAID.add(text)
     d, f = ImageDraw.Draw(im), font(kind, size)
     left = 10 ** 9 if shown is None else shown
     x, y = xy
@@ -133,6 +137,7 @@ def write(im, xy, text, size, width, kind="bold", fill=None, gap=1.18, hot=(), s
 
 def chip(im, xy, text, size, width=0):
     """Label on a solid block, for use over photos. With a width it is centred when the headline is."""
+    SAID.add(text)
     d, f = ImageDraw.Draw(im), font("mono", size)
     x, y = xy
     if width and LOOK.get("headline", {}).get("align") == "center":

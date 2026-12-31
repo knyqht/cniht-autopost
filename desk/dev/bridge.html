@@ -14,7 +14,7 @@ const env = { STORE, OWNERS: "owner@example.test", ROBOT_KEY: "test-robot", DESK
   AI: { run: async (_, { messages, response_format: f }) => ({ choices: [{ message: { content: JSON.stringify(answers[f.json_schema.name](messages.at(-1)?.content)) } }] }) } };
 // The stand-in for the model: it "sees" the size of the picture, and finds what shares a word of four letters or more with the idea.
 const answers = window.answers = {
-  piece: c => ({ headline: "Test headline", points: ["A test point."], lines: c ? JSON.parse(c).files.map(() => "") : [], caption: "A test caption." }),
+  piece: c => ({ headline: "Test headline", points: ["A test point."], lines: c ? JSON.parse(c[0].text || c).files.map(() => "") : [], caption: "A test caption.", reply: "A test reply.", look: {} }),
   look: c => ({ seen: "a test picture of " + c[1].image_url.url.length + " letters" }),
   find: c => { const { idea, reserve } = JSON.parse(c), w = idea.toLowerCase().match(/[a-z]{4,}/g) || []; return { picks: [...reserve.filter(r => w.some(x => (r.notes + " " + r.shows).toLowerCase().includes(x))).map(r => r.n), 999, -1] }; },
 };

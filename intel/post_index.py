@@ -15,7 +15,7 @@ EP, N, MID, DAYS = S["episodes"], len(S["episodes"]), S["midday"], S["days"]
 COUNT = [sum(e["hour"] == h for e in EP) for h in range(24)]
 LUNCH = set(range(10, 15))
 PHOTO = ROOT / "assets" / "photos" / "pentagon-usgs.jpg"
-HANDLE = "@cniht"
+HANDLE = ""
 SRC = "Data: Pentagon Pizza Alert"
 
 CAPTION = f"""Does the Pentagon Pizza Index work? We counted.

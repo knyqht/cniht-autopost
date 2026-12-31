@@ -1,5 +1,5 @@
 # Your Instagram handle, shown as a small watermark on every image/reel.
-handle = "@cniht"
+handle = ""  # no account name on the pieces (owner, 31 December 2026)
 # Character look: "blocky" (toy-figure avatar) or "detailed" (low-poly human).
 character_style = "blocky"
 # Scene style: "2d" (pixel landscapes, no character) or "3d" (low-poly scenes with the character).

@@ -273,56 +273,143 @@ while when where who what why how many most more some any all every even only st
 august september october november december monday tuesday wednesday thursday friday saturday sunday state states government officials intelligence evidence reports reported analysts experts none there here""".split())
 
 
-def faults(a, ev, state):
-    """What is wrong with an assessment, told in a way the model can correct. Empty when every check passes."""
-    out, by = [], {x["id"]: x for x in ev}
-    why, marks = a["why"], a["markers"]
-    parts = {"judgement": (a["judgement"], 16), "claim": (a["claim"], 16), "other": (a["other"], 22), **{f"why {i}": (x["text"], 17) for i, x in enumerate(why, 1)},
-             **{f"marker {i} sign": (x["sign"], 10) for i, x in enumerate(marks, 1)}, **{f"marker {i} means": (x["means"], 9) for i, x in enumerate(marks, 1)}}
+class Fault(str):
+    """What is wrong, in words the model can act on. `part`: the one text it is about, or None when it is about the whole."""
+    def __new__(cls, text, part=None):
+        f = super().__new__(cls, text)
+        f.part = part
+        return f
+
+
+def pieces(a):
+    """Every text of an assessment by name, with the most words it may have. The caption has a rule of its own."""
+    return {"judgement": (a["judgement"], 16), "claim": (a["claim"], 16), "other": (a["other"], 22), **{f"why {i}": (x["text"], 17) for i, x in enumerate(a["why"], 1)},
+            **{f"marker {i} {k}": (x[k], most) for i, x in enumerate(a["markers"], 1) for k, most in (("sign", 10), ("means", 9))}, "caption": (a["caption"], 999)}
+
+
+def split(t):
+    """The sentences of a text, also across paragraphs."""
+    return [s for s in re.split(r"(?<=[.!?])(?<!\b[A-Z]\.)(?<!\bMr\.)(?<!\bDr\.)(?<!\bSt\.)(?<!\bNo\.)(?<!\bMrs\.)(?<!\bGen\.)(?<!\bAdm\.)(?<!\bCol\.)(?<!\bSen\.)(?<!\bRep\.)(?<!\bGov\.)\s+|\n+", t.strip()) if s]
+
+
+def slips(ev, state):
+    """A check of single sentences against the evidence: sentence -> the rules it breaks."""
+    given = " ".join((state, *(f"{x['text']} {x['by']} {x['root']} {x['day']}" for x in ev)))
+    numbers = set(re.findall(r"\d+(?:[.,]\d+)*", given))
+    have = set(re.findall(r"[^\W\d_]+", re.sub(r"['\u2019]s?\b", "", given).lower()))
+    flat = lambda t: re.findall(r"[^\W_]+", t.lower())
+    # records, own counts and past cases are lines the robot wrote itself: repeating those copies nobody
+    texts = [f" {' '.join(flat(x['text']))} " for x in ev if x["kind"] not in ("record", "sensor", "case")]
+
+    def look(s):
+        out = []
+        if new := set(re.findall(r"\d+(?:[.,]\d+)*", s)) - numbers:
+            out.append(("these numbers are not in the evidence", ", ".join(sorted(new))))
+        odd = {n for n in re.findall(r"(?<!^)\b[A-Z][^\W\d_]+", plainly_keep(s)) if n.lower() not in have | FREE and n.lower().rstrip("s") not in have}
+        if odd:
+            out.append(("these names are not in the evidence", ", ".join(sorted(odd))))
+        if "?" in s:
+            out.append(("no questions", "say it as a statement"))
+        if re.search(r"#|https?:|www\.", s) or "cniht" in s.lower():
+            out.append(("no hashtags, links or account names", "leave them out"))
+        if hit := re.search(rf"\b({check.BANNED})\b", s, re.I):
+            out.append(("do not use the words", f"{hit[0]}; say it another way"))
+        if sign := re.search(r"[^\n\x20-\x7e\u00a0-\u017f\u2013\u2014\u2018\u2019\u201c\u201d\u2026\u20ac]", s):
+            out.append(("Latin letters only", f"without the sign {sign[0]}"))
+        p = flat(s)
+        if copy := next((" ".join(p[k:k + 8]) for k in range(len(p) - 7) if any(f" {' '.join(p[k:k + 8])} " in t for t in texts)), None):
+            out.append(("it copies eight or more words in a row from an item: use your own words", f"for '{copy}'"))
+        return out
+    return look
+
+
+def faults(a, ev, state, ask=None):
+    """What is wrong with an assessment, told in a way the model can correct, each with the text it is about. Empty when every check passes."""
+    out, by, look = [], {x["id"]: x for x in ev}, slips(ev, state)
+    add = lambda text, part=None: out.append(Fault(text, part))
+    why, parts = a["why"], pieces(a)
     for k, (t, most) in parts.items():
         if not t and k != "claim":
-            out.append(f"{k} is empty")
+            add(f"{k} is empty", k)
         if len(t.split()) > most:
-            out.append(f"{k} has {len(t.split())} words, at most {most - 2} are allowed")
-    if not 3 <= len(why) <= 4 or len(marks) != 3:
-        out.append("why needs 3 or 4 items and markers exactly 3")
+            add(f"{k} has {len(t.split())} words, at most {most - 2} are allowed", k)
+        for s in split(t):
+            for rule, more in look(s):
+                add(f"{rule} ({k}): {more}, in the sentence \"{s}\"", k)
+    if not 3 <= len(why) <= 4 or len(a["markers"]) != 3:
+        add("why needs 3 or 4 items and markers exactly 3")
     if not 45 <= len(a["caption"].split()) <= 130:
-        out.append("the caption needs 60 to 110 words")
-    if unknown := sorted({i for i in (*a["ids"], *a["claim_ids"], *(i for x in why for i in x["ids"])) if i not in by}):
-        out.append(f"these ids do not exist: {', '.join(unknown)}")
+        add("the caption needs 60 to 110 words", "caption")
+    held = {"judgement": a["ids"], "claim": a["claim_ids"], **{f"why {i}": x["ids"] for i, x in enumerate(why, 1)}}
+    lost = False
+    for k, ids in held.items():
+        if unknown := sorted({i for i in ids if i not in by}):
+            lost = True
+            add(f"these ids do not exist ({k}): {', '.join(unknown)}", k)
+    if lost:
         return out
-    if any(not x["ids"] for x in why):
-        out.append("every reason needs the ids it comes from")
+    for k, ids in held.items():
+        if k.startswith("why") and not ids:
+            add(f"every reason needs the ids it comes from ({k})", k)
+        if k.startswith("why") and ids and all(by[i]["kind"] == "claim" for i in ids):
+            add(f"a reason must not rest only on a claim ({k})", k)
     if len(sources(by[i] for i in a["ids"])) < 2:
-        out.append("the judgement must rest on evidence from at least two different sources, not on claims")
+        add("the judgement must rest on evidence from at least two different sources, not on claims", "judgement")
     if confidence(a, ev)[0] == "low":
-        out.append("the judgement and the reasons together need three different sources, or two sources and two kinds of evidence")
-    if any(all(by[i]["kind"] == "claim" for i in x["ids"]) for x in why if x["ids"]):
-        out.append("a reason must not rest only on a claim")
+        add("the judgement and the reasons together need three different sources, or two sources and two kinds of evidence")
     if a["claim"] and not any(by[i]["kind"] == "claim" or SPOKE.search(by[i]["text"]) for i in a["claim_ids"]):
-        out.append("the claim needs the id of an item in which an official says it")
-    words = ". ".join((*(t.rstrip(".") for t, _ in parts.values() if t), a["caption"]))
-    given = " ".join((state, *(f"{x['text']} {x['by']} {x['root']} {x['day']}" for x in ev)))
-    if new := set(re.findall(r"\d+(?:[.,]\d+)*", words)) - set(re.findall(r"\d+(?:[.,]\d+)*", given)):
-        out.append(f"these numbers are not in the evidence: {', '.join(sorted(new))}")
-    plainly = lambda t: re.sub(r"['\u2019]s?\b", "", t).lower()
-    have = set(re.findall(r"[^\W\d_]+", plainly(given)))
-    odd = {n for n in re.findall(r"(?<![.!?] )(?<!^)\b[A-Z][^\W\d_]+", plainly_keep(words)) if n.lower() not in have | FREE and n.lower().rstrip("s") not in have}
-    if odd:
-        out.append(f"these names are not in the evidence: {', '.join(sorted(odd))}")
-    if "?" in words:
-        out.append("no questions")
-    if re.search(r"#|https?:|www\.", words) or "cniht" in words.lower():
-        out.append("no hashtags, links or account names")
-    if hit := re.search(rf"\b({check.BANNED})\b", words, re.I):
-        out.append(f"do not use the words '{hit[0]}' anywhere, also not in the caption: rewrite that sentence without them")
-    if re.search(r"[^\n\x20-\x7e\u00a0-\u017f\u2013\u2014\u2018\u2019\u201c\u201d\u2026\u20ac]", words):
-        out.append("Latin letters only")
-    flat = lambda t: re.findall(r"[^\W_]+", t.lower())
-    texts = [f" {' '.join(flat(x['text']))} " for x in ev]
-    if any(f" {' '.join(p[k:k + 8])} " in t for p in (flat(t) for t in (*(t for t, _ in parts.values()), a["caption"])) for k in range(len(p) - 7) for t in texts):
-        out.append("it copies eight or more words in a row from an item: use your own words")
+        add("the claim needs the id of an item in which an official says it", "claim")
+    if ask and not (chance(a["judgement"]) and ask[1] in a["judgement"]):
+        add(f"the judgement needs exactly one of the listed chances and the last day, {ask[1]}", "judgement")
     return out
+
+
+def merge(old, new, parts):
+    """The old assessment with only the named texts taken from the new one, so that what was right stays as it was."""
+    a = json.loads(json.dumps(old))
+    if len(new["why"]) != len(old["why"]) or len(new["markers"]) != len(old["markers"]):
+        return new
+    for k in parts:
+        name, _, rest = k.partition(" ")
+        if name == "why":
+            a["why"][int(rest) - 1] = new["why"][int(rest) - 1]
+        elif name == "marker":
+            n = int(rest.split()[0]) - 1
+            a["markers"][n] = new["markers"][n]
+        else:
+            a[name] = new[name]
+            if name in ("judgement", "claim"):
+                key = "ids" if name == "judgement" else "claim_ids"
+                a[key] = new[key]
+    return a
+
+
+LEANS = re.compile(r"(But|However|This|These|Those|That|It|They|He|She|Still|Yet|Also|And|So|Such|Instead|Both)\b")
+
+
+def mend(a, bad, ev, state, ask=None):
+    """The last resort: leave out what still breaks a rule, where the piece can stand without it. Nothing is ever let through or reworded.
+    Returns (the assessment, the faults that stay)."""
+    a, left, look = json.loads(json.dumps(a)), [], slips(ev, state)
+    for k in sorted({f.part or "" for f in bad}, reverse=True):  # the last reason first, so the numbers of the others hold
+        mine = [f for f in bad if (f.part or "") == k]
+        if k == "caption":
+            keep, cut = [], False
+            for para in a["caption"].split("\n"):
+                line = []
+                for s in split(para):
+                    cut = bool(look(s)) or cut and bool(LEANS.match(s))  # a sentence that leans on one left out goes with it
+                    if not cut:
+                        line.append(s)
+                keep.append(" ".join(line))
+            a["caption"] = re.sub(r"\n{3,}", "\n\n", "\n".join(keep)).strip()
+        elif k == "claim":
+            a["claim"], a["claim_ids"] = "", []
+        elif k.startswith("why") and len(a["why"]) > 3 and not ask:  # a forecast keeps its reason against
+            del a["why"][int(k[4:]) - 1]
+        else:
+            left += mine
+    return a, left
 
 
 def plainly_keep(t):
@@ -407,7 +494,8 @@ POSTURE = re.compile(r"\b(strikes?|attacks?|carriers?|warships?|tankers?|refuel\
 
 
 def assess(ev, state, now, think, tries=3, ask=None):
-    """The model's assessment of the evidence after all checks, or None when there is nothing worth saying or it cannot be written cleanly."""
+    """The model's assessment of the evidence after all checks, or None when there is nothing worth saying or it cannot be written cleanly.
+    A text that breaks a rule is written again by itself; those that passed stay as they are."""
     if len(sources(ev)) < 2:
         return None
     slim = [{"id": x["id"], "kind": x["kind"], "by": x["root"], "day": x["day"], "text": x["text"]} for x in ev]
@@ -416,32 +504,48 @@ def assess(ev, state, now, think, tries=3, ask=None):
     verify = VERIFY + ("\nStatement 1 is a forecast. It is good if its items bear on the question and make that chance reasonable." if ask else "")
     talk = [{"role": "system", "content": guide}, {"role": "user", "content": given}]
     load = lambda text: json.loads(text[text.index("{"):text.rindex("}") + 1])
+    a, bad, sound = None, [], set()
+
+    def covered(a):
+        """The statements that say more than their items do. One that was found good is not asked about again."""
+        said = [("judgement", a["judgement"], a["ids"]), *((f"why {i}", x["text"], x["ids"]) for i, x in enumerate(a["why"], 1))] + ([("claim", a["claim"], a["claim_ids"])] if a["claim"] else [])
+        said = {n: s for n, s in enumerate(said, 1) if (s[1], *s[2]) not in sound}
+        if not said:
+            return []
+        use = {i for s in said.values() for i in s[2]}
+        try:
+            verdict = load(think([{"role": "system", "content": verify}, {"role": "user", "content": json.dumps({"evidence": [x for x in slim if x["id"] in use],
+                "statements": [{"n": n, "text": t, "ids": ids} for n, (_, t, ids) in said.items()]}, ensure_ascii=False)}], True))["bad"]
+            wrong = {b["n"]: Fault(f"a statement is not covered by its items ({said[b['n']][0]}): {b['why']}, in \"{said[b['n']][1]}\"", said[b["n"]][0]) for b in verdict}
+        except (ValueError, KeyError, TypeError):
+            return [Fault("the check of the statements against the items could not be read; write shorter, simpler statements")]
+        sound.update((s[1], *s[2]) for n, s in said.items() if n not in wrong)
+        return list(wrong.values())
+
     for n in range(tries):
         try:
-            text = think(talk)
-            got = load(text)
+            got = load(think(talk))
             if got.get("worth") is False:
                 print("assessment: the model sees nothing worth saying")
                 return None
-            a = tidy(got)
+            new = tidy(got)
         except (ValueError, KeyError, TypeError, AttributeError):  # not the JSON that was asked for
             continue
-        bad = faults(a, ev, state)
-        if ask and not (chance(a["judgement"]) and ask[1] in a["judgement"]):
-            bad.append(f"the judgement needs exactly one of the listed chances and the last day, {ask[1]}")
+        a = merge(a, new, {f.part for f in bad}) if a and all(f.part for f in bad) else new
+        last, bad = n == tries - 1, faults(a, ev, state, ask)
+        if bad and last:
+            a, left = mend(a, bad, ev, state, ask)
+            bad = left or faults(a, ev, state, ask)
         if not bad:
-            said = [{"n": 1, "text": a["judgement"], "ids": a["ids"]}, *({"n": i, "text": x["text"], "ids": x["ids"]} for i, x in enumerate(a["why"], 2))]
-            said += [{"n": 9, "text": a["claim"], "ids": a["claim_ids"]}] if a["claim"] else []
-            use = {i for s in said for i in s["ids"]}
-            try:
-                verdict = load(think([{"role": "system", "content": verify}, {"role": "user", "content": json.dumps({"evidence": [x for x in slim if x["id"] in use], "statements": said}, ensure_ascii=False)}], True))["bad"]
-                bad = [f"statement '{next(s['text'] for s in said if s['n'] == b['n'])}' is not covered by its items: {b['why']}" for b in verdict]
-            except (ValueError, KeyError, TypeError, StopIteration):
-                bad = ["the check of the statements against the items could not be read; write shorter, simpler statements"]
+            bad = covered(a)
+            if bad and last:
+                a, left = mend(a, bad, ev, state, ask)
+                bad = left or faults(a, ev, state, ask)
         if not bad:
             return a
-        print("assessment: to correct:", len(bad), "|", "; ".join(re.sub(r"'.*'|:.*", "", b)[:70] for b in bad))  # which rule only; the words themselves stay out of the public log
-        talk[2:] = [{"role": "assistant", "content": text}, {"role": "user", "content": "Correct this and send the whole JSON again: " + "; ".join(bad[:8]) + "."}]
+        print("assessment: to correct:", len(bad), "|", "; ".join(b.split(":")[0][:80] for b in bad))  # which rule only; the words themselves stay out of the public log
+        talk[2:] = [{"role": "assistant", "content": json.dumps(a | {"worth": True}, ensure_ascii=False)},
+                    {"role": "user", "content": "Send the whole JSON again. Change only what is named here and leave every other text exactly as it is:\n- " + "\n- ".join(bad[:10])}]
     return None
 
 

@@ -30,9 +30,15 @@
    "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/04-pizza-index-reel.zip",
    "kind": "reel",
    "first": "Does the Pentagon Pizza Index work? We counted."
+  },
+  "satellite-hormuz-2026-12-25": {
+   "at": "2026-12-31T14:39:04+00:00",
+   "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/satellite-hormuz-2026-12-25.zip",
+   "kind": "reel",
+   "first": "Bandar Abbas, Strait of Hormuz, seen from space on 25 December 2026, and 27 days earlier."
   }
  },
  "tries": {},
- "last_day": "2026-12-30",
+ "last_day": "2026-12-31",
  "last_report": ""
 }

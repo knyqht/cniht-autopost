@@ -24,5 +24,14 @@
   "text": "The US flight ban over part of Cuba is renewed when notice A0064/26 ends",
   "asked": "2026-12-31T18:07+00:00",
   "outcome": null
+ },
+ "asked-iran-2026-12-31": {
+  "kind": "strike",
+  "country": "iran",
+  "p": 0.33,
+  "by": "2027-01-14T18:19+00:00",
+  "text": "A US strike on Iran by 14 January 2027",
+  "asked": "2026-12-31T18:19+00:00",
+  "outcome": null
  }
 }

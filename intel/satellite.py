@@ -5,6 +5,7 @@ Credit line required on every use: "Contains modified Copernicus Sentinel data <
 """
 from __future__ import annotations
 
+import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from math import cos, radians
@@ -14,7 +15,7 @@ import rasterio
 import requests
 from PIL import Image
 from rasterio.enums import Resampling
-from rasterio.warp import transform_bounds
+from rasterio.warp import transform, transform_bounds
 from rasterio.windows import from_bounds
 
 API = "https://earth-search.aws.element84.com/v1/search"
@@ -84,6 +85,14 @@ def hole(im):
 def picture(p, bbox, w, h):
     a = _read(p["url"], bbox, (w, h))
     return Image.fromarray(np.moveaxis(a[:3], 0, -1).astype("uint8"))
+
+
+def spots(p, bbox, points):
+    """Where points (latitude, longitude) stand in that picture, as shares of its width and height. The pass's id names its map grid, as in S2B_40RDR_..."""
+    zone, band = re.match(r"[^_]+_(\d+)([A-Z])", p["id"]).groups()
+    grid = f"EPSG:32{6 if band >= 'N' else 7}{int(zone):02d}"
+    w, s, e, n = transform_bounds("EPSG:4326", grid, *bbox)
+    return [((x - w) / (e - w), (n - y) / (n - s)) for x, y in zip(*transform("EPSG:4326", grid, *zip(*((lon, lat) for lat, lon in points))))]
 
 
 if __name__ == "__main__":

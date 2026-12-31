@@ -25,7 +25,7 @@ def day(d):
 
 
 def satellite(folder, now, state, handle):
-    """Reel: the newest clear pass of the next place in line, and how it differs from a clear one at least 20 days earlier. The place is the subject here."""
+    """Reel: the newest clear picture of the next place in line, the names of what it shows, and dated facts from named sources. It informs and never asks."""
     from . import pieces as P, satellite as S
     seen = state["posted"]
     order = sorted(PLACES, key=lambda p: max((v["at"] for k, v in seen.items() if k.startswith(f"satellite-{p['id']}-")), default=""))
@@ -36,34 +36,34 @@ def satellite(folder, now, state, handle):
         if time.monotonic() > stop:
             raise Skip("satellite server too slow")
         b = S.box(p["lat"], p["lon"], p["km"], H / W)
-        span = lambda x, y: (f"{now - timedelta(x):%Y-%m-%d}", f"{now - timedelta(y):%Y-%m-%d}")
         try:
-            a = S.newest_clear(b, *span(14, 0))
-            if not a or f"satellite-{p['id']}-{a['at'][:10]}" in seen:
-                continue
-            t2 = datetime.fromisoformat(a["at"])
-            o = S.newest_clear(b, f"{t2 - timedelta(90):%Y-%m-%d}", f"{t2 - timedelta(20):%Y-%m-%d}")
+            a = S.newest_clear(b, f"{now - timedelta(14):%Y-%m-%d}", f"{now:%Y-%m-%d}")
         except requests.RequestException:
             continue
-        if o:
+        if a and f"satellite-{p['id']}-{a['at'][:10]}" not in seen:
             break
     else:
-        raise Skip("no clear satellite pair")
-    t1 = datetime.fromisoformat(o["at"])
-    apart = (t2.date() - t1.date()).days  # calendar days, to match the dates shown
-    big, before = S.picture(a, b, round(W * 1.15), round(H * 1.15)), S.picture(o, b, W, H)
-    if any(S.hole(im) > .01 for im in (big, before)):
+        raise Skip("no clear satellite picture")
+    at = datetime.fromisoformat(a["at"])
+    big = S.picture(a, b, round(W * 1.15), round(H * 1.15))
+    if S.hole(big) > .01:
         raise Skip(f"part of the {p['id']} picture is missing")
-    src, now_at, then_at = f"Copernicus Sentinel data {t2.year}", day(t2).upper(), day(t1).upper()
-    P.reel(folder, [P.space(R, src, handle, big, now_at, p["name"], f"Seen from space on {day(t2)}"),
-                    P.text(R, src, handle, "WHY THIS PLACE", p["why"]),
-                    P.compare(R, src, handle, (before, then_at), (big.resize((W, H), Image.LANCZOS), now_at), "What changed?", f"{apart} days apart, the same place")], R)
+    src, date, facts = f"Copernicus Sentinel data {at.year}", day(at).upper(), [t for t, _ in p["facts"]]
+    marks = [(m[0], *xy) for m, xy in zip(p["marks"], S.spots(a, b, [m[1:] for m in p["marks"]]))]
+    P.reel(folder, [P.space(R, src, handle, big, date, p["name"], p["where"]), P.named(R, src, handle, big, date, marks),
+                    P.points(R, "Sources: " + sources(p), handle, "WHY IT MATTERS", p["name"], facts)], R)
     (folder / "caption.txt").write_text(
-        f"{p['name']}, seen from space on {day(t2)}, and {apart} days earlier.\n\n{p['why']}\n\n"
-        "The reel turns the earlier picture into the newer one. What changed? Tell us in the comments.\n\nEach dot is 10 metres wide, so only large things show. "
-        f"A difference between two pictures does not tell you why it happened.\n\nContains modified Copernicus Sentinel data {t2.year}.\n\n"
-        "Send this to someone who loves maps.\n\n#osint #satellite #geopolitics #maps #shipping", "utf8")
+        f"{p['name']}, seen from space on {day(at)}.\n{p['where']}.\n\n" + "\n".join(facts)
+        + "\n\nEach dot in the picture is 10 metres wide, so only large things show.\n\n"
+        f"Sources: {sources(p)}.\nContains modified Copernicus Sentinel data {at.year}.\n\n"
+        "Send this to someone who follows the news. If you know this place, add to it in the comments.\n\n"
+        "#osint #satellite #geopolitics #maps #worldnews", "utf8")
     return f"satellite-{p['id']}-{a['at'][:10]}"
+
+
+def sources(place):
+    """The names behind a place's facts, each once."""
+    return ", ".join(dict.fromkeys(by for _, by in place["facts"]))
 
 
 def timeline(topic):
@@ -175,8 +175,8 @@ def make_news(folder, topic, when, v, handle):
     (folder / "caption.txt").write_text(
         f"{head}\n\nIn the 24 hours to {when[-1]:%H:%M} UTC on {day(when[-1])}, the share of world news about {topic} and military action was {move} "
         "its 7-day average.\n\nThis measures attention, not events. It does not say what will happen next.\n\n"
-        f"Source: GDELT Project, which monitors news sites worldwide.\n\nSend this to someone who follows {topic} closely.\n"
-        f"Is the coverage too much, or too little?\n\n#osint #geopolitics #{topic.lower()} #worldnews #dataanalysis", "utf8")
+        f"Source: GDELT Project, which monitors news sites worldwide.\n\nSend this to someone who follows {topic} closely. Your view is welcome in the comments.\n\n"
+        f"#osint #geopolitics #{topic.lower()} #worldnews #dataanalysis", "utf8")
 
 
 def board(folder, now, state, handle):

@@ -208,13 +208,13 @@ class Judge(unittest.TestCase):
     def test_only_the_broken_text_is_taken_from_the_new_answer(self):
         cap = GOOD["caption"] + " The odds of more strikes are high."
         # the second answer mends the caption but spoils a reason that was right: the old reason stays
-        f, asked = self.think(GOOD | {"caption": cap}, GOOD | {"why": [{"text": "Wagner did it.", "ids": ["I1"]}, *GOOD["why"][1:]]}, {"bad": []})
+        f, asked = self.think(GOOD | {"caption": cap}, {"bad": []}, GOOD | {"why": [{"text": "Wagner did it.", "ids": ["I1"]}, *GOOD["why"][1:]]})
         with mock.patch("builtins.print"): a = brain.assess(EV, "Cuba", NOW, f)
         self.assertEqual((a["why"][0]["text"], a["caption"]), (GOOD["why"][0]["text"], GOOD["caption"])); self.assertEqual(len(asked), 3)
-        told = asked[1][1][-1]["content"]; self.assertIn("The odds of more strikes are high.", told); self.assertNotIn("CNN", told)
+        told = asked[2][1][-1]["content"]; self.assertIn("The odds of more strikes are high.", told); self.assertNotIn("CNN", told)
     def test_a_stubborn_mistake_is_left_out_never_let_through(self):
         bad = GOOD | {"caption": GOOD["caption"] + " The odds are high. This will strike many as odd.", "claim": "Trump said Wagner was a threat to the homeland."}
-        f, _ = self.think(*[bad] * 3, {"bad": []})
+        f, _ = self.think(*[bad] * 3, {"bad": []})  # the claim is a statement, so the statements are looked at once, at the end
         with mock.patch("builtins.print"): a = brain.assess(EV, "Cuba", NOW, f)
         self.assertEqual((a["caption"], a["claim"], a["claim_ids"]), (GOOD["caption"], "", [])); self.assertEqual(brain.faults(a, EV, "Cuba"), [])
         f, _ = self.think(*[GOOD | {"judgement": "US intelligence and Wagner doubt the reasons given for striking Cuba."}] * 3)  # the judgement itself can never be left out
@@ -225,6 +225,30 @@ class Judge(unittest.TestCase):
         self.assertEqual([r for r, _ in ok("People say Cuba had yet to develop long-range drone capability, according to three people.")], ["it copies eight or more words in a row from an item: use your own words"])
         self.assertEqual(brain.faults(brain.tidy(GOOD | {"caption": GOOD["caption"].replace(". ", ".\n\n", 2)}), EV, "Cuba"), [])  # new paragraphs
         self.assertEqual(brain.split("He met Gen. Dan Caine. U.S. forces wait. Talks go on."), ["He met Gen. Dan Caine.", "U.S. forces wait.", "Talks go on."])
+    def test_fair_words_are_no_mistake(self):
+        ev = [EV[0] | {"day": "2027-01-03", "text": "Trump met advisers on Iran, Russia, China and the Middle East."}]
+        look = brain.slips(ev, "Iran")
+        for t in ("On 3 January, President Donald Trump met them.", "On that day, the United States waited.", "It concerns Iranian, Russian and Chinese plans.", "People in Middle Eastern states, and the Iranians, wait."):
+            self.assertEqual(look(t), [], t)
+        self.assertTrue(look("On 7 January they met.")); self.assertTrue(look("It was the German minister.")); self.assertTrue(look("They fear Israeli jets."))
+        self.assertIn("no source reports it", str(look("This has not been confirmed.")))
+    def test_slip_and_uncovered_statement_are_mended_in_one_round(self):
+        bad = GOOD | {"caption": GOOD["caption"] + " The odds are high."}
+        f, asked = self.think(bad, {"bad": [{"n": 2, "why": "says more"}]}, GOOD | {"why": [{"text": "The CIA saw no long range drones in Cuba.", "ids": ["I1"]}, *GOOD["why"][1:]]}, {"bad": []})
+        with mock.patch("builtins.print"): a = brain.assess(EV, "Cuba", NOW, f)
+        self.assertEqual((a["caption"], a["why"][0]["text"], len(asked)), (GOOD["caption"], "The CIA saw no long range drones in Cuba.", 4))
+        told = asked[2][1][-1]["content"]; self.assertIn("odds", told); self.assertIn("says more", told)
+    def test_an_unreadable_last_answer_does_not_lose_the_one_before(self):
+        bad = GOOD | {"caption": GOOD["caption"] + " The odds are high."}
+        f, _ = self.think(bad, {"bad": []}, bad, "no json")
+        with mock.patch("builtins.print"): a = brain.assess(EV, "Cuba", NOW, f)
+        self.assertEqual(a["caption"], GOOD["caption"])
+        f, _ = self.think(*[GOOD | {"judgement": "Is it?"}] * 2, "no json")  # what is wrong still never goes out
+        with mock.patch("builtins.print"): self.assertIsNone(brain.assess(EV, "Cuba", NOW, f))
+    def test_another_number_of_reasons_does_not_undo_what_was_right(self):
+        new = GOOD | {"judgement": "Something else.", "why": GOOD["why"] + GOOD["why"][:1], "caption": "New."}
+        a = brain.merge(GOOD, new, {"caption"}); self.assertEqual((a["judgement"], len(a["why"]), a["caption"]), (GOOD["judgement"], 3, "New."))
+        self.assertIs(brain.merge(GOOD, new, {"why 1"}), new)
     def test_ten_copies_are_one_source(self):
         self.assertEqual(brain.origin(["U.S. agencies found no evidence, officials told Reuters.", "More text."]), "Reuters"); self.assertEqual(brain.origin(["The Pentagon's annual report says the number of warheads grew, officials said."]), "Pentagon annual report")
         self.assertEqual(brain.origin(["Officials said the base was closed for a week without giving a reason."]), "")

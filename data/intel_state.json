@@ -39,8 +39,10 @@
   }
  },
  "tries": {
-  "asked iran 2026-12-31": 3
+  "asked iran 2026-12-31": 3,
+  "alert-assess-cuba-2026-12-31": 3
  },
  "last_day": "2026-12-31",
- "last_report": ""
+ "last_report": "",
+ "judged": {}
 }

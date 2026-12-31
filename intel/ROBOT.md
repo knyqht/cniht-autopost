@@ -4,7 +4,7 @@ The robot is a small intelligence unit: it finds leads, researches them, judges 
 First come the Pentagon, the CIA and the other US services; second, intelligence that matters worldwide; with predictions and signs to watch, as in a war room.
 What a president, a ministry or a spokesperson announces has little value by itself. It is a claim to be tested against evidence, never the finding.
 
-Twice an hour (`intel/run.py`): 1) collect the public signals, 2) bring its own lists and forecasts up to date, 3) update how past posts performed, 4) if something stands out,
+At every run (`intel/run.py`; the timetable asks GitHub for two an hour, in practice it gives about one, sometimes two hours apart): 1) collect the public signals, 2) bring its own lists and forecasts up to date, 3) update how past posts performed, 4) if something stands out,
 make an alert piece at once, 5) from 07:30, 13:30 and 19:30 India time, make one normal piece each (`post_at` in `intel.toml`). A time that finds no good data is dropped when the next one comes.
 
 `autopost = false` in `intel.toml` (since 29 December 2026): nothing is posted. The piece goes to the owner as a zip link by ntfy, with its caption,
@@ -12,8 +12,8 @@ with one reel in it. The owner posts it; the robot finds it on Instagram by its 
 Everything below applies to both ways of working.
 
 ## Finding
-- `leads.py` reads the titles of world news (GDELT, two files of 15 minutes) and keeps those about something a service found, warned of or did. The CIA, the Pentagon and other US services
-  count double. It also counts how many separate sites say that the US struck a state, or a state hit US forces. Words such as "may", "warns" or "plans" never count.
+- `leads.py` reads the titles of world news (GDELT, everything since the last run, up to three hours) and keeps those about something a service found, warned of or did. The CIA, the Pentagon and other US services
+  count double. It also counts how many separate sites say within half an hour that the US struck a state, or a state hit US forces. Words such as "may", "warns" or "plans" never count.
 - `watch.py`, every three hours: US travel warnings and orders for embassy staff, US flight bans and warnings with their exact end, and how many US carriers are in each sea.
 - `arms.py`, once a day: what the Pentagon tells Congress about arms sales (Federal Register). The table is complete from January 2026 on.
 - `collect.py`: aircraft counts per region, tanker ships, explosions on the earthquake list, official statements (only as claims).
@@ -33,7 +33,7 @@ A language model behind the desk weighs the evidence (`assess` in `desk/worker.j
 
 ## Forecasts (`forecast.py`)
 Only questions that the robot can settle from its own readings, with a chance counted from past cases (`data/studies/strikes.json`), in the words US intelligence uses for chances, and a last day.
-A forecast is never changed once made. It is settled by two readings in a row; without enough readings it is void, never a "no". After every five a piece shows how good they were, also the wrong ones.
+A forecast is never changed once made. It is settled by two readings in a row; if less than 60% of the news of that time was read it is void, never a "no". After every five a piece shows how good they were, also the wrong ones.
 The table of strikes grows by itself: a new strike is added when many sites report it, and closed after 30 days with what followed.
 
 ## Pieces (`unit.py`, drawn by `brief.py` and `pieces.py`), always reels

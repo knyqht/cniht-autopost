@@ -1,4 +1,4 @@
-"""Twice an hour: collect, keep the watch list and the forecasts up to date, track results, hand over an alert piece at once if something
+"""At every run (GitHub is asked for two an hour and gives about one): collect, keep the watch list and the forecasts up to date, track results, hand over an alert piece at once if something
 stands out, and one normal piece from each time in post_at (or post them, if autopost is on). Rules: intel/ROBOT.md.  python -m intel.run
 
 queue/NAME/ holds an approved piece: caption.txt plus reel.mp4, or slide-1.jpg, slide-2.jpg... It is published as is.

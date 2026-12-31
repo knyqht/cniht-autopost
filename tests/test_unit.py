@@ -18,10 +18,10 @@ def at(h):
     return (NOW - timedelta(hours=h)).isoformat()
 
 
-def reading(h, deeds=None, stories=(), tankers=3):
+def reading(h, deeds=None, stories=(), tankers=3, files=2):
     """One reading of h hours ago."""
     reg = {r: {"tanker": tankers, "drone": 0} for r in collect.REGIONS}
-    return {"at": at(h), "signals": {"aircraft": {"status": "ok", "data": {"regions": reg}}, "leads": {"status": "ok", "data": {"stories": list(stories), "deeds": deeds or {}}}}}
+    return {"at": at(h), "signals": {"aircraft": {"status": "ok", "data": {"regions": reg}}, "leads": {"status": "ok", "data": {"until": at(h), "files": files, "stories": list(stories), "deeds": deeds or {}}}}}
 
 
 def quiet(days, last=0):
@@ -54,6 +54,21 @@ class Find(unittest.TestCase):
     def test_leads_about_one_state_come_together(self):
         recs = [reading(1, stories=[story("CIA found Cuban drones could not reach US mainland", 6)]), reading(.5, stories=[story("Cuban drones could not reach US mainland, CIA found", 5, site="b.com"), story("Pentagon report counts China warheads in silos", 9)])]
         got = leads.recent(recs, NOW); self.assertEqual([(g["country"], len(g["items"])) for g in got], [("cuba", 2), ("china", 1)]); self.assertEqual(leads.recent(recs, NOW + timedelta(hours=40)), [])
+    def test_every_run_reads_all_news_since_the_last(self):
+        last = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0); get = lambda url: mock.Mock(text=f"http://x/{last:%Y%m%d%H%M%S}.gkg.csv.zip")
+        def rows(t, _):  # another three sites in every file, and one file that is missing
+            if t == last - 3 * leads.QUARTER: raise ValueError("404")
+            return [(f"s{t:%H%M}{i}.com", "US strikes Cuban drone sites in Havana" if i < 3 else "Nothing much happened in town today", "u") for i in range(60)]
+        with mock.patch.object(leads, "index", side_effect=rows) as index:
+            for ago, n in ((None, 2), (0, 2), (1, 4), (1.25, 6), (10, 12)):
+                index.reset_mock(); got = leads.read(get, None if ago is None else last - timedelta(hours=ago)); self.assertEqual((index.call_count, got["files"]), (n, n - (n > 3)), ago)
+            self.assertEqual((got["deeds"], got["until"], got["read"]), ({"us>cuba": 6}, last.isoformat(), 660))  # per half hour, not for all three hours together
+        with mock.patch.object(leads, "index", side_effect=ValueError("404")): self.assertRaises(ValueError, leads.read, get)
+    def test_it_knows_where_it_stopped_also_in_a_new_month(self):
+        line = lambda h, **k: json.dumps({"at": at(h), "signals": k and {"leads": {"status": "ok", "data": {"until": at(h)}} | k}}) + "\n"
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(collect, "STORE", Path(d)):
+            self.assertIsNone(collect.looked()); (Path(d) / "2026-12.jsonl").write_text(line(3, a=1) + line(2, a=1) + line(1, status="no reading"), "utf8"); self.assertEqual(collect.looked(), NOW - timedelta(hours=2))
+            (Path(d) / "2027-01.jsonl").write_text(line(.5), "utf8"); self.assertEqual(collect.looked(), NOW - timedelta(hours=2))
 
 
 class Watch(unittest.TestCase):
@@ -114,6 +129,8 @@ class Forecast(unittest.TestCase):
         hit = [reading(50, {"cuba>us": 9}), reading(49.5, {"cuba>us": 12})]
         self.assertIs(end(quiet(5))["outcome"], False); self.assertIs(end(quiet(5)[:140] + hit)["outcome"], True); one = end(quiet(5)[:140] + hit[:1] + quiet(1)); self.assertEqual((one["outcome"], one["void"]), (None, "only single readings said so"))
         thin = end(quiet(5)[::4]); self.assertEqual((thin["outcome"], thin["void"]), (None, "too few readings"))
+        hourly = lambda files: [reading(h, files=files) for h in range(5 * 24, 0, -1)]  # as GitHub really starts it
+        self.assertIs(end(hourly(4))["outcome"], False); self.assertIn("void", end(hourly(2))); self.assertAlmostEqual(forecast.covered(hourly(6), NOW - timedelta(days=4), NOW - timedelta(hours=2)), 1, 1)
     def test_a_flight_ban_forecast(self):
         s, w, book = self.study(), listed(), {}; forecast.plan(book, w, NOW, s); late = NOW + timedelta(days=2)
         w["flights"]["cuba"]["notices"]["A0065/26"] = {"kind": "ban", "area": "part", "seen": (NOW + timedelta(hours=20)).isoformat(), "until": "2027-01-05T00:00:00+00:00"}
@@ -127,7 +144,7 @@ class Forecast(unittest.TestCase):
         self.assertIsNone(forecast.score({"a": f(.5, None)})); r = forecast.score({"a": f(.1, False), "b": f(.8, True), "c": f(.7, False), "d": f(.5, None)}); self.assertEqual((r["n"], r["right"], round(r["brier"], 2)), (3, 2, .18))
     def test_every_past_strike_has_a_source(self):
         s = forecast.strikes()
-        for c in s["cases"]:
+        for c in (c for c in s["cases"] if not c.get("found")):  # those the robot adds by itself come from its own readings
             self.assertTrue(c["src"] and all(u.startswith("https://") for _, u in c["src"]), c["id"]); datetime.fromisoformat(c["day"])
             for v in (c.get("signs") or {}).values(): self.assertTrue(v is None or v["days"] > 0 and v["by"] and v["url"].startswith("https://"), c["id"])
         self.assertTrue(all(c["back"] for c in s["cases"] if c["country"] in s["alone"]))

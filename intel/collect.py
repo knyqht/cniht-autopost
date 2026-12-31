@@ -242,6 +242,15 @@ def airspace():
                                              and (x["state"] == "DC" or re.search(r"washington,? d|pentagon|arlington, va", x["description"], re.I))]}
 
 
+def looked():
+    """Until when the news titles were read already. Two files, because a month may just have begun."""
+    for p in sorted(STORE.glob("*.jsonl"), reverse=True)[:2]:
+        for line in reversed(p.read_text("utf8").splitlines()):
+            d = json.loads(line)["signals"].get("leads", {}) if line.strip() else {}
+            if d.get("status") == "ok":
+                return datetime.fromisoformat(d["data"]["until"])
+
+
 SOURCES = {
     "pizza": (pizza, "Pentagon Pizza Alert / Google Popular Times"),
     "aircraft": (aircraft, "adsb.lol (ODbL)"),
@@ -250,7 +259,7 @@ SOURCES = {
     "quakes": (quakes, "US Geological Survey"),
     "official": (official, "US Department of War, US State Department, The White House, UK government (OGL v3.0), European Commission (CC BY 4.0)"),
     "airspace": (airspace, "US Federal Aviation Administration"),
-    "leads": (lambda: leads.read(get), "GDELT Project"),
+    "leads": (lambda: leads.read(get, looked()), "GDELT Project"),
 }
 
 
@@ -258,7 +267,7 @@ def run():
     def one(item):
         name, (fn, src) = item
         t = time.time()
-        for attempt in range(1 if name == "news" else 2):  # news is slow and is asked again next hour anyway
+        for attempt in range(2):
             if attempt:
                 time.sleep(2)
             try:

@@ -1,4 +1,4 @@
-"""Finding, step one: what the world's press says a spy service or an army knows, plans or did. Read from the titles in GDELT's article index, twice an hour.
+"""Finding, step one: what the world's press says a spy service or an army knows, plans or did. Read from the titles in GDELT's article index, at every run.
 
 `stories` keeps the titles about the Pentagon, the CIA and other services, one story each, ranked by how many separate sites carry it.
 `deeds` counts the titles that say one state hit another. That is how the robot notices a new strike by itself, and settles its own forecasts.
@@ -9,8 +9,10 @@ import io
 import re
 import zipfile
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
+from math import ceil
 
 # the states the robot watches: how a text names them, and the region of `collect.REGIONS` they lie in
 STATES = {"cuba": ("cuban?s?", "Caribbean and Florida"), "venezuela": ("venezuelan?s?", "Northern South America"), "iran": ("iran(ian)?s?", "Middle East"),
@@ -24,6 +26,7 @@ STATES = {"cuba": ("cuban?s?", "Caribbean and Florida"), "venezuela": ("venezuel
           "poland": ("poland|polish", "Eastern Europe"), "colombia": ("colombian?s?", "Northern South America"), "haiti": ("haitian?s?", "Caribbean and Florida"),
           "south-korea": ("south korean?s?", "Taiwan and East Asia"), "japan": ("japan(ese)?", "Taiwan and East Asia"), "philippines": ("philippines?|filipino", "Taiwan and East Asia")}
 INDEX = "https://data.gdeltproject.org/gdeltv2/"
+QUARTER = timedelta(minutes=15)  # what one file of the index holds
 # the Pentagon and the CIA first (owner, 31 December 2026), then the other services and what they work on
 FIRST = re.compile(r"\b(CIA|Central Intelligence Agency|Pentagon|(Department of (War|Defense)|(War|Defense) Department)|Defense Intelligence Agency|National Security Agency|NSA(?=.{0,60}\b(cyber|encrypt\w*|hack\w*|spy\w*|surveillance|intelligence|phones?|routers?|quantum)\b)|Joint Chiefs|"
                    r"(Joint )?Special Operations|(US )?(Southern|Central|European|Africa|Cyber|Strategic|Indo-Pacific) Command|CENTCOM|SOUTHCOM|INDOPACOM|US (intelligence|intel|spy (agenc\w+|planes?|satellites?))|"
@@ -162,11 +165,25 @@ def deeds(rows, least=3):
     return {k: len(v) for k, v in sorted(seen.items(), key=lambda x: -len(x[1])) if len(v) >= least}
 
 
-def read(get, files=2):
+def read(get, since=None, most=12):
+    """All titles since the last look, at least half an hour and at most three hours of them, because GitHub starts the robot only about once an hour."""
     last = datetime.strptime(re.search(r"/(\d{14})\.gkg", get(INDEX + "lastupdate.txt").text)[1], "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
     if datetime.now(timezone.utc) - last > timedelta(hours=2):
         raise ValueError("files are old")
-    rows = [x for i in range(files) for x in index(last - timedelta(minutes=15 * i), get)]
+    n = min(most, max(2, ceil((last - since) / QUARTER))) if since else 2
+    n += n % 2
+
+    def one(i):
+        try:
+            return index(last - QUARTER * i, get)
+        except Exception:  # a file is missing now and then
+            return []
+    with ThreadPoolExecutor(4) as ex:
+        files = list(ex.map(one, range(n)))
+    rows, most_at_once = [x for f in files for x in f], defaultdict(int)
     if len(rows) < 100:
-        raise ValueError("file nearly empty")
-    return {"until": last.isoformat(), "read": len(rows), "stories": stories(rows), "deeds": deeds(rows)}
+        raise ValueError("files nearly empty")
+    for i in range(0, n, 2):  # counted per half hour, or a longer wait would look like a bigger event
+        for k, v in deeds(files[i] + files[i + 1]).items():
+            most_at_once[k] = max(v, most_at_once[k])
+    return {"until": last.isoformat(), "files": sum(map(bool, files)), "read": len(rows), "stories": stories(rows), "deeds": dict(sorted(most_at_once.items(), key=lambda x: -x[1]))}

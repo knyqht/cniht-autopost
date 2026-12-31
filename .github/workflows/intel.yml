@@ -2,7 +2,7 @@ name: intel
 
 on:
   schedule:
-    - cron: "20,50 * * * *"   # twice an hour, away from autopost (:05) so the two never push together
+    - cron: "20,50 * * * *"   # GitHub skips many of these: about one run an hour. Away from autopost (:05) so the two never push together
   workflow_dispatch:
 
 permissions:

@@ -9,6 +9,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from .collect import ROOT
+from .leads import QUARTER
 
 FILE = ROOT / "data" / "forecasts.json"
 STRIKES = ROOT / "data" / "studies" / "strikes.json"
@@ -74,9 +75,10 @@ def happened(recs, what, since, until):
 
 
 def covered(recs, since, until):
-    """The share of the half hours in this time from which there is a reading."""
-    n = sum(1 for r in recs if since <= when(r["at"]) <= until and r["signals"].get("leads", {}).get("status") == "ok")
-    return n / max(1, (until - since) / timedelta(minutes=30))
+    """The share of this time whose news titles were read, by the quarter hour."""
+    ok = [d["data"] for r in recs if (d := r["signals"].get("leads", {})).get("status") == "ok"]
+    seen = {when(d["until"]) - QUARTER * i for d in ok for i in range(d["files"])}
+    return min(1, sum(since < t <= until for t in seen) / max(1, (until - since) / QUARTER))
 
 
 def struck(recs, now):

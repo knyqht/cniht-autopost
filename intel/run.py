@@ -20,6 +20,30 @@ QUEUE = collect.ROOT / "queue"
 TRIES = 3
 
 
+def note(state, text, now=None):
+    """The robot's diary, shown on the desk. It lands in the public repo, where GitHub does not hide secrets as it does in the log: so no raw error text, and every secret is cut out."""
+    for k in ("NTFY_TOPIC", "DESK_URL", "DESK_ROBOT_KEY", "DESK_ACCESS_ID", "DESK_ACCESS_SECRET", "IG_USER_ID", "IG_ACCESS_TOKEN", "GITHUB_TOKEN"):
+        if v := os.environ.get(k):
+            text = text.replace(v, "***")
+    at = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).isoformat(timespec="seconds")
+    state["log"] = (state.get("log", []) + [{"at": at, "text": text[:400]}])[-60:]
+
+
+def why(e):
+    """What went wrong, safe to show: the robot's own words, or only the kind of error."""
+    return str(e) if isinstance(e, auto.Skip) else type(e).__name__
+
+
+def ahead(state, cfg, now):
+    """What comes next, for the desk: the waiting approved pieces, the order in which formats will be tried, and what was asked for."""
+    at = now.astimezone(timezone.utc)
+    return {"at": at.isoformat(timespec="seconds"), "timezone": cfg["timezone"], "post_at": list(cfg["post_at"]), "alerts_a_day": cfg["alerts_a_day"], "live": cfg["live"],
+            "due": due(now, state, cfg),
+            "queue": [d.name for d in sorted(QUEUE.glob("*")) if (d / "caption.txt").exists() and not done(state["posted"].get(d.name), cfg) and state["tries"].get(d.name, 0) < TRIES],
+            "order": auto.order(state, at),
+            "asked": [a for a in cfg.get("asked", []) if "asked " + a not in state.get("asked", []) and state["tries"].get("asked " + a, 0) < TRIES]}
+
+
 def done(entry, cfg):
     """Handed over as a zip, or already on Instagram when autopost is on."""
     return bool(entry) and (cfg.get("autopost", False) or "zip" in entry)
@@ -81,6 +105,7 @@ def make(tmp, now, state, cfg):
     if piece and not (bad := check.problems(piece)):
         return piece.name, piece, True
     notes = [f"{piece.name}: {', '.join(bad)}"] if piece else []
+    said = list(notes)
     for f in auto.order(state, now.astimezone(timezone.utc)):
         folder = Path(tmp) / f
         folder.mkdir()
@@ -88,17 +113,23 @@ def make(tmp, now, state, cfg):
             name = auto.MAKERS[f](folder, now.astimezone(timezone.utc), state, cfg["handle"])
         except auto.Skip as e:
             notes.append(f"{f}: {e}")
+            said.append(notes[-1])
             continue
         except Exception as e:  # one broken format must not stop the others
             notes.append(f"{f} broke: {type(e).__name__}: {e}"[:200])
+            said.append(f"{f} broke: {why(e)}")
             continue
         bad = check.problems(folder, own=True)
         if name in state["posted"] or state["tries"].get(name, 0) >= TRIES:
             bad.append("already posted or given up on")
         if not bad:
+            if said:
+                note(state, "Passed over first: " + "; ".join(said), now)
             return name, folder, False
         notes.append(f"{f}: {', '.join(bad)}")
+        said.append(notes[-1])
     print("nothing to post:", "; ".join(notes))
+    note(state, "No piece could be made. " + "; ".join(said), now)
     return None
 
 
@@ -112,10 +143,12 @@ def hand_over(name, folder, queued, state, cfg, now, save, urgent=False):
     except Exception as e:
         from autopost.__main__ import safe_error
         state["tries"][name] = state["tries"].get(name, 0) + 1
+        note(state, f"Could not hand over {name}, try {state['tries'][name]} of {TRIES}: {why(e)}", now)
         save()
         tell(f"Intel piece failed ({state['tries'][name]} of {TRIES})", f"{name}: {safe_error(e)[:300]}", "warning")
         return False
     state["posted"][name] = {"at": now.astimezone(timezone.utc).isoformat(timespec="seconds")} | state["posted"].get(name, {}) | got
+    note(state, ("Handed over " if "zip" in got else "Published ") + name, now)
     save()
     print("handed over" if "zip" in got else "published", name, got.get("zip") or got["id"])
     if "id" in got:
@@ -137,10 +170,12 @@ def instant(state, cfg, now, save):
             except auto.Skip as e:
                 print("alert not made:", name, e)
                 state["tries"][name] = TRIES  # not again today
+                note(state, f"Looked into {name} and left it: {e}", now)
                 save()
                 continue
             except Exception as e:  # tried again at the next runs, and the owner hears of it once
                 state["tries"][name] = state["tries"].get(name, 0) + 1
+                note(state, f"{name} did not work, try {state['tries'][name]} of {TRIES}: {why(e)}", now)
                 save()
                 print("alert broke:", name, type(e).__name__, str(e)[:120])
                 if state["tries"][name] == TRIES:
@@ -148,6 +183,7 @@ def instant(state, cfg, now, save):
                 continue
             if bad := check.problems(Path(tmp), own=True):
                 state["tries"][name] = TRIES  # the same words would fail again
+                note(state, f"Held back {name}: {', '.join(bad)}", now)
                 save()
                 return tell("Intel alert held back", f"{name}: {', '.join(bad)}", "warning")
             return hand_over(name, Path(tmp), False, state, cfg, now, save, urgent=True)
@@ -164,9 +200,16 @@ def on_request(state, cfg, now, save):
         state["tries"][key] = state["tries"].get(key, 0) + 1
         save()
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-            name, guess = unit.asked(Path(tmp), now.astimezone(timezone.utc), state, cfg["handle"], c)
+            try:
+                name, guess = unit.asked(Path(tmp), now.astimezone(timezone.utc), state, cfg["handle"], c)
+            except Exception as e:
+                note(state, f"The piece you asked for ({ask}) did not work, try {state['tries'][key]} of {TRIES}: {why(e)}", now)
+                save()
+                raise
             if bad := check.problems(Path(tmp), own=True):
                 print("asked piece held back:", ", ".join(bad))
+                note(state, f"Held back the piece you asked for ({ask}): {', '.join(bad)}", now)
+                save()
                 if state["tries"][key] == TRIES:
                     tell("Intel: the piece you asked for was held back", f"{ask}: {', '.join(bad)}", "warning")
                 continue
@@ -178,17 +221,23 @@ def on_request(state, cfg, now, save):
 
 
 def upkeep(now):
-    """The unit's own files: official lists every three hours, arms notices once a day, forecasts every time. One that fails waits for the next run."""
+    """The unit's own files: official lists every three hours, arms notices once a day, forecasts every time. One that fails waits for the next run.
+    Returns what happened, for the diary."""
+    said = []
+
     def step(what, fn):
         try:
             return fn()
         except Exception as e:
             print("upkeep failed:", what, type(e).__name__, str(e)[:120])
+            said.append(f"Could not read the {what}: {why(e)}")
 
     def lists():
         w = watch.load()
         if watch.old(w, now):
-            watch.save(watch.update(now, w)[0])
+            w, news = watch.update(now, w)
+            watch.save(w)
+            said.append("Read the official lists: " + (", ".join(f"{k} {c}" for k, c, *_ in news[:12]) if news else "nothing changed"))
 
     def sales():
         s = arms.load()
@@ -197,6 +246,7 @@ def upkeep(now):
             s["looked"] = f"{now:%Y-%m-%d}"
             arms.save(s)
             print("new arms notices:", len(new))
+            said.append(f"Read the arms sales notices: {len(new)} new")
 
     def forecasts():
         recs, w, s, book = analyse.load(), watch.load(), forecast.strikes(), forecast.load()
@@ -209,16 +259,27 @@ def upkeep(now):
             forecast.save(book)
             watch.save(w)  # a settled flight ban is noted there too
             print("forecasts: new", len(new), "settled", len(done))
+            said.append(f"Forecasts: {len(new)} new, {len(done)} settled")
     for what, fn in (("official lists", lists), ("arms notices", sales), ("forecasts", forecasts)):
         step(what, fn)
+    return said
 
 
 def main(cfg=CFG, now=None):
     collect.save(collect.run())
     now = now or datetime.now(ZoneInfo(cfg["timezone"]))
-    upkeep(now.astimezone(timezone.utc))
+    said = upkeep(now.astimezone(timezone.utc))
     state, today = load_state(), f"{now:%Y-%m-%d}"
-    save = lambda: STATE.write_text(json.dumps(state, indent=1), "utf8")
+    for text in said:
+        note(state, text, now)
+
+    def save():
+        try:
+            state["ahead"] = ahead(state, cfg, now)
+        except Exception as e:  # only for the desk: must never stop a piece
+            print("plan not written:", type(e).__name__)
+        STATE.write_text(json.dumps(state, indent=1), "utf8")
+    save()
     if state["posted"]:
         try:
             ig = client(cfg)
@@ -238,6 +299,8 @@ def main(cfg=CFG, now=None):
         instant(state, cfg, now, save)
     except Exception as e:  # must never stop the normal piece
         print("alert failed:", type(e).__name__, e)
+        note(state, f"The alert check broke: {why(e)}", now)
+        save()
         tell("Intel alert broke", f"{type(e).__name__}. The normal pieces are not affected.", "warning")
     try:
         on_request(state, cfg, now, save)

@@ -125,6 +125,11 @@ if json.loads(weigh(200, "the robot gets one checked", check=True).json()["text"
     bad.append("the check has the wrong shape")
 if (n := sum(requests.post(URL + "assess", headers=ROBOT, json={"messages": []}, timeout=30).ok for _ in range(14))) != 12:
     bad.append(f"the daily limit is wrong: {n + 4}")
+got = ask(200, "the page gets the dashboard", "GET", "robot").json()
+if not all(got[k] for k in ("signals", "state", "watch", "forecasts", "runs")) or got["calls"] != 16 or "never passed on" in json.dumps(got):
+    bad.append("the dashboard is incomplete")
+ask(404, "the robot has no dashboard", "GET", "robot", ROBOT)
+ask(403, "a stranger cannot see the dashboard", "GET", "robot", {"x-test-as": "stranger@example.test"})
 weigh(429, "no more than sixteen a day")
 ask(404, "odd addresses lead nowhere", "GET", "items/../../m:x")
 print("all good" if not bad else f"FAILED: {bad}")

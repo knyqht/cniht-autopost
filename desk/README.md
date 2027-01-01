@@ -16,6 +16,8 @@ The context is never printed. The robot reads it, writes the headline (if left e
 - `Meme from my reserve`: the owner writes an idea, and `find` in `index.html` opens the reserve in the tab, asks the model which files fit (`api/find`), and sends copies of them as a normal meme order.
   The robot itself still cannot open the reserve. So that pictures without notes can be found, the model looks once at a small copy of each (`api/look`); what it saw is kept locked with the item (`see`).
   Files marked as someone else's, or not marked at all, are neither looked at nor picked.
+- `Robot` (`#robot`, `board` in `index.html`) is the dashboard: what is coming, made, found and scanned, and the robot's diary. `api/robot` in `worker.js` only passes on what the robot wrote down in public
+  (`data/` in the repo, and GitHub's list of runs); the page renews it every 5 minutes while it is open. The plan (`ahead`) and the diary (`log`) in `data/intel_state.json` are written by `intel/run.py`, which keeps secrets and raw errors out of them.
 - `../intel/desk.py` the robot's part, run by `.github/workflows/desk.yml`. It never prints anything about an item, because that log is public.
 - Pressing `Make` starts the robot at once: `wake` in `worker.js` starts `desk.yml` on GitHub and tells it nothing about the item. The timer in `desk.yml` stays as the backup.
 - `dev/` tests it on this PC: `python desk/dev/serve.py`, open `/_bridge` and `/`, then `python desk/dev/check_worker.py` (load `/_bridge` again before running it a second time). Also `python -m unittest tests.test_desk`. `serve.py 2` imitates a slow line, to watch the sending.

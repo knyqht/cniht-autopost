@@ -24,11 +24,11 @@ section { margin:0 0 30px; }
 p { margin:0 0 10px; }
 .small { font-size:14px; color:var(--mute); }
 .mono { font-family:var(--mono); font-size:13px; color:var(--mute); }
-#state { display:grid; grid-template-columns:repeat(3,1fr); background:var(--panel); border:1px solid var(--line); margin:0 0 30px; }
-#state div { padding:10px 12px; min-width:0; }
-#state div + div { border-left:1px solid var(--line); }
-#state dt { font-size:12px; color:var(--mute); }
-#state dd { margin:2px 0 0; font:15px/1.3 var(--mono); font-variant-numeric:tabular-nums; }
+#state, #now { display:grid; grid-template-columns:repeat(3,1fr); background:var(--panel); border:1px solid var(--line); margin:0 0 30px; }
+#state div, #now div { padding:10px 12px; min-width:0; }
+#state div + div, #now div + div { border-left:1px solid var(--line); }
+#state dt, #now dt { font-size:12px; color:var(--mute); }
+#state dd, #now dd { margin:2px 0 0; font:15px/1.3 var(--mono); font-variant-numeric:tabular-nums; }
 #lock::before { content:""; display:inline-block; width:8px; height:8px; margin-right:7px; background:var(--up); }
 #lock.off::before { background:var(--down); }
 #lock.busy::before { background:var(--hot); animation:blink .6s steps(1) infinite; }
@@ -95,6 +95,34 @@ a { color:var(--hot); overflow-wrap:anywhere; }
 .card .title { font-weight:600; margin-bottom:6px; }
 .warn { color:var(--down); font-size:14px; }
 .reply { border-left:3px solid var(--hot); padding-left:12px; margin:12px 0; }
+/* the robot's dashboard */
+main.wide { max-width:1120px; }
+#view { margin-bottom:22px; }
+#view label { font:700 16px/1.2 var(--big); padding:13px 20px; }
+#view label:has(:checked) { background:var(--hot); color:#0a0b00; }
+#now { grid-template-columns:repeat(4,1fr); margin-bottom:14px; }
+#now small { display:block; font:13px/1.4 system-ui,"Segoe UI",sans-serif; color:var(--mute); }
+#now .live::before { content:""; display:inline-block; width:8px; height:8px; margin-right:7px; background:var(--hot); animation:blink .6s steps(1) infinite; }
+#trouble p { border-left:3px solid var(--down); padding-left:12px; }
+#board { display:grid; gap:0 36px; margin-top:26px; }
+#board > div { min-width:0; }
+#board section { border-top:1px solid var(--line); padding-top:16px; }
+#board h3 { font:600 15px/1.4 system-ui,"Segoe UI",sans-serif; margin:18px 0 4px; }
+#board ul { list-style:none; margin:0; padding:0; }
+#board li { padding:9px 0; overflow-wrap:anywhere; }
+#board li + li { border-top:1px solid #16212b; }
+#board li .small { display:block; }
+#board li a { color:var(--ink); text-decoration-color:var(--hot); text-underline-offset:3px; }
+.pair { display:flex; justify-content:space-between; align-items:baseline; gap:14px; }
+.pair > :last-child { flex:none; font:15px/1.4 var(--mono); font-variant-numeric:tabular-nums; }
+.looks { display:flex; gap:2px; height:12px; align-items:flex-end; margin-top:6px; }
+.looks i { flex:1 1 0; max-width:12px; height:12px; background:var(--up); }
+.looks i.no { height:5px; background:var(--down); }
+.looks i.none { height:2px; background:var(--line); }
+.bar { height:4px; background:var(--raise); margin-top:6px; }
+.bar i { display:block; height:4px; background:var(--hot); }
+@media (min-width:900px) { #board { grid-template-columns:1fr 1fr; } }
+@media (max-width:620px) { #now { grid-template-columns:1fr 1fr; } #now div:nth-child(3) { border-left:0; } #now div:nth-child(n+3) { border-top:1px solid var(--line); } }
 main.wiped { animation:wiped .45s steps(6); }
 @keyframes wiped { 0% { clip-path:inset(0 0 0 0); } 35% { clip-path:inset(18% 0 34% 0); transform:translateX(6px); } 70% { clip-path:inset(46% 0 8% 0); transform:translateX(-6px); } }
 @media (max-width:420px) { #state dd { font-size:13px; } #state div { padding:9px; } }
@@ -104,6 +132,22 @@ main.wiped { animation:wiped .45s steps(6); }
 <body>
 <main>
   <header><h1>cniht desk</h1><button id="wipe-top" class="risk">Wipe now</button></header>
+  <fieldset class="chips" id="view" aria-label="Page">
+    <label><input type="radio" name="view" value="make" checked>Make a piece</label>
+    <label><input type="radio" name="view" value="robot">Robot</label>
+  </fieldset>
+
+  <div id="dash" hidden>
+    <dl id="now"></dl>
+    <div id="trouble" role="status"></div>
+    <p class="small" id="asof">Loading</p>
+    <div id="board">
+      <div><section><h2>Coming next</h2><div id="coming"></div></section><section><h2>Made</h2><div id="made"></div></section><section><h2>Diary</h2><div id="diary"></div></section></div>
+      <div><section><h2>Found</h2><div id="sourced"></div></section><section><h2>Scanned</h2><div id="scanned"></div></section></div>
+    </div>
+  </div>
+
+  <div id="make">
   <dl id="state">
     <div><dt>In this tab</dt><dd id="holds">Empty</dd></div>
     <div><dt>Wipes itself in</dt><dd id="left">30:00</dd></div>
@@ -155,6 +199,7 @@ main.wiped { animation:wiped .45s steps(6); }
     <p class="small" id="why"></p>
     <p class="small">Until you press a button, your files stay only in this tab. Closing it, or leaving it alone for 30 minutes, wipes them. The robot reads your context with an AI model on Cloudflare, which keeps nothing; if you say how it should look, the model also sees small copies of your files. What you sent for a piece stays locked for up to 2 days, so that you can still change it. What you keep in reserve stays there, locked, until you wipe it; the same model looks at it once, so that it can be found. Copies in your phone's gallery are yours to delete.</p>
   </section>
+  </div>
   <div id="say" role="status" hidden></div>
 </main>
 
@@ -580,6 +625,156 @@ async function reopen(m) {
   drawFiles(); ready(); check(); say("Opened.");
 }
 
+// ---- the robot's dashboard. Everything here is what the robot wrote down in public; what it did not write down is said to be missing, never shown as zero
+const FORMAT = { outlook: "forecast", assess: "assessment", signs: "warning signs", study: "study", arms: "arms sales", fleet: "fleet", score: "scorecard", satellite: "satellite picture" };
+const some = (n, one, many = one + "s") => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`, big = s => s.charAt(0).toUpperCase() + s.slice(1);
+const place = s => s.split("-").map(big).join(" ");
+const SCANS = { // plain name, and what the newest look gave
+  leads: ["World news titles", d => `${some(d.read, "title")} read, ${some(d.stories.length, "story", "stories")} kept`],
+  official: ["US, UK and EU statements", d => `${some(d.read, "statement")} read, ${d.action.length} about force${d.failed.length ? `. No answer from ${d.failed.map(x => x.split(":")[0]).join(", ")}` : ""}`],
+  force: ["News about armed force", d => `reported in ${some(Object.keys(d.countries).length, "country", "countries")}`],
+  aircraft: ["Military aircraft", d => `${some(d.worldwide, "aircraft", "aircraft")} in view worldwide`],
+  ships: ["Ships in the northern Baltic", d => `${some(d.seen, "ship")} seen, ${d.moving} moving`],
+  quakes: ["Quakes and explosions", d => `${some(d.count, "quake")} of 4.5 or more, ${d.explosions.length ? some(d.explosions.length, "explosion") : "no explosion listed"}`],
+  airspace: ["Flight limits over Washington", d => `${some(d.washington.length, "limit")} in force`],
+  pizza: ["Crowds near the Pentagon", d => `${d.reporting} of ${d.of} places gave a reading`],
+};
+const when = (t, how) => new Date(t).toLocaleString("en-GB", { timeZone: "Asia/Kolkata", ...how });
+const clockAt = t => when(t, { hour: "2-digit", minute: "2-digit" }), dayOf = t => when(t, { day: "numeric", month: "long" });
+const stamp = t => dayOf(t) === dayOf(Date.now()) ? clockAt(t) : `${when(t, { day: "numeric", month: "short" })}, ${clockAt(t)}`;
+const ago = t => { const m = Math.max(0, Math.round((Date.now() - new Date(t)) / 60e3)); return m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.floor(m / 60)} h ${m % 60} min ago` : `${Math.floor(m / 1440)} days ago`; };
+const within = (t, hours) => t && Date.now() - new Date(t) < hours * 36e5;
+const list = (rows, none) => rows.length ? el("ul", {}, ...rows) : el("p", { className: "small", textContent: none });
+const line = (text, under, ...more) => el("li", {}, text, ...(under ? [el("span", { className: "small", textContent: under })] : []), ...more);
+const out = (url, text) => /^https?:\/\//i.test(url || "") ? el("a", { href: url, target: "_blank", rel: "noreferrer", textContent: text }) : text;
+const more = (rows, n, none) => rows.length > n ? [list(rows.slice(0, n)), el("details", {}, el("summary", { textContent: `Show ${rows.length - n} more` }), list(rows.slice(n)))] : [list(rows, none)];
+function kindOf(name) { // "alert-assess-cuba-2027-01-01" in plain words
+  const urgent = name.startsWith("alert-"), bits = name.replace(/^alert-/, "").split("-");
+  return (urgent ? "Alert" : big(FORMAT[bits[0]] || "approved piece")) + (urgent && FORMAT[bits[0]] ? `, ${FORMAT[bits[0]]}` : "");
+}
+function wordy(t, posted) { // the robot's own short names for its formats and pieces, in the diary
+  for (const [n, p] of posted) if (p.first) t = t.replace(n, `"${p.first}"`);
+  return t.replace(/\b(?:alert-)?[a-z]+(?:-[a-z0-9]+)*-20\d\d-\d\d-\d\d\b/g, n => `${kindOf(n).toLowerCase()} on ${place(n.replace(/^alert-/, "").replace(/-20\d\d-\d\d-\d\d$/, "").split("-").slice(1).join("-"))}`)
+    .replace(/(^|[;.:] )(outlook|assess|signs|arms|fleet|score|satellite|study)(?=:| broke)/g, (_, a, f) => a + FORMAT[f]);
+}
+function merged(looks) { // the same story from several looks is shown once
+  const all = [], words = t => new Set((t.toLowerCase().match(/[a-z0-9]{4,}/g) || []).map(w => w.replace(/(ed|ing|es|s)$/, "")));
+  for (const r of looks) for (const x of r.signals.leads?.data?.stories || []) {
+    const w = words(x.t), twin = all.find(g => { const both = [...w].filter(v => g.w.has(v)).length; return both >= 3 && both >= .5 * Math.min(w.size, g.w.size); });
+    if (!twin) all.push({ ...x, w, at: r.at });
+    else { twin.at = r.at; twin.us ||= x.us; if (x.n > twin.n) Object.assign(twin, { t: x.t, u: x.u, s: x.s, n: x.n }); }
+  }
+  return all.sort((a, b) => b.n * (b.us ? 2 : 1) - a.n * (a.us ? 2 : 1)); // as in intel/leads.py: the Pentagon and the CIA first
+}
+function board(got) {
+  const parse = s => { try { return JSON.parse(s); } catch { return null; } };
+  const state = parse(got.state), watch = parse(got.watch), book = parse(got.forecasts), results = parse(got.results) || {}, runs = got.runs;
+  const looks = (got.signals || "").split("\n").map(parse).filter(r => r?.signals && within(r.at, 24)).sort((a, b) => a.at < b.at ? -1 : 1), last = looks.at(-1);
+  const plan = state?.ahead, posted = Object.entries(state?.posted || {}).sort((a, b) => a[1].at < b[1].at ? 1 : -1), missing = "This could not be loaded.";
+  const live = runs?.find(r => r.status !== "completed"), ended = runs?.find(r => r.status === "completed");
+
+  // the top line
+  const alerts = posted.filter(([n, p]) => n.startsWith("alert-") && within(p.at, 24)).length, here = clockAt(Date.now());
+  const next = plan?.post_at.find(t => t > here), cell = (dt, dd, small, cls = "") => el("div", {}, el("dt", { textContent: dt }), el("dd", { className: cls }, dd, el("small", { textContent: small })));
+  $("now").replaceChildren(
+    cell("Robot", live ? (live.status === "in_progress" ? "Working" : "Starting") : runs ? "Waiting" : "Not known", live ? `since ${clockAt(live.at)}` : "looks about once an hour", live ? "live" : ""),
+    cell("Last look", last ? clockAt(last.at) : got.signals === null ? "Not known" : "None", last ? ago(last.at) : "in the last 24 hours"),
+    cell("Next piece", !plan ? "Not known" : !plan.live ? "Off" : plan.due ? "Due now" : next || plan.post_at[0], !plan ? "the robot has not said yet" : !plan.live ? "making is switched off" : plan.due ? "at the next look" : next ? "today" : "tomorrow"),
+    cell("Alerts", state ? plan ? `${alerts} of ${plan.alerts_a_day}` : `${alerts}` : "Not known", "in the last 24 hours"));
+
+  // what needs attention
+  const bad = [];
+  if (ended && !["success", "cancelled", "skipped"].includes(ended.result)) bad.push(`The last run, at ${stamp(ended.at)}, did not finish properly.`);
+  if (got.signals !== null && !within(last?.at, 3)) bad.push("The robot has not looked for more than 3 hours.");
+  const silent = Object.keys(SCANS).filter(k => last?.signals[k]?.status === "no reading").map(k => SCANS[k][0]);
+  if (silent.length) bad.push(`No reading at the last look: ${silent.join(", ")}.`);
+  const lost = Object.entries({ readings: got.signals, "state of the robot": state, "official lists": watch, forecasts: book, "run list": runs }).filter(([, v]) => v === null).map(([k]) => k);
+  if (lost.length) bad.push(`Could not be loaded just now: ${lost.join(", ")}.`);
+  $("trouble").replaceChildren(...bad.map(textContent => el("p", { textContent })));
+  $("asof").textContent = `Updated ${clockAt(Date.now())}. All times are India time. New results can take 5 minutes to show here.`;
+
+  // coming next
+  const open = Object.values(book || {}).filter(f => f.outcome === null && !f.void).sort((a, b) => a.by < b.by ? -1 : 1);
+  const coming = [];
+  if (plan) {
+    const times = plan.post_at, slots = [...times.filter(t => t > here).map(t => [t, "today"]), ...times.filter(t => t <= here).map(t => [t, "tomorrow"])];
+    const tries = plan.order.map(f => FORMAT[f] || f), first = plan.queue.length ? `Approved piece: ${plan.queue[0]}` : `Tries in this order, and makes the first that holds up: ${tries.join(", ")}`;
+    if (plan.due) coming.push(line("A normal piece, at the next look", first));
+    coming.push(...slots.map(([t, d], i) => line(`${t} ${d}`, !i && !plan.due ? first : "Normal piece, chosen then")));
+    coming.push(...plan.asked.map(a => line(`You asked: ${place(a.split(" ")[0])}`, `Made at the first look from ${dayOf(a.split(" ")[1])} on`)));
+  }
+  $("coming").replaceChildren(list(coming, state ? "The robot writes its plan down at its next look." : missing), el("h3", { textContent: "Forecasts waiting for an answer" }), list(open.map(f => {
+    const p = Math.round(f.p * 100), fill = el("i");
+    fill.style.width = p + "%";
+    return el("li", {}, el("div", { className: "pair" }, el("span", { textContent: f.text }), el("span", { textContent: p + "%" })), el("div", { className: "bar" }, fill), el("span", { className: "small", textContent: `Settled by ${stamp(f.by)}` }));
+  }), book ? "None open." : missing));
+
+  // made, and what came to nothing
+  const zip = ([n, p]) => {
+    const r = results[n], did = r && ["reach", "likes", "comments", "shares", "saved"].filter(k => k in r).map(k => `${r[k]} ${k}`).join(", ");
+    return line(out(p.zip, p.first || n), [`${kindOf(n)}, ${stamp(p.at)}`, p.zip && "the link is the zip", p.id && "on Instagram", did].filter(Boolean).join(", "));
+  };
+  const dropped = Object.entries(state?.tries || {}).filter(([n, k]) => k >= 3 && !state.posted[n] && within(n.slice(-10), 72)).sort((a, b) => a[0].slice(-10) < b[0].slice(-10) ? 1 : -1).map(([n]) => {
+    const asked = n.startsWith("asked "), about = place(n.slice(asked ? 6 : 0, -11).replace(/^alert-/, "").replace(/^[a-z]+-(?=.)/, x => asked ? x : ""));
+    return line(asked ? `You asked: ${about}` : `${kindOf(n)}: ${about}`, `${dayOf(n.slice(-10))}, given up`);
+  });
+  const settled = Object.values(book || {}).filter(f => f.outcome !== null || f.void).sort((a, b) => (a.settled || a.by) < (b.settled || b.by) ? 1 : -1);
+  $("made").replaceChildren(...more(posted.map(zip), 5, state ? "Nothing yet." : missing),
+    ...(dropped.length ? [el("h3", { textContent: "Looked into, no piece" }), ...more(dropped, 3)] : []),
+    ...(settled.length ? [el("h3", { textContent: "Forecasts with an answer" }), ...more(settled.map(f => line(f.text, f.void ? `No answer: ${f.void}` : `${f.outcome ? "It happened" : "It did not happen"}. The forecast said ${Math.round(f.p * 100)}%`)), 4)] : []));
+
+  // the diary: the robot's own notes, and runs that failed
+  const notes = [...(state?.log || []), ...(runs || []).filter(r => ["failure", "timed_out"].includes(r.result)).map(r => ({ at: r.at, text: "This run did not finish properly" }))].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  $("diary").replaceChildren(...more(notes.map(x => line(wordy(x.text, posted), stamp(x.at))), 8, state ? "The robot starts its diary at its next look." : missing));
+
+  // found
+  const stories = merged(looks), said = new Map(looks.flatMap(r => r.signals.official?.data?.action || []).map(a => [a.url, a]));
+  const news = []; // changes on the official lists in the last 7 days
+  for (const x of Object.values(watch?.flights || {})) for (const [i, n] of Object.entries(x.notices)) {
+    if (within(n.gone, 168)) news.push([n.gone, `US flight ${n.kind} ended: ${x.name}`, i]);
+    else if (within(n.seen, 168)) news.push([n.seen, `New US flight ${n.kind}: ${x.name}`, i]);
+  }
+  for (const rows of Object.values(watch?.travel || {})) { const x = rows.at(-1); if (within(x.seen, 168)) news.push([x.seen, `US travel warning for ${x.name}: level ${x.level} of 4`, x.staff]); }
+  const judged = Object.entries(state?.judged || {}).filter(([, t]) => within(t, 48)).sort((a, b) => a[1] < b[1] ? 1 : -1);
+  $("sourced").replaceChildren(el("h3", { textContent: "Leads in the news, last 24 hours" }),
+    ...more(stories.map(x => line(out(x.u, x.t), `${x.s}${x.n > 1 ? ` and ${some(x.n - 1, "more site")}` : ""}, last seen ${stamp(x.at)}`)), 8, got.signals === null ? missing : "None."),
+    el("h3", { textContent: "Official statements about force" }),
+    ...more([...said.values()].sort((a, b) => a.at < b.at ? 1 : -1).map(a => line(out(a.url, a.title), `${a.by}, ${stamp(a.at)}`)), 4, got.signals === null ? missing : "None."),
+    el("h3", { textContent: "Changes on official lists, last 7 days" }), list(news.sort((a, b) => a[0] < b[0] ? 1 : -1).map(([t, text, i]) => line(text, [i, `seen ${stamp(t)}`].filter(Boolean).join(", "))), watch ? "None." : missing),
+    el("h3", { textContent: "Weighed by the AI analyst" }), list(judged.map(([c, t]) => line(place(c), stamp(t))), state ? "Nothing in the last 2 days." : missing),
+    el("p", { className: "small", textContent: got.calls === null ? "How often it was asked today is not known." : `Asked ${got.calls} of at most ${got.most} times today. The count starts again at 05:30.` }));
+
+  // scanned
+  const titles = looks.reduce((n, r) => n + (r.signals.leads?.data?.read || 0), 0);
+  const scans = Object.entries(SCANS).map(([k, [name, told]]) => {
+    const mine = looks.map(r => [r.at, r.signals[k]?.status]), had = mine.filter(([, s]) => s), ok = had.filter(([, s]) => s === "ok").length, now = last?.signals[k];
+    let text = now ? "No reading at the last look" : "Not scanned at the last look";
+    if (now?.status === "ok") try { text = big(told(now.data)); } catch { text = "Scanned"; } // the robot may have changed what it writes
+    const strip = el("div", { className: "looks" }, ...mine.map(([t, s]) => el("i", { className: !s ? "none" : s === "ok" ? "" : "no", title: `${stamp(t)}: ${!s ? "not scanned" : s === "ok" ? "answered" : "no reading"}` })));
+    strip.setAttribute("role", "img"); strip.setAttribute("aria-label", `${ok} of ${had.length} looks answered`);
+    return el("li", {}, el("div", { className: "pair" }, el("strong", { textContent: name }), el("span", { textContent: `${ok}/${had.length}` })), el("span", { className: "small", textContent: text }), strip);
+  });
+  const lists = watch?.read ? [line(el("strong", { textContent: "US travel warnings, flight bans and fleet" }), `${Object.keys(watch.travel).length} travel warnings kept, flight limits for ${some(Object.keys(watch.flights).length, "country", "countries")}. Read every 3 hours, last ${stamp(watch.read)}`)] : [];
+  $("scanned").replaceChildren(el("p", { className: "small", textContent: looks.length ? `${some(looks.length, "look")} in the last 24 hours, ${some(titles, "news title")} read. Each mark is one look: tall green answered, short red gave no reading, a thin line was not scanned.` : got.signals === null ? missing : "No look in the last 24 hours." }),
+    ...(looks.length ? [list([...scans, ...lists])] : []));
+}
+async function robot() {
+  if (robot.busy || document.hidden || $("dash").hidden) return;
+  robot.busy = true;
+  try { board(await (await api("robot")).json()); } catch (e) { $("trouble").replaceChildren(el("p", { textContent: e.message })); }
+  robot.busy = false;
+}
+function view() {
+  const on = location.hash === "#robot";
+  document.querySelector(`[name=view][value=${on ? "robot" : "make"}]`).checked = true;
+  $("dash").hidden = !on; $("make").hidden = on;
+  document.querySelector("main").classList.toggle("wide", on);
+  robot();
+}
+$("view").onchange = e => { history.replaceState(null, "", e.target.value === "robot" ? "#robot" : location.pathname); view(); };
+addEventListener("hashchange", view);
+setInterval(robot, 5 * 60e3); document.addEventListener("visibilitychange", robot);
+
 $("add").onchange = e => { add(e.target.files); e.target.value = ""; };
 const over = on => document.querySelector(".pick").classList.toggle("over", on);
 addEventListener("dragover", e => { e.preventDefault(); over(true); });
@@ -604,7 +799,7 @@ setInterval(clock, 1000);
 const idle = () => { if (!busy && Date.now() - last > IDLE) location.reload(); };
 setInterval(idle, 30e3); document.addEventListener("visibilitychange", idle);
 addEventListener("pageshow", e => { if (e.persisted) location.reload(); }); // a page brought back by the Back button starts empty
-wipe(); items();
+wipe(); items(); view();
 api("latest").then(r => r.json()).then(r => { reading = r; check(); }).catch(() => {});
 </script>
 </body>

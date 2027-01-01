@@ -2,6 +2,7 @@
 The real worker.js runs inside the bridge tab, with a store that lives in that tab's memory. Nothing is saved and nothing goes online.
 To watch the sending: python desk/dev/serve.py 2 takes files in at 2 MB a second. Then open the page as http://127.0.0.1:8787/, so the bridge does not use up its connections."""
 import json
+import os
 import queue
 import sys
 import threading
@@ -11,6 +12,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
+DATA = Path(os.environ.get("DESK_DATA", ROOT / "data")).resolve()
 WAITING, ANSWERS, COUNT, NEWEST = queue.Queue(), {}, iter(range(1, 1 << 40)), [""]
 WAKES = {"n": 0, "refuse": False}
 SPEED, LINE = float(sys.argv[1]) * 1e6 if len(sys.argv) > 1 else 0, threading.Lock()
@@ -59,6 +61,13 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/_readings/"):
             f = ROOT / "data" / "signals" / Path(path).name
             return self.reply(200, {}, f.read_bytes()) if f.exists() else self.reply(404, {}, b"")
+        if path.startswith("/_data/"):  # what the robot wrote down, from this folder or from the one in DESK_DATA
+            f = DATA / path.removeprefix("/_data/")
+            return self.reply(200, {}, f.read_bytes()) if f.is_file() and f.resolve().is_relative_to(DATA) else self.reply(404, {}, b"")
+        if path == "/_runs":  # stands in for GitHub's list of runs
+            at = lambda ago: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - ago * 60))
+            return self.reply(200, {}, json.dumps({"workflow_runs": [{"run_started_at": at(2), "updated_at": at(1), "status": "in_progress", "conclusion": None, "actor": {"login": "never passed on"}},
+                                                                     {"run_started_at": at(60), "updated_at": at(57), "status": "completed", "conclusion": "success"}]}).encode())
         if path == "/_wake":  # stands in for GitHub: counts the wake-ups, and refuses while check_worker.py asks it to
             if self.command == "PUT":
                 WAKES.update(n=0, refuse=body == b"refuse")

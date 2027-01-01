@@ -3,7 +3,7 @@ name: osint
 
 on:
   schedule:
-    - cron: "35 * * * *"
+    - cron: "35 * * * *"   # the fallback: the timer in desk/worker.js starts it more often. Each reader keeps to its own timetable
   workflow_dispatch:
 
 permissions:
@@ -36,3 +36,9 @@ jobs:
           git diff --cached --quiet && exit 0
           git commit -q -m "osint readings [skip ci]"
           for i in 1 2 3; do git pull --rebase -q && git push -q && exit 0; sleep 5; done; exit 1
+      - name: Alert on crash   # one source that fails does not crash the run: heartbeat.json keeps track of those
+        if: failure()
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: |
+          [ -n "$NTFY_TOPIC" ] && curl -s -H "Title: Osint run failed" -H "Tags: rotating_light" -d "Check the GitHub Actions log." "https://ntfy.sh/$NTFY_TOPIC" || true

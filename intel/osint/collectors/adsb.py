@@ -1,29 +1,34 @@
 """Military aircraft per region, and how many countries' forces are in one region at once. Only counts leave this file."""
+import tomllib
 from collections import Counter
 
 from ...collect import ROLES
+from ..config import HERE
 from .base import Collector, NoReading
 
 STALE = 300  # seconds since the last position
+NATIONS = tomllib.loads((HERE / "national_blocks.toml").read_text("utf8"))["national_blocks"]
 
 
 class AdsbMilitary(Collector):
     name, version, family = "adsb_military", "1.0", "air"
     kinds = {"adsblol": "adsblol", "opensky": "opensky"}
 
-    def operator(self, src, code):
-        """The country whose military address block holds this code, or None."""
+    def operator(self, code, only_military):
+        """The country whose military address block holds this code, or None. In a feed that holds only military aircraft the country's whole block will do."""
+        blocks = self.ctx.registry.collectors[self.name].get("military_blocks")
+        if not blocks:
+            raise NoReading("military_blocks is missing from source_registry.toml")
         try:
-            n = int(code.lstrip("~"), 16)
-        except (ValueError, AttributeError):
+            n = int(code, 16)  # a code with ~ in front is no real address, so it names no country
+        except (ValueError, TypeError):
             return None
-        blocks = self.ctx.registry.collectors[self.name]["military_blocks"]
-        return next((c for c, ranges in blocks.items() for a, b in ranges if int(a, 16) <= n <= int(b, 16)), None)
+        return next((c for table in (blocks, NATIONS if only_military else {}) for c, ranges in table.items() for a, b in ranges if int(a, 16) <= n <= int(b, 16)), None)
 
     def adsblol(self, src):
         r = self.ctx.fetch.get(src["url"])
-        rows = [(self.operator(src, a.get("hex")), a.get("t"), a["lat"], a["lon"]) for a in r.json().get("ac") or []
-                if a.get("lat") is not None and a.get("t") != "TWR" and a.get("seen_pos", 0) <= STALE]  # the feed holds military aircraft only
+        rows = [(self.operator(a.get("hex"), True), a.get("t"), a["lat"], a["lon"]) for a in r.json().get("ac") or []
+                if a.get("lat") is not None and a.get("t") != "TWR" and a.get("seen_pos", STALE + 1) <= STALE]  # the feed holds military aircraft only
         return self.count(src, rows, [r.provenance], True)
 
     def opensky(self, src):
@@ -34,7 +39,7 @@ class AdsbMilitary(Collector):
         proofs.append(r.provenance)
         d = r.json()
         for s in d.get("states") or []:  # 0 address, 3 time of position, 5 longitude, 6 latitude
-            who = self.operator(src, s[0])
+            who = self.operator(s[0], False)
             if who and s[6] is not None and s[3] and d["time"] - s[3] <= STALE:
                 seen[s[0]] = (who, None, s[6], s[5])
         if not d.get("states"):

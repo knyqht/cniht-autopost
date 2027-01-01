@@ -27,6 +27,15 @@ every_minutes = 30
 "Turkey" = [["4b8200", "4b82ff"]]
 "Egypt" = [["010070", "01008f"]]
 "Algeria" = [["0a4000", "0a4fff"]]
+"Oman" = [["70c070", "70c07f"]]
+"Saudi Arabia" = [["710258", "71028f"], ["710380", "71039f"]]
+"Israel" = [["738a00", "738aff"]]
+"Australia" = [["7cf800", "7cfaff"]]
+"India" = [["800200", "8002ff"]]
+"Canada" = [["c20000", "c3ffff"]]
+"Brazil" = [["e40000", "e41fff"]]
+# readsb knows no military block for China, Russia, Iran, Japan, South Korea, Taiwan, Pakistan, Qatar, the Emirates, Sweden, Finland, Ukraine or Romania. In a feed of
+# military aircraft only, such as adsb.lol, national_blocks.toml names them; in a civil feed they stay unknown
 
 [collectors.ais_vessels]
 enabled = true
@@ -225,7 +234,7 @@ kind = "cboe_vix"
 enabled = false
 url = "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
 far_url = "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX3M_History.csv"
-terms = "open files; NOT READ"
+terms = "NOT ALLOWED: the site is for personal, non-commercial use (read 1 January 2027)"
 reliability = 0.9
 
 # ---- satellites
@@ -329,6 +338,19 @@ enabled = true
 url = "https://ec.europa.eu/commission/presscorner/api/rss?language=en"
 entity = "European Commission"
 terms = "CC BY 4.0"
+reliability = 0.95
+
+# The CIA has no feed, only this page; its rules allow automated readers. A handful of releases a year. NSA's feed is empty, DIA's answers with nothing and the
+# Director of National Intelligence refuses automated readers (all tried 1 January 2027)
+[[sources]]
+id = "cia-releases"
+collector = "narrative_claims"
+kind = "cia_page"
+enabled = true
+url = "https://www.cia.gov/stories/press-releases-and-statements/"
+entity = "CIA"
+words = ["intelligence", "declassif\\w*", "assess\\w*", "covert", "espionage"]  # instead of the words for armed force: what the agency says it found
+terms = "US public domain"
 reliability = 0.95
 
 # ---- notices and local news

@@ -1,11 +1,13 @@
-import json, tempfile, unittest
+import contextlib, io, json, tempfile, unittest
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace as NS
+from unittest import mock
 
 import requests
 
+from intel.osint import __main__ as cli
 from intel.osint import runner, stats, store
 from intel.osint.baseline import BaselineEngine
 from intel.osint.collectors import ALL
@@ -160,6 +162,24 @@ class Settings(unittest.TestCase):
     def test_a_source_whose_terms_were_not_read_is_off(self):
         self.assertEqual([s["id"] for s in Registry().sources if s["enabled"] and "NOT READ" in s["terms"]], [])
 
+    def broken(self, **change):
+        r = Registry()
+        r.sources = [s | change if s["id"] == "besttime-pentagon" else s for s in r.sources]
+        return "; ".join(r.faults())
+
+    def test_what_must_not_be_switched_on_says_why(self):
+        self.assertEqual(self.broken(), "")
+        self.assertRegex(self.broken(enabled=True), "terms were not read.*placeholders")
+        self.assertRegex(self.broken(enabled=True, terms="paid plan, read"), "placeholders")
+        self.assertEqual(self.broken(enabled=True, terms="paid plan, read", venues=[{"id": "ven_51"}]), "")
+        self.assertRegex(self.broken(id="opensky", collector="x"), "2 sources share the id opensky; opensky: unknown collector")
+
+    def test_the_list_explains_a_broken_file(self):
+        for e in (ValueError("x: reliability or terms missing"), KeyError("baselines")):
+            with mock.patch.object(cli, "Registry", side_effect=e), contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(cli.main(["--list"]), 1)
+            self.assertIn("The settings are broken", out.getvalue())
+
     def test_prediction_markets_are_off(self):  # an earlier decision of the owner; switching them on is theirs
         self.assertFalse(any(s["enabled"] for s in Registry().of("prediction_markets")))
 
@@ -201,8 +221,8 @@ class DryRun(unittest.TestCase):
 
     def test_three_countries_converge(self):
         s = self.one("adsb.lol", "operator_convergence", "Middle East")
-        self.assertEqual((s.observed_value, s.attributes["operators"]), (3, {"United States": 7, "United Kingdom": 2, "France": 1}))
-        self.assertIn("at_least", s.flags)  # one aircraft is from a country that is not listed
+        self.assertEqual((s.observed_value, s.attributes["operators"]), (4, {"United States": 7, "United Kingdom": 2, "France": 1, "Israel": 1}))
+        self.assertEqual(s.flags, ())
         self.assertEqual(self.one("adsb.lol", "military_aircraft", "Middle East").observed_value, 11)  # without the tower and the old position
         self.assertEqual(self.one("adsb.lol", "tanker_aircraft", "Middle East").observed_value, 9)
         self.assertEqual(self.one("opensky", "operator_convergence", "Middle East").observed_value, 3)  # the civil and the stale one are left out
@@ -239,6 +259,8 @@ class DryRun(unittest.TestCase):
         s = [s for s in self.r.signals if s.source == "white-house"]
         self.assertEqual(len(s), 1)  # not the training, the old one or the visit
         a = s[0].attributes
+        c, = [s for s in self.r.signals if s.source == "cia-releases"]  # not the appointment or the old one
+        self.assertEqual((c.attributes["entity"], c.geo.region, c.attributes["link"], c.is_evidence), ("CIA", "Middle East", "https://www.cia.gov/stories/story/invented-one/", False))
         self.assertEqual((a["claim_provenance"], a["stated_objective"], a["evidentiary_basis"], s[0].geo.region), ("The White House", "degrade the ability to attack shipping", "intelligence cited", "Middle East"))
 
     def test_notices(self):
@@ -294,6 +316,50 @@ class Ships(unittest.TestCase):
         self.look(0, *self.OTHERS)
         self.look(73, ("new", 0, 60, 26, 9, 0))
         self.assertEqual(set(self.state.read("ais-x")), {"new"})
+
+
+class ChangedLayout(unittest.TestCase):
+    def read(self, name, source, raw):
+        c = ALL[name]()
+        c.ctx = NS(now=NOW, geo=PriorityGeo(), registry=Registry(), fetch=NS(get=lambda u, *a, **k: NS(raw=raw, text=raw.decode(), json=lambda: json.loads(raw), provenance=proof(raw))))
+        return getattr(c, c.kinds[source["kind"]])(source)
+
+    def test_dates_that_cannot_be_read_are_no_silence(self):
+        s = Registry().of("narrative_claims")[0]
+        with self.assertRaisesRegex(NoReading, "no date"):
+            self.read("narrative_claims", s, b"<item><title>Strike on x</title><pubDate>yesterday</pubDate></item>")
+
+    def test_positions_without_an_age_are_not_taken_for_fresh(self):
+        with self.assertRaisesRegex(NoReading, "empty feed"):
+            self.read("adsb_military", Registry().of("adsb_military")[0], b'{"ac":[{"hex":"ae0001","t":"C17","lat":26,"lon":50}]}')
+
+
+class Operators(unittest.TestCase):
+    def collector(self, **reg):
+        c = ALL["adsb_military"]()
+        c.ctx = NS(now=NOW, geo=PriorityGeo(), registry=NS(collectors={"adsb_military": Registry().collectors["adsb_military"]} | reg))
+        return c
+
+    def test_a_military_feed_names_every_state_and_a_civil_one_only_known_blocks(self):
+        c = self.collector()
+        for code, state in {"780abc": "China", "150001": "Russia", "730001": "Iran", "840001": "Japan", "899001": "Taiwan", "508001": "Ukraine", "896001": "United Arab Emirates", "4a8001": "Sweden"}.items():
+            self.assertEqual((c.operator(code, True), c.operator(code, False)), (state, None))
+        self.assertEqual([c.operator(x, False) for x in ("738a01", "710260", "c20001", "800210", "7cf801")], ["Israel", "Saudi Arabia", "Canada", "India", "Australia"])
+
+    def test_an_address_that_is_none_names_no_state(self):
+        self.assertEqual([self.collector().operator(x, True) for x in ("~ae0001", None, "zz", "f00001")], [None] * 4)
+
+    def test_an_unknown_one_makes_the_count_a_minimum(self):
+        out = self.collector().count({"id": "x", "reliability": 1}, [("China", "K35R", 24.0, 120.0), (None, "C17", 24.0, 120.0)], [proof()], True)
+        self.assertEqual([(s.observed_value, s.flags) for s in out if s.signal_type == "operator_convergence" and s.geo.region == "Taiwan and East Asia"], [(1, ("at_least",))])
+
+    def test_missing_blocks_are_named(self):
+        with self.assertRaisesRegex(NoReading, "military_blocks is missing"):
+            self.collector(adsb_military={}).operator("ae0001", True)
+
+    def test_both_lists_name_a_state_the_same_way(self):
+        from intel.osint.collectors.adsb import NATIONS
+        self.assertEqual(set(Registry().collectors["adsb_military"]["military_blocks"]) - set(NATIONS), set())
 
 
 class Parts(unittest.TestCase):
@@ -499,6 +565,23 @@ class Linking(unittest.TestCase):
             self.assertEqual(self.events(s), [], s.signal_type)
         self.assertEqual(len(self.events(self.odd("market", "price_velocity", z=-6.0))), 1)  # here a fall matters
 
+    def test_a_known_doubt_is_shown_but_never_escalates(self):
+        air = self.odd("air", "tanker_aircraft")
+        for family, kind, flag in (("sea", "dark_gaps", "gap_is_not_proof_of_switching_off"), ("imagery", "change_share", "season_shadow_or_haze_possible"),
+                                   ("notice", "local_reports", "machine_translated"), ("market", "price_velocity", "actor_unknown")):
+            s = self.odd(family, kind, flags=(flag,))
+            self.assertEqual(self.events(s), [], kind)
+            e, = self.events(air, s, s)
+            self.assertEqual((e.escalate, set(e.strongest), e.doubted, e.score), (False, {"air"}, (s,), self.events(air)[0].score))
+
+    def test_a_count_that_can_only_be_too_low_still_counts(self):
+        self.assertTrue(self.events(self.odd("air", "operator_convergence", flags=("at_least",)), self.odd("notice", "security_closures"))[0].escalate)
+
+    def test_one_statement_read_twice_is_one_claim(self):
+        said = self.odd("claim", "official_claim", attributes={"claim_provenance": "CIA", "link": "https://a.org/1"})
+        e, = self.events(self.odd("air", "tanker_aircraft"), said, replace(said, confidence=.4))
+        self.assertEqual(len(e.claims), 1)
+
     def test_test_data_makes_no_real_event(self):
         s = self.odd("air", "tanker_aircraft", provenance=(proof(fixture=True),))
         with self.assertRaises(ValueError):
@@ -508,6 +591,80 @@ class Linking(unittest.TestCase):
     def test_every_rule_is_for_a_known_type(self):
         made = {s.signal_type for s in runner.run(dry=True).signals} | {"parking_occupancy"}
         self.assertEqual(set(RULES) - made, set())
+
+
+class Commands(unittest.TestCase):
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.dir = Path(t.name)
+
+    def call(self, *argv):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.code = cli.main(list(argv), self.dir)
+        return out.getvalue()
+
+    def keep(self, at, *signals, status=None, seconds=1.0):
+        r = runner.Report(at, False, list(signals), status or {"c": {s.source: "ok: 1 signals" for s in signals}}, seconds=seconds)
+        store.save(r, self.dir)
+        return store.beat(r, self.dir)
+
+    def test_replay_judges_and_links_what_is_stored(self):
+        self.assertIn("nothing is stored", self.call("--replay"))
+        closures = lambda at, n: sig("notice", source="faa", signal_type="security_closures", geo=PriorityGeo().region("Middle East"), timestamp=at, observed_value=float(n))
+        for i in range(20, 0, -1):
+            at = NOW - timedelta(days=i)
+            self.keep(at, tankers(at, 2 + i % 2), closures(at, 3))
+        self.keep(NOW, tankers(NOW, 30), closures(NOW, 20))
+        with mock.patch("requests.request", side_effect=AssertionError("network")):
+            out = self.call("--replay")
+        self.assertRegex(out, r"EVENT  Middle East.*2 independent kinds")
+        self.assertIn("2 with a known normal", self.call("--replay", "0"))
+        self.assertEqual({p.name for p in self.dir.iterdir()}, {"2026-12.jsonl", "2027-01.jsonl", "heartbeat.json"})
+
+    def test_replay_saves_nothing(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.call("--replay", "--save")
+
+    def test_history_is_read_by_date(self):
+        now = datetime(2027, 3, 1, 1, tzinfo=timezone.utc)
+        for d in (90, 61, 59, 30, 1):
+            self.keep(now - timedelta(days=d), tankers(now - timedelta(days=d), d))
+        self.assertEqual([s.observed_value for s in store.load(self.dir, now - timedelta(days=61))], [61, 59, 30, 1])  # four months of files, and only these days
+        self.assertEqual(len(store.load(self.dir)), 5)
+
+    def test_unmatched_titles_are_shown(self):
+        out = self.call("--dry-run", "--unmatched", "--quiet")
+        self.assertRegex(out, r"\[prediction_markets\] \d+ titles fit no word list")
+        self.assertNotIn("fit no word list", self.call("--dry-run", "--quiet"))
+
+    def test_the_heartbeat_tells_what_is_new(self):
+        a = tankers(NOW, 1)
+        self.assertEqual(self.keep(NOW, a), ["adsb.lol: tanker_aircraft"])
+        self.assertEqual(self.keep(NOW, a), [])
+        self.assertEqual(self.keep(NOW, a, replace(a, signal_type="other")), ["adsb.lol: other"])
+
+    def test_health(self):
+        look = lambda **k: set(store.health(NOW + timedelta(**k), {"adsb.lol"}, self.dir))
+        self.assertEqual(look(), {"run"})  # never ran
+        self.keep(NOW, tankers(NOW, 1))
+        self.assertEqual((look(hours=2), look(hours=4)), (set(), {"run"}))
+        late = NOW + timedelta(hours=30)
+        self.keep(late, status={"c": {"adsb.lol": "no reading: KeyError", "*": "no reading: x"}})
+        self.assertEqual(look(hours=30), {"adsb.lol"})
+        self.assertEqual(store.health(late, set(), self.dir), {})  # switched off since
+        late = NOW + timedelta(days=8)
+        self.keep(late, status={"c": {"adsb.lol": "ok: 0 signals"}})
+        self.assertEqual(look(days=8), {"adsb.lol tanker_aircraft"})  # read, but silent for a week
+
+    def test_each_fault_is_told_once(self):
+        with mock.patch("autopost.__main__.notify") as n:
+            self.call("--health"), self.call("--health")
+            self.assertEqual(n.call_count, 1)
+            at = datetime.now(timezone.utc)
+            self.keep(at, tankers(at, 1))
+            self.assertIn("all is well", self.call("--health"))
+            self.assertEqual((n.call_count, store._json(self.dir / "warned.json")), (1, {"told": []}))
 
 
 if __name__ == "__main__":

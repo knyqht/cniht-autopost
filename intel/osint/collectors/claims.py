@@ -1,8 +1,8 @@
 """Official statements, taken apart: who, does what, says why, and on what basis. Always a claim to be tested, never evidence."""
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
-from ...collect import ACTION, ROUTINE, clip
+from ...collect import ACTION, ROUTINE, clip, plain
 from ..signal import Geo
 from .base import Collector, NoReading
 from .feeds import items
@@ -23,17 +23,28 @@ def take_apart(title, text):
 
 class NarrativeClaims(Collector):
     name, version, family = "narrative_claims", "1.0", "claim"
-    kinds = {"rss_official": "feed"}
+    kinds = {"rss_official": "feed", "cia_page": "page"}
 
     def feed(self, src):
         r = self.ctx.fetch.get(src["url"])
-        got = items(r.raw)
+        return self.claims(src, r, items(r.raw))
+
+    def page(self, src):
+        """A plain list of links with "Published September 11, 2026" under each. Only the title is read."""
+        r = self.ctx.fetch.get(src["url"])
+        rows = re.findall(r'<a [^>]*href="(/stories/story/[^"]+)"[^>]*>([\s\S]{1,600}?)</a>\s*<p[^>]*>\s*Published (\w+ \d{1,2}, 20\d\d)', r.text)
+        return self.claims(src, r, [{"title": plain(t), "text": "", "link": "https://www.cia.gov" + u, "at": datetime.strptime(d, "%B %d, %Y").replace(tzinfo=timezone.utc)} for u, t, d in rows])
+
+    def claims(self, src, r, got):
         if not got:
             raise NoReading("the feed is empty or changed")
+        if not any(x["at"] for x in got):  # else a new way of writing dates would look like officials who say nothing
+            raise NoReading("no date could be read")
+        about = re.compile(rf"\b({'|'.join(src['words'])})\b", re.I) if "words" in src else ACTION
         places = self.ctx.registry.collectors[self.name]["places"]
         out = []
         for x in got:
-            if not x["at"] or not timedelta(0) <= self.ctx.now - x["at"] <= timedelta(hours=48) or not ACTION.search(x["title"]) or ROUTINE.search(x["title"]):
+            if not x["at"] or not timedelta(0) <= self.ctx.now - x["at"] <= timedelta(hours=48) or not about.search(x["title"]) or ROUTINE.search(x["title"]):
                 continue
             region = next((k for k, words in places.items() if re.search(rf"\b({'|'.join(words)})\b", x["title"] + " " + x["text"], re.I)), "Worldwide")
             geo = self.ctx.geo.region(region) if region in self.ctx.geo.regions else Geo(region)

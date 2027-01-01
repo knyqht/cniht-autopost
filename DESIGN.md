@@ -1,7 +1,7 @@
 # Signal-to-brief system: design
 
 Status, 1 January 2027: the collectors, the baselines and the linking of signals (A and B) are built and tested in `intel/osint/`.
-Everything marked *next* is designed here and not written yet. `.github/workflows/osint.yml` collects once an hour into `data/osint/`. It makes and posts nothing, and the live robot (`intel/run.py`) does not read it.
+Everything marked *next* is designed here and not written yet. `.github/workflows/osint.yml` collects into `data/osint/`, by GitHub's timer once an hour and by the desk's timer (`desk/worker.js`) every 15 minutes once that is deployed; each collector keeps to its own timetable. It makes and posts nothing, and the live robot (`intel/run.py`) does not read it.
 
     collectors -> Signal + Provenance -> store -> baseline -> CorrelationWindow -> hypotheses -> gate -> brief -> reel
     [------------------------ built ------------------------]    [------------------- next -------------------]
@@ -15,7 +15,7 @@ Everything marked *next* is designed here and not written yet. `.github/workflow
 | Robust statistics (median/MAD) | `intel/osint/stats.py` | `robust`, `z` | built |
 | `source_registry`, `priority_geo` | `intel/osint/source_registry.toml`, `priority_geo.toml`, read by `config.py` | `Registry`, `PriorityGeo` | built |
 | Schedules, failure isolation, `dry_run` | `intel/osint/runner.py` | `run`, `due`, `Report` | built |
-| Signal and provenance files | `intel/osint/store.py` | `save`, `load`, `State` | built |
+| Signal and provenance files, heartbeat | `intel/osint/store.py` | `save`, `load`, `State`, `beat`, `health` | built |
 | `adsb_military` | `collectors/adsb.py` | `AdsbMilitary` | built |
 | `ais_vessels` | `collectors/ais.py` | `AisVessels` | built |
 | `proximity_activity` | `collectors/proximity.py` | `ProximityActivity` | built |
@@ -30,7 +30,7 @@ Everything marked *next* is designed here and not written yet. `.github/workflow
 | Verification gate, review queue | `intel/osint/gate.py` | `Gate`, `ReviewQueue` | next |
 | Brief, reel hook, beats | `intel/osint/briefs.py` | `BriefGenerator` | next |
 
-Tests: `tests/test_osint.py`. By hand: `python -m intel.osint --dry-run` (fixtures, no network, no keys), `python -m intel.osint --list` (what is on, off or lacks a key).
+Tests: `tests/test_osint.py`. By hand: `python -m intel.osint --dry-run` (fixtures, no network, no keys), `--list` (what is on, off or lacks a key, or what is wrong with the settings), `--replay DAYS` (judges and links the stored signals again, no network, nothing saved), `--unmatched` (market titles that fit no word list), `--health`.
 
 ## 2. The Signal
 
@@ -54,19 +54,24 @@ Tests: `tests/test_osint.py`. By hand: `python -m intel.osint --dry-run` (fixtur
 | adsb | ADS-B Exchange | paid | not built | |
 | ais | Digitraffic `meri.digitraffic.fi/api/ais/v1/locations`, `/vessels`, `/api/port-call/v1/port-calls` | none | on | live reply read; CC BY 4.0; Baltic only |
 | ais | AISStream | | **gone** | closed on 31 December 2026 |
+| ais | Global Fishing Watch | key | **not allowed** | terms read: non-commercial only |
+| ais | BarentsWatch (Norwegian waters) | free OAuth client | not built | terms read: commercial use allowed, credit needed |
 | ais | AISHub | only for those who run a receiver | not built | |
 | proximity | pentagonpizzaalert.com | none | on | already used by the robot |
 | proximity | BestTime `POST besttime.app/api/v1/forecasts/live` | `BESTTIME_KEY`, from $29 a month | off | documents read; path written two ways there, test first |
 | proximity | any JSON number (parking and so on), kind `json_number` | per source | none listed | no lawful free source found |
 | prediction | Polymarket `gamma-api.../events`, `data-api.../v2/prices-history`, `/v2/trades`, `clob.../book` | none | off | documents read |
-| prediction | Kalshi `external-api-read.kalshi.com/trade-api/v2` `/events`, `/candlesticks`, `/orderbook` | none | off | documents read |
+| prediction | Kalshi `external-api-read.kalshi.com/trade-api/v2` `/events`, `/candlesticks`, `/orderbook` | none | off | documents read; terms could not be opened |
+| prediction | Manifold, Metaculus | key | **not allowed** | terms read: non-commercial, no database without permission |
 | defense | Alpaca `data.alpaca.markets/v2/stocks/bars`, `/v1beta1/options/snapshots/{symbol}` | `ALPACA_KEY_ID`, `ALPACA_SECRET` | off | shape from documents; terms not read |
-| defense | Cboe `VIX_History.csv`, `VIX3M_History.csv` | none | off | live reply read; terms not read |
+| defense | Cboe `VIX_History.csv`, `VIX3M_History.csv` | none | **not allowed** | terms read: personal, non-commercial use only |
 | imagery | Copernicus `stac.dataspace.copernicus.eu/v1/search` | none for metadata | on | live reply read |
 | imagery | Earth Search `earth-search.aws.element84.com/v1/search`, Sentinel-2 pixels and Landsat metadata | none | pixels on, Landsat off | already used by the robot |
 | imagery | SkyFi, Planet | paid, per order | request only | never orders by itself |
 | claims | war.gov, White House, UK government, European Commission feeds | none | on | already used by the robot |
 | claims | State Department | none | off | answers the robot with an error |
+| claims | CIA press releases, `cia.gov/stories/press-releases-and-statements/`, kind `cia_page` | none | on | page and its rules for robots read; a handful a year |
+| claims | NSA, DIA, Director of National Intelligence | | not possible | NSA's feed is empty, DIA's answers with nothing, the Director's site refuses robots |
 | notices | FAA `tfr.faa.gov/tfrapi/getTfrList` | none | on | live reply read |
 | notices | NGA `msi.nga.mil/api/publications/broadcast-warn` | none | off | down (503), field names unconfirmed |
 | notices | local RSS, kind `rss_local` | none | none listed | add one after reading its terms |
@@ -78,7 +83,7 @@ Keys live in GitHub Secrets and are read from the environment. They are removed 
 
 ## 4. The first three signals
 
-1. **Military flights surge** (`adsb_military`): per region `military_aircraft`, `tanker_aircraft` and `operator_convergence`, the number of countries whose military is in the box at once. Operators come from the public address blocks in the registry. A zero can also mean no receivers, so it is flagged and trusted less.
+1. **Military flights surge** (`adsb_military`): per region `military_aircraft`, `tanker_aircraft` and `operator_convergence`, the number of countries whose military is in the box at once. Operators come from the military address blocks in the registry (all that readsb lists) and, because adsb.lol's feed holds only military aircraft, from the blocks ICAO gives to each state (`national_blocks.toml`). A zero can also mean no receivers, so it is flagged and trusted less.
 2. **Crowds near the Pentagon** (`proximity_activity`): `venue_busyness`, the mean over reporting places inside radius R, and no reading below three. BestTime brings its own normal for the hour; for the tracker, `BaselineEngine` builds it from the store.
 3. **Prediction-market velocity** (`prediction_markets`): `price_velocity` in points an hour over six hours, `volume_hour`, `book_imbalance`. Each is compared with the market's own last seven days by median/MAD. All carry `role = prior_shift`: a price is never read as the chance or the timing of an event.
 
@@ -87,7 +92,7 @@ Keys live in GitHub Secrets and are read from the environment. They are removed 
 These are decisions, each easy to reverse.
 
 1. **Google Popular Times is not read directly.** Google's terms forbid it and the robot's rules already say so. The tracker (free) and BestTime (paid) take its place.
-2. **Prediction markets are off.** An earlier rule says no betting odds. They can only ever be an internal signal: `intel/check.py` still blocks them from every piece.
+2. **Prediction markets are off, for another reason than before.** "No betting odds" is a rule about pieces, and `intel/check.py` enforces it there; collecting breaks no rule. Two things still stand in the way. The terms of Polymarket and Kalshi could not be opened, and a source whose terms were not read stays off. And `data/osint/` is public, so writing market titles and moves there is publishing them: before they are switched on, this family needs a private store.
 3. **Ships: the Baltic only.** With AISStream gone there is no free feed for Hormuz, Bab el-Mandeb or Taiwan. A new feed is one registry entry, plus a parser if its format is new.
 4. **Ship gaps count only inside good reception**, where ships are still heard on all four sides. The first live run showed why: 46 "gaps" in the Northern Baltic were ships leaving receiver range. They need memory of single ships. That memory stays in `.osint_state/`, outside git, and is deleted after 72 hours. On GitHub it would need a private cache, never the repository.
 5. **Commercial imagery is never ordered by the system**, because that spends money. Above the threshold it writes a request.
@@ -98,9 +103,9 @@ These are decisions, each easy to reverse.
 
 **BaselineEngine.** Key (source, signal_type, geo). A reading is compared with the medians of earlier days at a similar hour: median and 1.4826 x MAD, with a smallest spread per type under `[baselines]` in the registry. At least 14 such days, at most 60. Signals that bring their own normal keep it. Normals are worked out at every run and never stored.
 
-**Storage.** One line per run in `data/osint/YYYY-MM.jsonl`; each payload's provenance is written once and the signals point to it. Failed calls are kept too. Single ships are not remembered on GitHub, so `loitering` is only read on a computer that keeps `.osint_state/`.
+**Storage.** One line per run in `data/osint/YYYY-MM.jsonl`; each payload's provenance is written once and the signals point to it. Failed calls are kept too. `heartbeat.json` keeps when the last run finished and when each source last gave each kind of signal. `intel.yml` looks at it at every run and sends one phone alert per new fault: no run for 3 hours (GitHub starts an hourly job up to 2.1 hours late), a source unread for 26 hours, or a kind of signal missing for a week. Single ships are not remembered on GitHub, so `loitering` is only read on a computer that keeps `.osint_state/`.
 
-**CorrelationWindow.** Places are linked to their wide region (`inside` in `priority_geo.toml`), then grouped in 12-hour windows that begin every 6 hours, so two signals either side of a boundary still meet. A signal counts with |z| of 3 or more, in a direction that matters for its type, and without a known doubt (`zero_may_be_no_coverage`, `coverage_drop`, `single_actor`, `round_trips`). Per family the strongest counts: |z| (at most 10) x confidence x weight of the place; the score is their sum. Escalation needs two evidence families, whatever the score. Claims are shown beside an event and never counted. Worldwide market signals stay by themselves until an event gives them a place.
+**CorrelationWindow.** Places are linked to their wide region (`inside` in `priority_geo.toml`), then grouped in 12-hour windows that begin every 6 hours, so two signals either side of a boundary still meet. A signal counts with |z| of 3 or more, in a direction that matters for its type, and without a known doubt (`DOUBTFUL` in `correlate.py`). Unusual readings with a doubt are shown beside the event, like claims, and never counted. `at_least` is no such doubt: that count can only be too low. Per family the strongest counts: |z| (at most 10) x confidence x weight of the place; the score is their sum. Escalation needs two evidence families, whatever the score. Claims are shown beside an event and never counted. Worldwide market signals stay by themselves until an event gives them a place.
 
 ## 7. The next modules
 

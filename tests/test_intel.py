@@ -373,6 +373,25 @@ class Run(unittest.TestCase):
     def test_broken_alert_does_not_stop_the_daily_piece(self):
         with mock.patch("intel.alert.find", side_effect=KeyError("x")):
             self.assertEqual(self.go([(29, 20)], formats={"study": GOOD}), ["study-2026-12-29"])
+    def test_the_diary_says_why_and_never_holds_a_secret(self):
+        from intel import auto, run
+        st = {}
+        with mock.patch.dict("os.environ", {"NTFY_TOPIC": "secret-topic"}):
+            run.note(st, "sent to ntfy.sh/secret-topic"); self.assertNotIn("secret-topic", st["log"][0]["text"])
+            self.assertEqual(run.why(ValueError("https://desk/secret")), "ValueError"); self.assertEqual(run.why(auto.Skip("no new lead")), "no new lead")
+            for i in range(99):
+                run.note(st, str(i))
+        self.assertEqual((len(st["log"]), st["log"][-1]["text"]), (60, "98"))
+    def test_the_state_tells_what_comes_next_and_what_was_passed_over(self):
+        from intel import run
+        seen, real = [], run.hand_over
+        def spy(name, folder, queued, state, *a, **k):
+            ok = real(name, folder, queued, state, *a, **k); seen.append(state); return ok
+        with mock.patch.object(run, "hand_over", spy):
+            self.go([(29, 20)], ["a", "b"], {"study": GOOD}); self.go([(29, 20)], formats={"study": None, "arms": "crash", "satellite": GOOD})
+        self.assertEqual((seen[0]["ahead"]["queue"], seen[0]["ahead"]["due"], seen[0]["ahead"]["order"]), (["b"], None, ["study"]))
+        told = " ".join(x["text"] for x in seen[1]["log"])
+        self.assertIn("study: no data", told); self.assertIn("arms broke: KeyError", told); self.assertIn("Published satellite-2026-12-29", told)
     def test_reads_state_from_first_version(self):
         self.assertEqual(self.go([(29, 21), (30, 20)], ["a", "b"], old={"posted": {"a": "77"}, "tries": {}, "last_day": "2026-12-29"}), ["b"])
 

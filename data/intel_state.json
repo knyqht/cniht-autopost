@@ -36,14 +36,25 @@
    "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/satellite-hormuz-2026-12-25.zip",
    "kind": "reel",
    "first": "Bandar Abbas, seen from space on 25 December 2026."
+  },
+  "alert-assess-cuba-2027-01-01": {
+   "at": "2027-01-01T00:21:13+00:00",
+   "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/alert-assess-cuba-2027-01-01.zip",
+   "kind": "reel",
+   "first": "US intelligence finds no Cuban missile program despite recent US strikes."
   }
  },
  "tries": {
   "asked iran 2026-12-31": 3,
   "alert-assess-cuba-2026-12-31": 3,
-  "alert-assess-iran-2026-12-31": 3
+  "alert-assess-iran-2026-12-31": 3,
+  "alert-assess-iran-2027-01-01": 3,
+  "asked iran 2027-01-01": 1
  },
  "last_day": "2026-12-31",
  "last_report": "",
- "judged": {}
+ "judged": {
+  "iran": "2027-01-01T00:21+00:00",
+  "cuba": "2027-01-01T00:21+00:00"
+ }
 }

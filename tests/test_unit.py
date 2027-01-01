@@ -219,6 +219,15 @@ class Judge(unittest.TestCase):
         self.assertEqual((a["caption"], a["claim"], a["claim_ids"]), (GOOD["caption"], "", [])); self.assertEqual(brain.faults(a, EV, "Cuba"), [])
         f, _ = self.think(*[GOOD | {"judgement": "US intelligence and Wagner doubt the reasons given for striking Cuba."}] * 3)  # the judgement itself can never be left out
         with mock.patch("builtins.print"): self.assertIsNone(brain.assess(EV, "Cuba", NOW, f))
+    def test_an_invented_sentence_in_the_caption_never_goes_out(self):
+        lie = "The CIA told Reuters that the president knew this."  # only names and words from the evidence, so the other checks see nothing
+        bad = GOOD | {"caption": GOOD["caption"] + " " + lie}
+        self.assertEqual(brain.faults(brain.tidy(bad), EV, "Cuba"), [])
+        def f(messages, checking=False):
+            if not checking: return json.dumps(bad)
+            return json.dumps({"bad": [{"n": s["n"], "why": "no item says so"} for s in json.loads(messages[1]["content"])["statements"] if s["text"] == lie]})
+        with mock.patch("builtins.print"): a = brain.assess(EV, "Cuba", NOW, f)
+        self.assertEqual(a["caption"], GOOD["caption"])
     def test_no_false_alarms(self):
         ok = lambda t: brain.slips(EV, "Cuba")(t)
         self.assertEqual(ok("US flight ban for part of the airspace of Cuba until 1 January 2027."), [])  # the robot's own line

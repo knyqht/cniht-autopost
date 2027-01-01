@@ -1,0 +1,107 @@
+{
+ "at":"2027-01-01T06:00:44+00:00",
+ "seconds":3.0,
+ "sources":{
+  "adsb.lol":{
+   "kinds":{
+    "military_aircraft":"2027-01-01T06:00:44+00:00",
+    "operator_convergence":"2027-01-01T06:00:44+00:00",
+    "tanker_aircraft":"2027-01-01T06:00:44+00:00"
+   },
+   "ok":"2027-01-01T06:00:44+00:00",
+   "since":"2027-01-01T06:00:44+00:00",
+   "status":"ok: 39 signals"
+  },
+  "cia-releases":{
+   "kinds":{},
+   "ok":"2027-01-01T06:00:44+00:00",
+   "since":"2027-01-01T06:00:44+00:00",
+   "status":"ok: 0 signals"
+  },
+  "copernicus":{
+   "kinds":{
+    "clear_scene_age":"2027-01-01T06:00:44+00:00"
+   },
+   "ok":"2027-01-01T06:00:44+00:00",
+   "since":"2027-01-01T06:00:44+00:00",
+   "status":"ok: 1 signals"
+  },
+  "digitraffic":{
+   "kinds":{
+    "vessels_moving":"2027-01-01T06:00:44+00:00"
+   },
+   "ok":"2027-01-01T06:00:44+00:00",
+   "since":"2027-01-01T06:00:44+00:00",
+   "status":"ok: 2 signals"
+  },
+  "digitraffic-ports":{
+   "kinds":{
+    "port_calls":"2027-01-01T06:00:44+00:00"
+   },
+   "ok":"2027-01-01T06:00:44+00:00",
+   "since":"2027-01-01T06:00:44+00:00",
+   "status":"ok: 3 signals"
+  },
+  "earth-search":{
+   "kinds":{
+    "change_share":"2027-01-01T06:00:44+00:00",
+    "clear_scene_age":"2027-01-01T06:00:44+00:00"
+   },
+   "ok":"2027-01-01T06:00:44+00:00",
+   "since":"2027-01-01T06:00:44+00:00",
+   "status":"ok: 2 signals"
+  },
+  "european-commission":{
+   "kinds":{},
+   "ok":"2027-01-01T06:00:44+00:00",
+   "since":"2027-01-01T06:00:44+00:00",
+   "status":"ok: 0 signals"
+  },
+  "faa-closures":{
+   "kinds":{
+    "security_closures":"2027-01-01T06:00:44+00:00"
+   },
+   "ok":"2027-01-01T06:00:44+00:00",
+   "since":"2027-01-01T06:00:44+00:00",
+   "status":"ok: 2 signals"
+  },
+  "pentagon-tracker":{
+   "kinds":{},
+   "ok":null,
+   "since":"2027-01-01T06:00:44+00:00",
+   "status":"no reading: only 1 of 11 places report"
+  },
+  "uk-defence":{
+   "kinds":{},
+   "ok":"2027-01-01T06:00:44+00:00",
+   "since":"2027-01-01T06:00:44+00:00",
+   "status":"ok: 0 signals"
+  },
+  "uk-foreign-office":{
+   "kinds":{
+    "official_claim":"2027-01-01T06:00:44+00:00"
+   },
+   "ok":"2027-01-01T06:00:44+00:00",
+   "since":"2027-01-01T06:00:44+00:00",
+   "status":"ok: 1 signals"
+  },
+  "war.gov-news":{
+   "kinds":{},
+   "ok":"2027-01-01T06:00:44+00:00",
+   "since":"2027-01-01T06:00:44+00:00",
+   "status":"ok: 0 signals"
+  },
+  "war.gov-releases":{
+   "kinds":{},
+   "ok":"2027-01-01T06:00:44+00:00",
+   "since":"2027-01-01T06:00:44+00:00",
+   "status":"ok: 0 signals"
+  },
+  "white-house":{
+   "kinds":{},
+   "ok":"2027-01-01T06:00:44+00:00",
+   "since":"2027-01-01T06:00:44+00:00",
+   "status":"ok: 0 signals"
+  }
+ }
+}

@@ -1,6 +1,6 @@
 {
- "at":"2027-01-01T21:15:39+00:00",
- "seconds":0.2,
+ "at":"2027-01-01T21:30:55+00:00",
+ "seconds":8.4,
  "sources":{
   "adsb.lol":{
    "kinds":{
@@ -10,7 +10,7 @@
    },
    "ok":"2027-01-01T21:07:42+00:00",
    "since":"2027-01-01T06:00:44+00:00",
-   "status":"ok: 39 signals"
+   "status":"no reading: api.adsb.lol: HTTP 429"
   },
   "cia-releases":{
    "kinds":{},
@@ -70,7 +70,7 @@
    "kinds":{},
    "ok":null,
    "since":"2027-01-01T06:00:44+00:00",
-   "status":"no reading: only 0 of 11 places report"
+   "status":"no reading: only 1 of 11 places report"
   },
   "uk-defence":{
    "kinds":{},

@@ -37,8 +37,9 @@ class AisVessels(Collector):
         fresh = sum(now - r[1] <= H for r in rows)
         if not fresh:
             raise NoReading("no fresh positions")
-        old = self.ctx.state.read(f"ais-{src['id']}")
-        known, before, out = old.get("ships", {}), old.get("fresh"), []
+        name = f"ais-{src['id']}"
+        old, known, out = self.ctx.state.recall(name), self.ctx.state.read(name), []
+        before, remembers = old.get("fresh"), bool(known)  # on GitHub single ships are not remembered, so loitering is not read there
         since = (now - old["at"]) / H if old else None
         for ship, t, lat, lon, sog, nav, tanker in rows:
             k = known.get(ship)
@@ -48,10 +49,11 @@ class AisVessels(Collector):
             stay = k and k.get("a") and nav not in AT_REST and km(lat, lon, *k["a"][1:]) <= NEAR_KM
             known[ship] = {"t": t, "p": [lat, lon], "v": sog, "k": tanker, "a": k["a"] if stay else None if nav in AT_REST else [t, lat, lon]}
         known = {s: k for s, k in known.items() if now - k["t"] <= FORGET}
-        self.ctx.state.write(f"ais-{src['id']}", {"at": now, "fresh": fresh, "ships": known})
+        self.ctx.state.write(name, known)
+        self.ctx.state.note(name, {"at": now, "fresh": fresh})
         heard = [k["p"] for k in known.values() if now - k["t"] <= H]
-        for name in src["regions"]:
-            geo, (s, w, n, e) = self.ctx.geo.region(name), self.ctx.geo.regions[name]
+        for region in src["regions"]:
+            geo, (s, w, n, e) = self.ctx.geo.region(region), self.ctx.geo.regions[region]
             here = [k for k in known.values() if s <= k["p"][0] <= n and w <= k["p"][1] <= e]
             live = [k for k in here if now - k["t"] <= H]
             out.append(self.signal(src, "vessels_moving", geo, sum(k["v"] > 1 for k in live), proofs, unit="ships", attributes={"tankers": sum(k["k"] and k["v"] > 1 for k in live)}))
@@ -65,7 +67,8 @@ class AisVessels(Collector):
             else:
                 out.append(self.signal(src, "dark_gaps", geo, len(dark), proofs, complete=.6, unit="ships", flags=("gap_is_not_proof_of_switching_off",),
                                        attributes={"tankers": sum(k["k"] for k in dark), "lost_at_edge_of_reception": len(lost) - len(dark)}))
-            out.append(self.signal(src, "loitering", geo, len(stay), proofs, complete=.7, unit="ships", attributes={"tankers": sum(k["k"] for k in stay)}))
+            if remembers:
+                out.append(self.signal(src, "loitering", geo, len(stay), proofs, complete=.7, unit="ships", attributes={"tankers": sum(k["k"] for k in stay)}))
         return out
 
     def ports(self, src):

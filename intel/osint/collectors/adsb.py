@@ -51,7 +51,7 @@ class AdsbMilitary(Collector):
             # nothing heard can also mean nobody is listening there
             sure = dict(flags=() if here else ("zero_may_be_no_coverage",), complete=1.0 if here else .4)
             roles = {k: sum(t in types for _, t in here) for k, types in ROLES.items()} if typed else {}
-            more = {"operators": dict(by.most_common()), "operator_unknown": len(here) - sum(by.values()), "roles": roles}
+            more = {"operator_unknown": len(here) - sum(by.values()), "roles": {k: v for k, v in roles.items() if v}}
             out.append(self.signal(src, "military_aircraft", geo, len(here), proofs, unit="aircraft", attributes=more, **sure))
             if typed:
                 out.append(self.signal(src, "tanker_aircraft", geo, roles["tanker"], proofs, unit="aircraft", **sure))

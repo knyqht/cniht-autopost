@@ -2,3 +2,4 @@ previews/
 __pycache__/
 *.pyc
 reference/
+.osint_state/

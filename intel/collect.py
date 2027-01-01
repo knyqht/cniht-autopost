@@ -63,7 +63,11 @@ def page_text(raw):
 
 def pizza():
     """Crowd levels near the Pentagon (pentagonpizzaalert.com, which allows automated readers)."""
-    t = page_text(get("https://pentagonpizzaalert.com/").content.decode("utf8"))
+    return pizza_page(get("https://pentagonpizzaalert.com/").content.decode("utf8"))
+
+
+def pizza_page(raw):
+    t = page_text(raw)
     m = re.search(r"\|\s*(\d+)\s*\|\s*/\s*\|\s*(\d+)\s*\|\s*reporting", t)
     at = re.search(r"live\s*\|\s*·\s*\|\s*([A-Z]{3} [A-Z]{3} \d+ \d\d:\d\d ET)", t)
     seg = t[t.find("Eleven venues, by distance"):]

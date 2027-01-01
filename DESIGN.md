@@ -1,0 +1,109 @@
+# Signal-to-brief system: design
+
+Status, 1 January 2027: the signal schema and the collector layer (A, and the schema half of B) are built and tested in `intel/osint/`.
+Everything marked *next* is designed here and not written yet. Nothing here is connected to the live robot (`intel/run.py`, `.github/workflows/`): it only runs when started by hand.
+
+    collectors -> Signal + Provenance -> store -> baseline -> CorrelationWindow -> hypotheses -> gate -> brief -> reel
+    [------------ built ------------]            [---------------------------- next ---------------------------]
+
+## 1. Where each module lives
+
+| Module | File | Class or function | State |
+|---|---|---|---|
+| Signal schema, provenance | `intel/osint/signal.py` | `Signal`, `Provenance`, `Geo` | built |
+| Outside calls: retry, rate limit, provenance log, fixtures | `intel/osint/net.py` | `Fetcher`, `Limiter` | built |
+| Robust statistics (median/MAD) | `intel/osint/stats.py` | `robust`, `z` | built |
+| `source_registry`, `priority_geo` | `intel/osint/source_registry.toml`, `priority_geo.toml`, read by `config.py` | `Registry`, `PriorityGeo` | built |
+| Schedules, failure isolation, `dry_run` | `intel/osint/runner.py` | `run`, `due`, `Report` | built |
+| Signal and provenance files | `intel/osint/store.py` | `save`, `load`, `State` | built |
+| `adsb_military` | `collectors/adsb.py` | `AdsbMilitary` | built |
+| `ais_vessels` | `collectors/ais.py` | `AisVessels` | built |
+| `proximity_activity` | `collectors/proximity.py` | `ProximityActivity` | built |
+| `prediction_markets` | `collectors/prediction.py` | `PredictionMarkets` | built |
+| `defense_markets` | `collectors/defense.py` | `DefenseMarkets` | built |
+| `satellite_imagery` | `collectors/imagery.py` | `SatelliteImagery`, `tasking_request` | built |
+| `narrative_claims` | `collectors/claims.py` | `NarrativeClaims` | built |
+| `local_media_notams` | `collectors/notices.py`, `language.py` | `LocalMediaNotams`, `detect`, `Translator` | built |
+| Rolling baseline per (source, signal_type, geo) | `intel/osint/baseline.py` | `BaselineEngine` | next |
+| 12-hour cross-family window | `intel/osint/correlate.py` | `CorrelationWindow` | next |
+| Hypotheses | `intel/osint/hypotheses.py`, `patterns.toml` | `HypothesisEngine`, `Hypothesis` | next |
+| Verification gate, review queue | `intel/osint/gate.py` | `Gate`, `ReviewQueue` | next |
+| Brief, reel hook, beats | `intel/osint/briefs.py` | `BriefGenerator` | next |
+
+Tests: `tests/test_osint.py`. By hand: `python -m intel.osint --dry-run` (fixtures, no network, no keys), `python -m intel.osint --list` (what is on, off or lacks a key).
+
+## 2. The Signal
+
+`source, signal_type, family, geo, timestamp, observed_value, baseline_value, z_score, direction, confidence, provenance_hash`, plus `unit`, `provenance` (the full records), `flags` and `attributes`.
+
+- **No provenance, no signal.** The constructor raises without at least one record of URL, time, collector, version and the SHA-256 of the raw bytes. `provenance_hash` is that hash, or the hash of the sorted hashes when a signal rests on several payloads; the constructor recomputes it.
+- **Unknown stays unknown.** Without a baseline, `baseline_value` and `z_score` are `None` and `direction` is `unknown`. A source that fails gives no signal and a line in the report, never a zero.
+- **Confidence** is a fixed product: the source's `reliability` in the registry, times how complete this reading is. It says how far to trust the reading, not how likely an event is.
+- **Claims are not evidence.** The family `claim` carries `claim_provenance` and `is_evidence` is false, so `CorrelationWindow` can never count it.
+- **Families** are `air, sea, proximity, market, imagery, notice, claim`. Prediction and defence markets share `market`, because one headline moves both, so together they are not two independent families.
+- **No identities.** Hex codes, call signs, MMSI numbers, ship names and wallets are refused in `attributes`. Only regional counts and shares are kept (the repository is public, and the robot's rules forbid live positions).
+
+## 3. Sources, access and what they cost
+
+"On" needs terms that were read and allow this use. "Off" sources have working code and a fixture, and are switched on in `source_registry.toml`.
+
+| Collector | Source and endpoint | Access | Default | Checked 1 January 2027 |
+|---|---|---|---|---|
+| adsb | adsb.lol `GET api.adsb.lol/v2/mil` | none (500 requests a day per address) | on | live reply read; ODbL 1.0 |
+| adsb | OpenSky `GET opensky-network.org/api/states/all` | OAuth2 client, `OPENSKY_CLIENT_ID`, `OPENSKY_CLIENT_SECRET` | off | documents read; terms page refused (403) |
+| adsb | ADS-B Exchange | paid | not built | |
+| ais | Digitraffic `meri.digitraffic.fi/api/ais/v1/locations`, `/vessels`, `/api/port-call/v1/port-calls` | none | on | live reply read; CC BY 4.0; Baltic only |
+| ais | AISStream | | **gone** | closed on 31 December 2026 |
+| ais | AISHub | only for those who run a receiver | not built | |
+| proximity | pentagonpizzaalert.com | none | on | already used by the robot |
+| proximity | BestTime `POST besttime.app/api/v1/forecasts/live` | `BESTTIME_KEY`, from $29 a month | off | documents read; path written two ways there, test first |
+| proximity | any JSON number (parking and so on), kind `json_number` | per source | none listed | no lawful free source found |
+| prediction | Polymarket `gamma-api.../events`, `data-api.../v2/prices-history`, `/v2/trades`, `clob.../book` | none | off | documents read |
+| prediction | Kalshi `external-api-read.kalshi.com/trade-api/v2` `/events`, `/candlesticks`, `/orderbook` | none | off | documents read |
+| defense | Alpaca `data.alpaca.markets/v2/stocks/bars`, `/v1beta1/options/snapshots/{symbol}` | `ALPACA_KEY_ID`, `ALPACA_SECRET` | off | shape from documents; terms not read |
+| defense | Cboe `VIX_History.csv`, `VIX3M_History.csv` | none | off | live reply read; terms not read |
+| imagery | Copernicus `stac.dataspace.copernicus.eu/v1/search` | none for metadata | on | live reply read |
+| imagery | Earth Search `earth-search.aws.element84.com/v1/search`, Sentinel-2 pixels and Landsat metadata | none | pixels on, Landsat off | already used by the robot |
+| imagery | SkyFi, Planet | paid, per order | request only | never orders by itself |
+| claims | war.gov, White House, UK government, European Commission feeds | none | on | already used by the robot |
+| claims | State Department | none | off | answers the robot with an error |
+| notices | FAA `tfr.faa.gov/tfrapi/getTfrList` | none | on | live reply read |
+| notices | NGA `msi.nga.mil/api/publications/broadcast-warn` | none | off | down (503), field names unconfirmed |
+| notices | local RSS, kind `rss_local` | none | none listed | add one after reading its terms |
+| notices | Telegram | | not built | no permitted way to read channels one does not run |
+| translation | Workers AI `@cf/meta/m2m100-1.2b` | `CF_ACCOUNT_ID`, `CF_AI_TOKEN` | off | without it, text is marked untranslated and not scored |
+| C, E (next) | Claude API, `claude-opus-5-6`, tool use | `ANTHROPIC_API_KEY`, **paid** | | price to be checked before that step |
+
+Keys live in GitHub Secrets and are read from the environment. They are removed from every logged URL and error.
+
+## 4. The first three signals
+
+1. **Military flights surge** (`adsb_military`): per region `military_aircraft`, `tanker_aircraft` and `operator_convergence`, the number of countries whose military is in the box at once. Operators come from the public address blocks in the registry. A zero can also mean no receivers, so it is flagged and trusted less.
+2. **Crowds near the Pentagon** (`proximity_activity`): `venue_busyness`, the mean over reporting places inside radius R, and no reading below three. BestTime brings its own normal for the hour; for the tracker, `BaselineEngine` builds it from the store.
+3. **Prediction-market velocity** (`prediction_markets`): `price_velocity` in points an hour over six hours, `volume_hour`, `book_imbalance`. Each is compared with the market's own last seven days by median/MAD. All carry `role = prior_shift`: a price is never read as the chance or the timing of an event.
+
+## 5. Where the order and the robot's standing rules meet
+
+These are decisions, each easy to reverse.
+
+1. **Google Popular Times is not read directly.** Google's terms forbid it and the robot's rules already say so. The tracker (free) and BestTime (paid) take its place.
+2. **Prediction markets are off.** An earlier rule says no betting odds. They can only ever be an internal signal: `intel/check.py` still blocks them from every piece.
+3. **Ships: the Baltic only.** With AISStream gone there is no free feed for Hormuz, Bab el-Mandeb or Taiwan. A new feed is one registry entry, plus a parser if its format is new.
+4. **Ship gaps count only inside good reception**, where ships are still heard on all four sides. The first live run showed why: 46 "gaps" in the Northern Baltic were ships leaving receiver range. They need memory of single ships. That memory stays in `.osint_state/`, outside git, and is deleted after 72 hours. On GitHub it would need a private cache, never the repository.
+5. **Commercial imagery is never ordered by the system**, because that spends money. Above the threshold it writes a request.
+6. **Review queue.** The owner does not approve single posts, so a brief that fails the gate is held with its reason and dropped after 48 hours. It never asks.
+7. **Brief schema.** It is to be provided and is not in the repository yet. Step E waits for it.
+
+## 6. The next modules
+
+**BaselineEngine.** Key (source, signal_type, geo), compared with readings at a similar hour, median and 1.4826 x MAD with a minimum spread per signal type, at least 14 days. Signals that bring their own normal keep it.
+
+**CorrelationWindow.** Group by region and 12-hour bucket. Per family keep the strongest |z| x confidence above 3. Score = the sum over families x the region's weight in `priority_geo`. Escalate only with at least two evidence families, whatever the score: weight can raise a rank, never replace a family. Fixture signals are refused.
+
+**HypothesisEngine.** H1 is the stated objective of a matching claim, if there is one. H2 to Hn come from `patterns.toml` (force-posture signalling, diversion, negotiation leverage, asset protection, testing a response, domestic use). Each lists observables with the direction it expects. Claude proposes wording and picks observables through two tools, `query_signals` and `submit_hypotheses`; it never returns a number. Code scores: support and contradiction weighted by confidence, a missing reading counts for neither. H1 starts level with the others. If the lead over the second is under the margin, the output is `insufficient discrimination`.
+
+**Gate.** Imagery: EXIF, perceptual hash against earlier images, synthetic-artefact heuristics, and a second family in the same place. A plausible place without an event in other data fails. Markets: the collector already measures `top_actor_share` and `round_trip_share`; Kalshi trades are anonymous, so it carries `actor_unknown` and cannot pass alone. Claims: every sentence names a corroborating evidence signal or is labelled `SPECULATIVE`.
+
+**BriefGenerator.** JSON to your schema, then a hook of 8 to 12 words without adjectives (word list and tagger, checked in code) and 3 to 5 beats, each bound to a signal's hash. Labels are copied by code from brief to reel, so wording cannot upgrade them.
+
+Tests still to come with these: the falsification case (H1 false, H2 true), a single-family spike that must not escalate, and the gate refusing an uncorroborated image.

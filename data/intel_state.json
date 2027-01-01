@@ -62,5 +62,35 @@
  "judged": {
   "iran": "2027-01-01T00:21+00:00",
   "cuba": "2027-01-01T00:21+00:00"
+ },
+ "log": [
+  {
+   "at": "2027-01-01T05:22:13+00:00",
+   "text": "Read the official lists: nothing changed"
+  }
+ ],
+ "ahead": {
+  "at": "2027-01-01T05:22:13+00:00",
+  "timezone": "Asia/Kolkata",
+  "post_at": [
+   "07:30",
+   "13:30",
+   "19:30"
+  ],
+  "alerts_a_day": 6,
+  "live": true,
+  "due": null,
+  "queue": [],
+  "order": [
+   "outlook",
+   "assess",
+   "signs",
+   "study",
+   "arms",
+   "fleet",
+   "score",
+   "satellite"
+  ],
+  "asked": []
  }
 }

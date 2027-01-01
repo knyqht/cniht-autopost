@@ -1,0 +1,10 @@
+from .adsb import AdsbMilitary
+from .ais import AisVessels
+from .claims import NarrativeClaims
+from .defense import DefenseMarkets
+from .imagery import SatelliteImagery
+from .notices import LocalMediaNotams
+from .prediction import PredictionMarkets
+from .proximity import ProximityActivity
+
+ALL = {c.name: c for c in (AdsbMilitary, AisVessels, ProximityActivity, PredictionMarkets, DefenseMarkets, SatelliteImagery, NarrativeClaims, LocalMediaNotams)}

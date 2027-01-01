@@ -42,6 +42,12 @@
    "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/alert-assess-cuba-2027-01-01.zip",
    "kind": "reel",
    "first": "US intelligence finds no Cuban missile program despite recent US strikes."
+  },
+  "outlook-back-cuba-2026-7": {
+   "at": "2027-01-01T03:09:11+00:00",
+   "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/outlook-back-cuba-2026-7.zip",
+   "kind": "reel",
+   "first": "Cuba hitting back at US forces by 4 January: very unlikely."
   }
  },
  "tries": {
@@ -49,9 +55,9 @@
   "alert-assess-cuba-2026-12-31": 3,
   "alert-assess-iran-2026-12-31": 3,
   "alert-assess-iran-2027-01-01": 3,
-  "asked iran 2027-01-01": 2
+  "asked iran 2027-01-01": 3
  },
- "last_day": "2026-12-31",
+ "last_day": "2027-01-01 07:30",
  "last_report": "",
  "judged": {
   "iran": "2027-01-01T00:21+00:00",

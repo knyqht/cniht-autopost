@@ -33,6 +33,7 @@ const READINGS = "https://raw.githubusercontent.com/knyqht/cniht-autopost/main/d
 const DATA = "https://raw.githubusercontent.com/knyqht/cniht-autopost/main/data/";
 const RUNS = "https://api.github.com/repos/knyqht/cniht-autopost/actions/workflows/intel.yml/runs?per_page=12";
 const ROBOT = "https://api.github.com/repos/knyqht/cniht-autopost/actions/workflows/desk.yml/dispatches";
+const COLLECT = "https://api.github.com/repos/knyqht/cniht-autopost/actions/workflows/osint.yml/dispatches";
 const SAFE = {
   "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": "DENY",
   "strict-transport-security": "max-age=31536000", "x-robots-tag": "noindex", "permissions-policy": "camera=(), microphone=(), geolocation=()",
@@ -154,10 +155,10 @@ async function robot(env) {
 }
 
 // Starts the robot at once. It is told nothing about the item, because its log is public. If this fails, the timer in desk.yml still finds the job.
-async function wake(env) {
+async function wake(env, url = env.ROBOT || ROBOT) {
   if (!env.WAKE_TOKEN) return false;
   try {
-    const r = await fetch(env.ROBOT || ROBOT, { method: "POST", signal: AbortSignal.timeout(8000), body: JSON.stringify({ ref: "main" }),
+    const r = await fetch(url, { method: "POST", signal: AbortSignal.timeout(8000), body: JSON.stringify({ ref: "main" }),
       headers: { authorization: `Bearer ${env.WAKE_TOKEN}`, accept: "application/vnd.github+json", "content-type": "application/json", "user-agent": "desk", "x-github-api-version": "2022-11-28" } });
     return r.ok;
   } catch { return false; }
@@ -277,6 +278,8 @@ async function api(request, env, role, path) {
 }
 
 export default {
+  // Every 15 minutes (wrangler.jsonc): starts the collecting, because GitHub's own timer comes late or not at all. If this fails, that timer is still there.
+  async scheduled(event, env, ctx) { ctx.waitUntil(wake(env, env.COLLECT || COLLECT)); },
   async fetch(request, env, ctx) {
     try {
       const role = await who(request, env, ctx);

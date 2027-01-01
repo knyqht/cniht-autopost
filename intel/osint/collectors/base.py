@@ -28,7 +28,7 @@ class Collector:
     kinds: dict = {}  # kind of source in the registry -> name of the method that reads it
 
     def run(self, ctx):
-        self.ctx, out, status = ctx, [], {}
+        self.ctx, self.unmatched, out, status = ctx, [], [], {}  # unmatched: titles that fit no word list, shown with --unmatched
         for s in ctx.registry.of(self.name):
             on = ctx.registry.state(s)
             if on != "on":

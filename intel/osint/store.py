@@ -1,10 +1,10 @@
 """What is kept. data/osint/YYYY-MM.jsonl, public, one line per run: the signals, where each came from, and every failed call.
-data/osint/state.json, public: when each collector last ran, and totals. .osint_state/, private, never in git: single ships."""
+data/osint/state.json, public: when each collector last ran, and totals. heartbeat.json, public: whether all is well. .osint_state/, private, never in git: single ships."""
 from __future__ import annotations
 
 import json
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from .signal import Geo, Provenance, Signal
@@ -52,8 +52,55 @@ def save(report, folder=DATA):
         f.write(line)
 
 
-def load(folder=DATA, months=3):
-    return [s for p in sorted(folder.glob("2*.jsonl"))[-months:] for x in p.read_text("utf8").splitlines() if x.strip() for s in unpack(json.loads(x))]
+def load(folder=DATA, since=None):
+    """Every stored signal, or only those of runs since a time. By date and not by number of files: 60 days can touch four months."""
+    month, day = (f"{since:%Y-%m}", f"{since:%Y-%m-%d}") if since else ("", "")
+    return [s for p in sorted(folder.glob("2*.jsonl")) if p.stem >= month for x in p.read_text("utf8").splitlines()
+            if x.strip() and x[7:17] >= day for s in unpack(json.loads(x))]  # each line begins {"at":"2027-01-01
+
+
+def beat(report, folder=DATA):
+    """heartbeat.json, public: when the last run finished, and for each source when it was last read and when it last gave each kind of signal.
+    Returns the kinds a source gave for the first time, so that a change in what it sends is noticed."""
+    old, at, now = _json(folder / "heartbeat.json").get("sources", {}), report.at.isoformat(timespec="seconds"), {}
+    seen, new = {}, []
+    for s in report.signals:
+        seen.setdefault(s.source, {}).setdefault(s.signal_type, []).append(s)
+    for st in report.status.values():
+        for src, what in st.items():
+            if what == "off" or src == "*":  # *: the whole collector failed; its sources then simply grow old
+                continue
+            was, ok = old.get(src, {}), what.startswith("ok")
+            kinds = was.get("kinds", {}) | {k: at for k in seen.get(src, {})}
+            new += [f"{src}: {k}" for k in kinds if k not in was.get("kinds", {})]
+            now[src] = {"since": was.get("since", at), "ok": at if ok else was.get("ok"), "status": what, "kinds": kinds}
+    gone = {s for st in report.status.values() for s, what in st.items() if what == "off"}
+    State._put(folder / "heartbeat.json", {"at": at, "seconds": report.seconds, "sources": {k: v for k, v in (old | now).items() if k not in gone}}, 1)
+    return new
+
+
+SILENT, UNREAD, GONE = timedelta(hours=3), timedelta(hours=26), timedelta(days=7)  # GitHub starts an hourly job up to 2.1 hours late (measured); two readers run every 12 hours
+
+
+OCCASIONAL = {"official_claim", "feed_coverage"}  # officials may well say nothing for a week, and receivers seldom go quiet
+
+
+def health(now, on, folder=DATA):
+    """What is wrong, as {short name: words}. Empty when all is well. `on`: the sources that are switched on."""
+    d, when = _json(folder / "heartbeat.json"), datetime.fromisoformat
+    if not d:
+        return {"run": "The collecting has never finished a run."}
+    out = {}
+    if now - when(d["at"]) > SILENT:
+        out["run"] = f"The last finished run was {(now - when(d['at'])).total_seconds() / 3600:.0f} hours ago."
+    for src, x in sorted((k, x) for k, x in d["sources"].items() if k in on):
+        if "run" not in out and now - when(x["ok"] or x["since"]) > UNREAD:
+            out[src] = f"{src} could not be read for over a day ({x['status']})."
+        elif "run" not in out:
+            for k, t in x["kinds"].items():
+                if k not in OCCASIONAL and now - when(t) > GONE:
+                    out[f"{src} {k}"] = f"{src} is read but has given no {k} for a week."
+    return out
 
 
 def _json(path):

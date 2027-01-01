@@ -66,7 +66,7 @@ class PredictionMarkets(Collector):
         c = self.ctx.registry.collectors[self.name]
         hit = lambda table: next((k for k, words in table.items() if re.search(rf"\b({'|'.join(words)})\b", title, re.I)), None)
         kind = hit(c["event_classes"])
-        return (kind, hit(c["places"]) or "Worldwide") if kind else None
+        return (kind, hit(c["places"]) or "Worldwide") if kind else self.unmatched.append(title)
 
     def emit(self, src, title, points, hours, book, proofs, more, flags=()):
         kind, region = self.sort(title)

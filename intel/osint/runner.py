@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -21,6 +22,8 @@ class Report:
     signals: list = field(default_factory=list)
     status: dict = field(default_factory=dict)  # collector -> {source: "ok: 9 signals", "off", "no reading: why"}
     log: list = field(default_factory=list)
+    unmatched: dict = field(default_factory=dict)  # collector -> market titles that fit no word list
+    seconds: float = 0.0
 
 
 class Memory(State):
@@ -54,12 +57,16 @@ def run(only=None, dry=False, now=None, registry=None, geo=None, state=None, col
     registry, geo, state = registry or Registry(dry=dry), geo or PriorityGeo(), state or (Memory() if dry else State())
     if unknown := set(only or ()) - set(registry.collectors):
         raise ValueError(f"unknown collector: {sorted(unknown)}")
+    began = time.monotonic()
     names, rep, limiter = only or (list(registry.collectors) if dry else due(registry, state, now)), Report(now, dry), Limiter()
 
     def one(name):
         c, log = collectors[name](), []
         try:
-            return name, *c.run(Context(now, dry, registry, geo, state, fetcher(name, c.version, limiter, log, now, dry))), log
+            got = c.run(Context(now, dry, registry, geo, state, fetcher(name, c.version, limiter, log, now, dry)))
+            if left := getattr(c, "unmatched", None):
+                rep.unmatched[name] = sorted(set(left))
+            return name, *got, log
         except Exception as e:  # a fault in the collector itself
             return name, [], {"*": f"no reading: {type(e).__name__}"}, log
 
@@ -71,4 +78,5 @@ def run(only=None, dry=False, now=None, registry=None, geo=None, state=None, col
     # one that read nothing at all is tried again at the next run
     worked = [n for n in names if any(v.startswith("ok") for v in rep.status[n].values())]
     state.note("runs", state.recall("runs") | {n: now.isoformat() for n in worked})
+    rep.seconds = round(time.monotonic() - began, 1)
     return rep

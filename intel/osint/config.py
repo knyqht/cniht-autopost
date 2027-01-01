@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import os
+import re
 import tomllib
+from collections import Counter
 from dataclasses import dataclass
 from math import asin, cos, radians, sin, sqrt
 from pathlib import Path
@@ -24,14 +26,24 @@ class Registry:
         d = tomllib.loads(Path(path).read_text("utf8"))
         self.collectors, self.sources, self.env, self.dry = d["collectors"], d["sources"], env, dry
         self.baselines = d["baselines"]
-        ids = [s["id"] for s in self.sources]
-        if len(ids) != len(set(ids)):
-            raise ValueError("two sources share an id")
+        if wrong := self.faults():
+            raise ValueError("source_registry.toml: " + "; ".join(wrong))
+
+    def faults(self):
+        """Everything wrong with the sources at once, in words."""
+        out = [f"{n} sources share the id {i}" for i, n in Counter(s.get("id") for s in self.sources).items() if n > 1]
         for s in self.sources:
-            if s["collector"] not in self.collectors:
-                raise ValueError(f"{s['id']}: unknown collector")
-            if not 0 < s["reliability"] <= 1 or not s.get("terms"):
-                raise ValueError(f"{s['id']}: reliability or terms missing")
+            name = s.get("id", "a source without an id")
+            if s.get("collector") not in self.collectors:
+                out.append(f"{name}: unknown collector")
+            if not 0 < s.get("reliability", 0) <= 1 or not s.get("terms"):
+                out.append(f"{name}: reliability or terms missing")
+            if s.get("enabled"):
+                if re.search("NOT READ|NOT ALLOWED", s.get("terms", "")):
+                    out.append(f"{name}: on, but its terms were not read or do not allow it")
+                if "example.org" in s.get("url", "") or any(re.match(r"venue-", str(v.get("id", ""))) for v in s.get("venues", [])):
+                    out.append(f"{name}: on, but it still holds placeholders")
+        return out
 
     def of(self, collector):
         return [s for s in self.sources if s["collector"] == collector]

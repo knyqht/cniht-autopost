@@ -60,6 +60,12 @@
    "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/arms-the-gulf-2026-11-20.zip",
    "kind": "reel",
    "first": "US arms worth up to $76.9 billion were offered to five Gulf states."
+  },
+  "alert-travel-bahrain-2027-01-01": {
+   "at": "2027-01-01T23:52:33+00:00",
+   "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/alert-travel-bahrain-2027-01-01.zip",
+   "kind": "reel",
+   "first": "The US raises its warning for Bahrain to the highest level."
   }
  },
  "tries": {
@@ -111,10 +117,18 @@
   {
    "at": "2027-01-01T19:59:24+00:00",
    "text": "Read the official lists: nothing changed"
+  },
+  {
+   "at": "2027-01-01T23:52:33+00:00",
+   "text": "Read the official lists: travel bahrain"
+  },
+  {
+   "at": "2027-01-01T23:52:33+00:00",
+   "text": "Handed over alert-travel-bahrain-2027-01-01"
   }
  ],
  "ahead": {
-  "at": "2027-01-01T22:54:08+00:00",
+  "at": "2027-01-01T23:52:33+00:00",
   "timezone": "Asia/Kolkata",
   "post_at": [
    "07:30",

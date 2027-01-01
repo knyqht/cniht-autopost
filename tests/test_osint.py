@@ -7,6 +7,7 @@ from types import SimpleNamespace as NS
 import requests
 
 from intel.osint import runner, stats, store
+from intel.osint.baseline import BaselineEngine
 from intel.osint.collectors import ALL
 from intel.osint.collectors.ais import GAP, AisVessels
 from intel.osint.collectors.base import Collector, Context, NoReading
@@ -17,6 +18,7 @@ from intel.osint.collectors.imagery import change_share, tasking_request
 from intel.osint.collectors.language import detect
 from intel.osint.collectors.prediction import actors, imbalance, velocity, volume
 from intel.osint.config import HERE, PriorityGeo, Registry
+from intel.osint.correlate import CorrelationWindow
 from intel.osint.net import FetchError, Fetcher, Limiter, redact
 from intel.osint.signal import Geo, Provenance, Signal, digest
 
@@ -256,7 +258,7 @@ class DryRun(unittest.TestCase):
 class Ships(unittest.TestCase):
     def setUp(self):
         self.state, self.geo = runner.Memory(), PriorityGeo()
-        self.state.d = {}
+        self.state.d, self.state.notes = {}, {}
 
     def look(self, hours, *rows):
         """rows: (ship, hours before this look, lat, lon, speed, status)"""
@@ -291,7 +293,7 @@ class Ships(unittest.TestCase):
     def test_ships_are_forgotten_after_three_days(self):
         self.look(0, *self.OTHERS)
         self.look(73, ("new", 0, 60, 26, 9, 0))
-        self.assertEqual(set(self.state.read("ais-x")["ships"]), {"new"})
+        self.assertEqual(set(self.state.read("ais-x")), {"new"})
 
 
 class Parts(unittest.TestCase):
@@ -368,14 +370,144 @@ class Running(unittest.TestCase):
     def test_each_has_its_own_timetable(self):
         st, reg = runner.Memory(), Registry()
         self.assertEqual(set(runner.due(reg, st, NOW)), set(ALL))
-        st.d["runs"] = {n: (NOW - timedelta(minutes=45)).isoformat() for n in ALL}
+        st.notes["runs"] = {n: (NOW - timedelta(minutes=40)).isoformat() for n in ALL}
         self.assertEqual(set(runner.due(reg, st, NOW)), {"adsb_military", "proximity_activity"})
 
     def test_live_signals_are_kept_with_their_log(self):
         with tempfile.TemporaryDirectory() as t:
-            store.save(runner.Report(NOW, False, [sig()], {}, [{"url": "u"}]), Path(t))
-            self.assertEqual(store.load(Path(t)), [sig()])
-            self.assertEqual(len(list(Path(t).glob("provenance-*"))), 1)
+            full = sig("claim", geo=Geo("Worldwide"), timestamp=NOW - timedelta(hours=3), provenance=(proof(b"a"), proof(b"b")), flags=("f",), attributes={"claim_provenance": "x"}, baseline_value=1.0, z_score=0.0, direction="flat")
+            store.save(runner.Report(NOW, False, [sig(), full], {"c": {"s": "no reading: x", "t": "off"}}, [{"url": "u", "status": 500}, {"url": "v", "sha256": "0"}]), Path(t))
+            self.assertEqual(store.load(Path(t)), [sig(), full])
+            d = json.loads((Path(t) / "2027-01.jsonl").read_text("utf8"))
+        self.assertEqual((len(d["proofs"]), d["failed"], d["status"]), (3, [{"url": "u", "status": 500}], {"s": "no reading: x"}))
+
+    def test_public_memory_is_only_kept_when_the_run_is_saved(self):
+        with tempfile.TemporaryDirectory() as t:
+            where = Path(t) / "state.json"
+            st = store.State(Path(t) / "private", where)
+            runner.run(["local_media_notams"], dry=True, state=st)
+            self.assertFalse(where.exists())
+            st.commit()
+            self.assertEqual(set(store.State(Path(t), where).recall("runs")), {"local_media_notams"})
+
+    def test_one_that_read_nothing_is_tried_again(self):
+        class Broken(Collector):
+            name, version, family = "adsb_military", "1", "air"
+            def run(self, ctx): raise RuntimeError
+        st = runner.Memory()
+        runner.run(["adsb_military"], dry=True, state=st, collectors={"adsb_military": Broken})
+        self.assertEqual(st.recall("runs"), {})
+
+    def test_what_is_public_names_no_ship(self):
+        st = runner.Memory()
+        runner.run(["ais_vessels"], dry=True, state=st)
+        self.assertEqual(set(st.recall("ais-digitraffic")), {"at", "fresh"})
+
+
+RULES = Registry().baselines
+
+
+def tankers(at, n, **k):
+    return sig(source="adsb.lol", signal_type="tanker_aircraft", geo=Geo("Middle East", 26.0, 48.0), timestamp=at, observed_value=float(n), **k)
+
+
+class Baselines(unittest.TestCase):
+    def days(self, n, value=lambda i: 3 + i % 2, hour=0): return [tankers(NOW - timedelta(days=i, hours=-hour), value(i)) for i in range(1, n + 1)]
+    def judge(self, past, now): return BaselineEngine(past, RULES).judge(now)
+
+    def test_a_surge_stands_out(self):
+        s = self.judge(self.days(20), tankers(NOW, 19))
+        self.assertEqual((s.direction, s.baseline_value), ("up", 3.5))
+        self.assertGreater(s.z_score, 3)
+        self.assertLess(abs(self.judge(self.days(20), tankers(NOW, 4)).z_score), 1)
+
+    def test_earlier_surges_do_not_hide_the_next(self):
+        self.assertGreater(self.judge(self.days(20, lambda i: 60 if i in (3, 8) else 3 + i % 2), tankers(NOW, 19)).z_score, 3)
+
+    def test_thirteen_days_are_not_enough(self):
+        self.assertIsNone(self.judge(self.days(13), tankers(NOW, 19)).z_score)
+        self.assertIsNotNone(self.judge(self.days(14), tankers(NOW, 19)).z_score)
+
+    def test_many_readings_on_one_day_are_one_day(self):
+        self.assertIsNone(self.judge([tankers(NOW - timedelta(days=1, minutes=i), 3) for i in range(60)], tankers(NOW, 19)).z_score)
+
+    def test_only_a_similar_hour_counts_also_around_midnight(self):
+        self.assertIsNone(self.judge(self.days(20, hour=8), tankers(NOW, 19)).z_score)
+        late = NOW.replace(hour=23, minute=30)
+        self.assertIsNotNone(self.judge([tankers(late - timedelta(days=i) + timedelta(hours=1), 3) for i in range(2, 22)], tankers(late, 19)).z_score)
+
+    def test_places_and_sources_are_kept_apart(self):
+        other = [replace(s, geo=Geo("South Asia")) for s in self.days(20)] + [replace(s, source="opensky") for s in self.days(20)]
+        self.assertIsNone(self.judge(other, tankers(NOW, 19)).z_score)
+
+    def test_its_own_normal_is_kept_and_unlisted_types_have_none(self):
+        own = tankers(NOW, 19, baseline_value=1.0, z_score=2.0, direction="up")
+        self.assertEqual(self.judge(self.days(20), own), own)
+        age = [replace(s, signal_type="clear_scene_age") for s in (*self.days(20), tankers(NOW, 19))]
+        self.assertIsNone(self.judge(age[:-1], age[-1]).z_score)
+
+    def test_test_data_is_no_history(self):
+        with self.assertRaises(ValueError):
+            BaselineEngine([tankers(NOW, 1, provenance=(proof(fixture=True),))], RULES)
+
+
+class Linking(unittest.TestCase):
+    def odd(self, family, kind, region="Middle East", hours=0, z=6.0, **k):
+        geo = PriorityGeo()
+        at = geo.region(region) if region in geo.regions else next((p.geo for p in geo.places.values() if p.name == region), Geo(region))
+        return sig(family, signal_type=kind, geo=at, timestamp=NOW + timedelta(hours=hours), baseline_value=0.0, z_score=z, direction="up" if z > 0 else "down", **k)
+
+    def events(self, *s, **k): return CorrelationWindow(PriorityGeo(), RULES, **k).events(s)
+
+    def test_one_kind_of_evidence_never_escalates(self):
+        e = self.events(*[self.odd("air", k, "Washington DC", z=50.0, confidence=1.0) for k in ("tanker_aircraft", "military_aircraft", "operator_convergence")])
+        self.assertEqual([(x.escalate, set(x.strongest)) for x in e], [(False, {"air"})])
+
+    def test_two_kinds_do(self):
+        e, = self.events(self.odd("air", "tanker_aircraft"), self.odd("notice", "local_reports", hours=3))
+        self.assertTrue(e.escalate)
+        self.assertEqual(e.score, 2 * 6 * .5 * 1.5)
+
+    def test_two_markets_are_one_kind(self):
+        self.assertFalse(self.events(self.odd("market", "price_velocity"), self.odd("market", "relative_strength"))[0].escalate)
+
+    def test_claims_are_shown_but_never_counted(self):
+        said = self.odd("claim", "official_claim", attributes={"claim_provenance": "The White House"})
+        e, = self.events(self.odd("air", "tanker_aircraft"), said)
+        self.assertEqual((e.escalate, e.claims), (False, (said,)))
+        self.assertEqual(self.events(said), [])
+
+    def test_either_side_of_a_boundary_still_meets_but_far_apart_does_not(self):
+        a = self.odd("air", "tanker_aircraft", hours=-1)
+        self.assertTrue(self.events(a, self.odd("notice", "local_reports", hours=1))[0].escalate)
+        self.assertFalse(any(e.escalate for e in self.events(a, self.odd("notice", "local_reports", hours=14))))
+
+    def test_places_meet_in_their_region_and_regions_do_not(self):
+        self.assertTrue(self.events(self.odd("proximity", "venue_busyness", "Pentagon"), self.odd("notice", "security_closures", "Washington DC"))[0].escalate)
+        self.assertTrue(self.events(self.odd("air", "tanker_aircraft"), self.odd("sea", "loitering", "Persian Gulf and Hormuz"))[0].escalate)
+        self.assertEqual(PriorityGeo().home(Geo("Port of Helsinki", 60.155, 24.955)), "Northern Europe")
+        self.assertEqual([e.escalate for e in self.events(self.odd("air", "tanker_aircraft"), self.odd("sea", "loitering", "Gulf of Finland"))], [False, False])
+        self.assertFalse(any(e.escalate for e in self.events(self.odd("air", "tanker_aircraft"), self.odd("market", "relative_strength", "US markets"))))
+
+    def test_the_pentagon_ranks_first(self):
+        pair = lambda r, p: (self.odd("proximity", "venue_busyness", p), self.odd("notice", "security_closures", r))
+        self.assertEqual([e.region for e in self.events(*pair("Middle East", "Mossad headquarters"), *pair("Washington DC", "Pentagon"))], ["Washington DC", "Middle East"])
+
+    def test_doubtful_weak_or_harmless_readings_do_not_count(self):
+        for s in (self.odd("air", "tanker_aircraft", flags=("zero_may_be_no_coverage",)), self.odd("market", "price_velocity", flags=("single_actor",)), self.odd("air", "tanker_aircraft", z=2.9),
+                  self.odd("air", "tanker_aircraft", z=-6.0), self.odd("imagery", "clear_scene_age")):
+            self.assertEqual(self.events(s), [], s.signal_type)
+        self.assertEqual(len(self.events(self.odd("market", "price_velocity", z=-6.0))), 1)  # here a fall matters
+
+    def test_test_data_makes_no_real_event(self):
+        s = self.odd("air", "tanker_aircraft", provenance=(proof(fixture=True),))
+        with self.assertRaises(ValueError):
+            self.events(s)
+        self.assertEqual(len(self.events(s, dry=True)), 1)
+
+    def test_every_rule_is_for_a_known_type(self):
+        made = {s.signal_type for s in runner.run(dry=True).signals} | {"parking_occupancy"}
+        self.assertEqual(set(RULES) - made, set())
 
 
 if __name__ == "__main__":

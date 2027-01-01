@@ -78,6 +78,29 @@ every_minutes = 60
 enabled = true
 every_minutes = 60
 
+# What is compared with its own past, and the smallest spread that makes sense: a move below three times this is never unusual.
+# both = true: a fall matters too. any_hour = true: the hour of day makes no difference. A type that is not listed can never raise an event.
+[baselines]
+military_aircraft = { floor = 3.0 }
+tanker_aircraft = { floor = 1.34 }
+operator_convergence = { floor = 0.7 }
+vessels_moving = { floor = 5.0, both = true }
+dark_gaps = { floor = 2.0 }
+loitering = { floor = 1.0 }
+port_calls = { floor = 2.0, both = true, any_hour = true }
+venue_busyness = { floor = 5.0 }
+parking_occupancy = { floor = 5.0 }
+price_velocity = { floor = 0.5, both = true }
+volume_hour = { floor = 50.0 }
+relative_strength = { floor = 0.5 }
+options_volume = { floor = 1000.0 }
+call_share = { floor = 0.05, both = true }
+volatility_term = { floor = 0.02, any_hour = true }
+change_share = { floor = 0.03, any_hour = true }
+security_closures = { floor = 1.0, any_hour = true }
+hazard_warnings = { floor = 1.0, any_hour = true }
+local_reports = { floor = 1.0 }
+
 # ---- aircraft
 [[sources]]
 id = "adsb.lol"

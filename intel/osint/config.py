@@ -23,6 +23,7 @@ class Registry:
     def __init__(self, path=HERE / "source_registry.toml", env=os.environ, dry=False):
         d = tomllib.loads(Path(path).read_text("utf8"))
         self.collectors, self.sources, self.env, self.dry = d["collectors"], d["sources"], env, dry
+        self.baselines = d["baselines"]
         ids = [s["id"] for s in self.sources]
         if len(ids) != len(set(ids)):
             raise ValueError("two sources share an id")
@@ -71,6 +72,7 @@ class PriorityGeo:
         self.default = d["default_weight"]
         self.regions = {**REGIONS, **{r["name"]: tuple(r["box"]) for r in d.get("regions", [])}}  # south, west, north, east
         self.region_weight = d["region_weights"]
+        self.inside = {r["name"]: r["inside"] for r in d.get("regions", []) if "inside" in r}
         if unknown := {p.region for p in self.places.values()} | set(self.region_weight):
             if unknown := unknown - set(self.regions):
                 raise ValueError(f"unknown region: {sorted(unknown)}")
@@ -78,6 +80,15 @@ class PriorityGeo:
     def region(self, name):
         s, w, n, e = self.regions[name]
         return Geo(name, round((s + n) / 2, 3), round((w + e) / 2, 3))
+
+    def home(self, geo):
+        """The wide region a place belongs to, so that signals about one area meet. Names that are no region, such as "US markets", stay by themselves."""
+        name = next((p.region for p in self.places.values() if p.name == geo.region), geo.region)
+        if name not in self.regions and geo.lat is not None:
+            size = lambda b: (b[2] - b[0]) * (b[3] - b[1])
+            hold = [(size(b), r) for r, b in self.regions.items() if b[0] <= geo.lat <= b[2] and b[1] <= geo.lon <= b[3]]
+            name = min(hold)[1] if hold else name
+        return self.inside.get(name, name)
 
     def weight(self, geo):
         """The highest weight of the region or of any place whose circle holds this point."""

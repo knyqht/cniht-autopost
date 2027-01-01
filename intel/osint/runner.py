@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -10,7 +11,7 @@ from .collectors import ALL
 from .collectors.base import Context
 from .config import PriorityGeo, Registry
 from .net import FIXTURES, Fetcher, Limiter
-from .store import State
+from .store import State, _json
 
 
 @dataclass
@@ -26,7 +27,8 @@ class Memory(State):
     """State for a dry run: starts from the test files and is forgotten."""
 
     def __init__(self):
-        self.d = json.loads((FIXTURES / "state.json").read_text("utf8"))
+        d = _json(FIXTURES / "state.json")
+        self.d, self.notes, self.lock = d["private"], d["public"], threading.Lock()
 
     def read(self, name):
         return self.d.get(name, {})
@@ -34,11 +36,15 @@ class Memory(State):
     def write(self, name, data):
         self.d[name] = data
 
+    def commit(self):
+        pass
+
 
 def due(registry, state, now):
-    last = state.read("runs")
+    """A little early is fine, because GitHub does not start on time; waiting for the full interval would skip every other run."""
+    last = state.recall("runs")
     return [n for n, c in registry.collectors.items()
-            if c["enabled"] and (n not in last or now - datetime.fromisoformat(last[n]) >= timedelta(minutes=c["every_minutes"] - 2))]
+            if c["enabled"] and (n not in last or now - datetime.fromisoformat(last[n]) >= timedelta(minutes=c["every_minutes"] * .75))]
 
 
 def run(only=None, dry=False, now=None, registry=None, geo=None, state=None, collectors=ALL, fetcher=Fetcher):
@@ -62,5 +68,7 @@ def run(only=None, dry=False, now=None, registry=None, geo=None, state=None, col
             rep.signals += signals
             rep.status[name] = status
             rep.log += log
-    state.write("runs", state.read("runs") | {n: now.isoformat() for n in names})
+    # one that read nothing at all is tried again at the next run
+    worked = [n for n in names if any(v.startswith("ok") for v in rep.status[n].values())]
+    state.note("runs", state.recall("runs") | {n: now.isoformat() for n in worked})
     return rep

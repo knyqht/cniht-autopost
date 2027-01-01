@@ -1,10 +1,10 @@
 # Signal-to-brief system: design
 
-Status, 1 January 2027: the signal schema and the collector layer (A, and the schema half of B) are built and tested in `intel/osint/`.
-Everything marked *next* is designed here and not written yet. Nothing here is connected to the live robot (`intel/run.py`, `.github/workflows/`): it only runs when started by hand.
+Status, 1 January 2027: the collectors, the baselines and the linking of signals (A and B) are built and tested in `intel/osint/`.
+Everything marked *next* is designed here and not written yet. `.github/workflows/osint.yml` collects once an hour into `data/osint/`. It makes and posts nothing, and the live robot (`intel/run.py`) does not read it.
 
     collectors -> Signal + Provenance -> store -> baseline -> CorrelationWindow -> hypotheses -> gate -> brief -> reel
-    [------------ built ------------]            [---------------------------- next ---------------------------]
+    [------------------------ built ------------------------]    [------------------- next -------------------]
 
 ## 1. Where each module lives
 
@@ -24,8 +24,8 @@ Everything marked *next* is designed here and not written yet. Nothing here is c
 | `satellite_imagery` | `collectors/imagery.py` | `SatelliteImagery`, `tasking_request` | built |
 | `narrative_claims` | `collectors/claims.py` | `NarrativeClaims` | built |
 | `local_media_notams` | `collectors/notices.py`, `language.py` | `LocalMediaNotams`, `detect`, `Translator` | built |
-| Rolling baseline per (source, signal_type, geo) | `intel/osint/baseline.py` | `BaselineEngine` | next |
-| 12-hour cross-family window | `intel/osint/correlate.py` | `CorrelationWindow` | next |
+| Rolling baseline per (source, signal_type, geo) | `intel/osint/baseline.py` | `BaselineEngine` | built |
+| 12-hour cross-family window | `intel/osint/correlate.py` | `CorrelationWindow`, `Event` | built |
 | Hypotheses | `intel/osint/hypotheses.py`, `patterns.toml` | `HypothesisEngine`, `Hypothesis` | next |
 | Verification gate, review queue | `intel/osint/gate.py` | `Gate`, `ReviewQueue` | next |
 | Brief, reel hook, beats | `intel/osint/briefs.py` | `BriefGenerator` | next |
@@ -94,11 +94,15 @@ These are decisions, each easy to reverse.
 6. **Review queue.** The owner does not approve single posts, so a brief that fails the gate is held with its reason and dropped after 48 hours. It never asks.
 7. **Brief schema.** It is to be provided and is not in the repository yet. Step E waits for it.
 
-## 6. The next modules
+## 6. Baselines and linking
 
-**BaselineEngine.** Key (source, signal_type, geo), compared with readings at a similar hour, median and 1.4826 x MAD with a minimum spread per signal type, at least 14 days. Signals that bring their own normal keep it.
+**BaselineEngine.** Key (source, signal_type, geo). A reading is compared with the medians of earlier days at a similar hour: median and 1.4826 x MAD, with a smallest spread per type under `[baselines]` in the registry. At least 14 such days, at most 60. Signals that bring their own normal keep it. Normals are worked out at every run and never stored.
 
-**CorrelationWindow.** Group by region and 12-hour bucket. Per family keep the strongest |z| x confidence above 3. Score = the sum over families x the region's weight in `priority_geo`. Escalate only with at least two evidence families, whatever the score: weight can raise a rank, never replace a family. Fixture signals are refused.
+**Storage.** One line per run in `data/osint/YYYY-MM.jsonl`; each payload's provenance is written once and the signals point to it. Failed calls are kept too. Single ships are not remembered on GitHub, so `loitering` is only read on a computer that keeps `.osint_state/`.
+
+**CorrelationWindow.** Places are linked to their wide region (`inside` in `priority_geo.toml`), then grouped in 12-hour windows that begin every 6 hours, so two signals either side of a boundary still meet. A signal counts with |z| of 3 or more, in a direction that matters for its type, and without a known doubt (`zero_may_be_no_coverage`, `coverage_drop`, `single_actor`, `round_trips`). Per family the strongest counts: |z| (at most 10) x confidence x weight of the place; the score is their sum. Escalation needs two evidence families, whatever the score. Claims are shown beside an event and never counted. Worldwide market signals stay by themselves until an event gives them a place.
+
+## 7. The next modules
 
 **HypothesisEngine.** H1 is the stated objective of a matching claim, if there is one. H2 to Hn come from `patterns.toml` (force-posture signalling, diversion, negotiation leverage, asset protection, testing a response, domestic use). Each lists observables with the direction it expects. Claude proposes wording and picks observables through two tools, `query_signals` and `submit_hypotheses`; it never returns a number. Code scores: support and contradiction weighted by confidence, a missing reading counts for neither. H1 starts level with the others. If the lead over the second is under the margin, the output is `insufficient discrimination`.
 
@@ -106,4 +110,4 @@ These are decisions, each easy to reverse.
 
 **BriefGenerator.** JSON to your schema, then a hook of 8 to 12 words without adjectives (word list and tagger, checked in code) and 3 to 5 beats, each bound to a signal's hash. Labels are copied by code from brief to reel, so wording cannot upgrade them.
 
-Tests still to come with these: the falsification case (H1 false, H2 true), a single-family spike that must not escalate, and the gate refusing an uncorroborated image.
+Tests still to come with these: the falsification case (H1 false, H2 true) and the gate refusing an uncorroborated image.

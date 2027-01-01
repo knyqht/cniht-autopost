@@ -1,16 +1,16 @@
 {
- "at":"2027-01-01T21:01:00+00:00",
- "seconds":8.0,
+ "at":"2027-01-01T21:07:42+00:00",
+ "seconds":0.3,
  "sources":{
   "adsb.lol":{
    "kinds":{
-    "military_aircraft":"2027-01-01T20:30:57+00:00",
-    "operator_convergence":"2027-01-01T20:30:57+00:00",
-    "tanker_aircraft":"2027-01-01T20:30:57+00:00"
+    "military_aircraft":"2027-01-01T21:07:42+00:00",
+    "operator_convergence":"2027-01-01T21:07:42+00:00",
+    "tanker_aircraft":"2027-01-01T21:07:42+00:00"
    },
-   "ok":"2027-01-01T20:30:57+00:00",
+   "ok":"2027-01-01T21:07:42+00:00",
    "since":"2027-01-01T06:00:44+00:00",
-   "status":"no reading: api.adsb.lol: HTTP 429"
+   "status":"ok: 39 signals"
   },
   "cia-releases":{
    "kinds":{},

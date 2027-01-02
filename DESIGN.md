@@ -1,6 +1,6 @@
 # Signal-to-brief system: design
 
-Status, 1 January 2027: the collectors, the baselines and the linking of signals (A and B) are built and tested in `intel/osint/`.
+Status, 2 January 2027: the collectors, the baselines and the linking of signals (A and B) are built and tested in `intel/osint/`.
 Everything marked *next* is designed here and not written yet. `.github/workflows/osint.yml` collects into `data/osint/`, by GitHub's timer once an hour and by the desk's timer (`desk/worker.js`) every 15 minutes once that is deployed; each collector keeps to its own timetable. It makes and posts nothing, and the live robot (`intel/run.py`) does not read it.
 
     collectors -> Signal + Provenance -> store -> baseline -> CorrelationWindow -> hypotheses -> gate -> brief -> reel
@@ -24,13 +24,18 @@ Everything marked *next* is designed here and not written yet. `.github/workflow
 | `satellite_imagery` | `collectors/imagery.py` | `SatelliteImagery`, `tasking_request` | built |
 | `narrative_claims` | `collectors/claims.py` | `NarrativeClaims` | built |
 | `local_media_notams` | `collectors/notices.py`, `language.py` | `LocalMediaNotams`, `detect`, `Translator` | built |
+| `thermal_hotspots`, `cyber_outages`, `navigation_interference`, `ground_movement` | `collectors/thermal.py`, `cyber.py`, `jamming.py`, `ground.py` | `ThermalHotspots`, `CyberOutages`, `NavigationInterference`, `GroundMovement` | built |
+| `official_records`, `telegram_public` | `collectors/records.py`, `telegram.py` | `OfficialRecords`, `TelegramPublic` | built, Telegram not allowed |
+| Grades of an event | `intel/osint/escalation.py` | `grade` | built |
+| Learning from its own readings, once a day | `intel/osint/automations.py`, which calls `digest.py`, `lead_time.py`, `precursors.py`, `reliability.py`, `contamination.py`, `anomaly.py`, `shadow.py` | `before`, `after` | built |
+| The owner's list of X accounts | `intel/osint/accounts.py`, `data/accounts.json` | `load`, `rotate`, `resolve` | built, list empty |
 | Rolling baseline per (source, signal_type, geo) | `intel/osint/baseline.py` | `BaselineEngine` | built |
 | 12-hour cross-family window | `intel/osint/correlate.py` | `CorrelationWindow`, `Event` | built |
 | Hypotheses | `intel/osint/hypotheses.py`, `patterns.toml` | `HypothesisEngine`, `Hypothesis` | next |
 | Verification gate, review queue | `intel/osint/gate.py` | `Gate`, `ReviewQueue` | next |
 | Brief, reel hook, beats | `intel/osint/briefs.py` | `BriefGenerator` | next |
 
-Tests: `tests/test_osint.py`. By hand: `python -m intel.osint --dry-run` (fixtures, no network, no keys), `--list` (what is on, off or lacks a key, or what is wrong with the settings), `--replay DAYS` (judges and links the stored signals again, no network, nothing saved), `--unmatched` (market titles that fit no word list), `--health`.
+Tests: `tests/test_osint.py`, `tests/test_osint_more.py`. What was added on 2 January 2027, with every source and its terms: `data/osint/ADDITIONS.md`. By hand: `python -m intel.osint --dry-run` (fixtures, no network, no keys), `--list` (what is on, off or lacks a key, or what is wrong with the settings), `--replay DAYS` (judges and links the stored signals again, no network, nothing saved), `--unmatched` (market titles that fit no word list), `--health`, `--digest DAYS` (what changed), `--lead-times`.
 
 ## 2. The Signal
 
@@ -40,7 +45,7 @@ Tests: `tests/test_osint.py`. By hand: `python -m intel.osint --dry-run` (fixtur
 - **Unknown stays unknown.** Without a baseline, `baseline_value` and `z_score` are `None` and `direction` is `unknown`. A source that fails gives no signal and a line in the report, never a zero.
 - **Confidence** is a fixed product: the source's `reliability` in the registry, times how complete this reading is. It says how far to trust the reading, not how likely an event is.
 - **Claims are not evidence.** The family `claim` carries `claim_provenance` and `is_evidence` is false, so `CorrelationWindow` can never count it.
-- **Families** are `air, sea, proximity, market, imagery, notice, claim`. Prediction and defence markets share `market`, because one headline moves both, so together they are not two independent families.
+- **Families** are `air, sea, proximity, market, imagery, notice, thermal, cyber, ground, claim`. Prediction and defence markets share `market`, because one headline moves both, so together they are not two independent families.
 - **No identities.** Hex codes, call signs, MMSI numbers, ship names and wallets are refused in `attributes`. Only regional counts and shares are kept (the repository is public, and the robot's rules forbid live positions).
 
 ## 3. Sources, access and what they cost
@@ -54,7 +59,7 @@ Tests: `tests/test_osint.py`. By hand: `python -m intel.osint --dry-run` (fixtur
 | adsb | ADS-B Exchange | paid | not built | |
 | ais | Digitraffic `meri.digitraffic.fi/api/ais/v1/locations`, `/vessels`, `/api/port-call/v1/port-calls` | none | on | live reply read; CC BY 4.0; Baltic only |
 | ais | AISStream | | **gone** | closed on 31 December 2026 |
-| ais | Global Fishing Watch | key | **not allowed** | terms read: non-commercial only |
+| ais | Global Fishing Watch | `GFW_TOKEN` | **not allowed** | terms read: non-commercial only |
 | ais | BarentsWatch (Norwegian waters) | free OAuth client | not built | terms read: commercial use allowed, credit needed |
 | ais | AISHub | only for those who run a receiver | not built | |
 | proximity | pentagonpizzaalert.com | none | on | already used by the robot |
@@ -75,7 +80,9 @@ Tests: `tests/test_osint.py`. By hand: `python -m intel.osint --dry-run` (fixtur
 | notices | FAA `tfr.faa.gov/tfrapi/getTfrList` | none | on | live reply read |
 | notices | NGA `msi.nga.mil/api/publications/broadcast-warn` | none | off | down (503), field names unconfirmed |
 | notices | local RSS, kind `rss_local` | none | none listed | add one after reading its terms |
-| notices | Telegram | | not built | no permitted way to read channels one does not run |
+| claims | Telegram | account, `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, `TELEGRAM_SESSION` | **not allowed** | built; its terms forbid collecting for use with language models |
+| thermal, imagery, ground, claims | NASA FIRMS, Sentinel-1, rail yards, UNHCR, sanctions, contracts, risk index, exercises | none | see `ADDITIONS.md` | 2 January 2027: live replies read |
+| cyber, air | IODA, gpsjam.org | none | off | live replies read, work; neither names its terms |
 | translation | Workers AI `@cf/meta/m2m100-1.2b` | `CF_ACCOUNT_ID`, `CF_AI_TOKEN` | off | without it, text is marked untranslated and not scored |
 | C, E (next) | Claude API, `claude-opus-5-6`, tool use | `ANTHROPIC_API_KEY`, **paid** | | price to be checked before that step |
 

@@ -7,9 +7,12 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 
 # Two money markets react to one headline, so they are one family: together they must not count as two independent ones.
-FAMILIES = ("air", "sea", "proximity", "market", "imagery", "notice", "claim")
+# thermal: heat seen by weather satellites, other instruments than the cameras of `imagery`. cyber: networks measured from outside. ground: people counted at borders.
+FAMILIES = ("air", "sea", "proximity", "market", "imagery", "notice", "thermal", "cyber", "ground", "claim")
 DIRECTIONS = ("up", "down", "flat", "unknown")
-IDENTITIES = {"hex", "icao24", "flight", "callsign", "registration", "mmsi", "imo", "vessel_name", "wallet", "proxy_wallet", "trader"}
+IDENTITIES = {"hex", "icao24", "flight", "callsign", "registration", "mmsi", "imo", "vessel_name", "wallet", "proxy_wallet", "trader",
+              "icao", "tail", "tail_number", "squawk_aircraft", "ship_name", "vessel", "shipname", "passport", "username", "handle", "user_id", "sender", "phone",
+              "designee", "person", "first_name", "last_name", "supplier_name"}
 
 
 def digest(raw: bytes) -> str:

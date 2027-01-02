@@ -21,9 +21,15 @@ def take_apart(title, text):
             "evidentiary_basis": next((k for k, p in BASIS if re.search(p, both, re.I)), "none given")}
 
 
+EXERCISE = re.compile(r"\b(exercises?|war ?games?|drills|manoeuvres|maneuvers)\b", re.I)
+SORTS = [("nuclear", r"nuclear|steadfast noon"), ("missile defence", r"missile"), ("naval", r"naval|navy|maritime|carrier|warships?|submarine|at sea"), ("air", r"\bair\b|aircraft|jets?|air force"),
+         ("cyber", r"cyber"), ("land", r"troops|army|land|brigade|battalion|armou?red")]
+LASTS = re.compile(r"\b(\d{1,2}|two|three|four|six)[- ](day|week)s?\b", re.I)
+
+
 class NarrativeClaims(Collector):
     name, version, family = "narrative_claims", "1.0", "claim"
-    kinds = {"rss_official": "feed", "cia_page": "page"}
+    kinds = {"rss_official": "feed", "cia_page": "page", "exercise_announcement": "exercises"}
 
     def feed(self, src):
         r = self.ctx.fetch.get(src["url"])
@@ -34,6 +40,25 @@ class NarrativeClaims(Collector):
         r = self.ctx.fetch.get(src["url"])
         rows = re.findall(r'<a [^>]*href="(/stories/story/[^"]+)"[^>]*>([\s\S]{1,600}?)</a>\s*<p[^>]*>\s*Published (\w+ \d{1,2}, 20\d\d)', r.text)
         return self.claims(src, r, [{"title": plain(t), "text": "", "link": "https://www.cia.gov" + u, "at": datetime.strptime(d, "%B %d, %Y").replace(tzinfo=timezone.utc)} for u, t, d in rows])
+
+    def exercises(self, src):
+        """Announced exercises of the last two weeks. An announcement is a claim; whether anyone trains there the aircraft and ship counts must show."""
+        r = self.ctx.fetch.get(src["url"])
+        got = items(r.raw)
+        if not got or not any(x["at"] for x in got):
+            raise NoReading("the feed is empty or changed")
+        places, out = self.ctx.registry.collectors[self.name]["places"], []
+        for x in got:
+            if not x["at"] or not timedelta(0) <= self.ctx.now - x["at"] <= timedelta(days=14) or not EXERCISE.search(x["title"]):
+                continue
+            both = f"{x['title']}. {x['text']}"
+            region = next((k for k, words in places.items() if re.search(rf"\b({'|'.join(words)})\b", both, re.I)), "Worldwide")
+            long = LASTS.search(both)
+            n = long and {"two": 2, "three": 3, "four": 4, "six": 6}.get(long[1].lower(), long[1])
+            out.append(self.signal(src, "exercise_announcement", self.ctx.geo.region(region) if region in self.ctx.geo.regions else Geo(region), 1, [r.provenance], at=x["at"], unit="announcement",
+                                   attributes={"claim_provenance": src["entity"], "title": clip(x["title"], 200), "link": x["link"], "type": next((k for k, p in SORTS if re.search(p, both, re.I)), "not said"),
+                                               "duration_days": int(n) * (7 if long[2].lower() == "week" else 1) if long else None}))
+        return out
 
     def claims(self, src, r, got):
         if not got:

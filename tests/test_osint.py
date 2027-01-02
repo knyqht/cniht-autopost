@@ -424,7 +424,7 @@ class Running(unittest.TestCase):
         r = runner.run(["adsb_military", "proximity_activity", "ais_vessels"], dry=True, collectors=ALL | {"adsb_military": Broken, "proximity_activity": Half})
         self.assertEqual(r.status["adsb_military"], {"*": "no reading: RuntimeError"})
         self.assertEqual(r.status["proximity_activity"]["pentagon-tracker"], "no reading: KeyError")
-        self.assertEqual({s.source for s in r.signals}, {"besttime-pentagon", "digitraffic", "digitraffic-ports"})
+        self.assertEqual({s.source for s in r.signals}, {"besttime-pentagon", "digitraffic", "digitraffic-ports", "gfw-ships", "gfw-night-lights"})
 
     def test_too_few_places_is_no_reading(self):
         c = ALL["proximity_activity"]()

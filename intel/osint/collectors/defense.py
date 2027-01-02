@@ -23,7 +23,7 @@ def strength(bars, basket, benchmark, span=SPAN):
 
 class DefenseMarkets(Collector):
     name, version, family = "defense_markets", "1.0", "market"
-    kinds = {"alpaca_bars": "bars", "alpaca_options": "options", "cboe_vix": "term"}
+    kinds = {"alpaca_bars": "bars", "alpaca_options": "options", "cboe_vix": "term", "eia_spot": "oil", "sovereign_cds": "default_risk"}
 
     def head(self):
         return {"APCA-API-KEY-ID": self.ctx.registry.secret("ALPACA_KEY_ID"), "APCA-API-SECRET-KEY": self.ctx.registry.secret("ALPACA_SECRET")}
@@ -75,6 +75,33 @@ class DefenseMarkets(Collector):
             raise NoReading("no options traded today")
         return [self.signal(src, "options_volume", US, calls + puts, proofs, unit="contracts"),
                 self.signal(src, "call_share", US, calls / (calls + puts), proofs, unit="of volume")]
+
+    def oil(self, src):
+        """Price of Brent crude. To switch on: a free key from eia.gov/opendata/register.php as EIA_API_KEY, then the registry. Spot prices, one day or more late; oil futures cost money."""
+        r = self.ctx.fetch.get(src["url"], {"api_key": self.ctx.registry.secret("EIA_API_KEY"), "frequency": "daily", "data[0]": "value", "facets[series][]": src["series"], "sort[0][column]": "period",
+                                            "sort[0][direction]": "desc", "length": 120})
+        return self.close(src, "commodity_price", r, sorted((x["period"], float(x["value"])) for x in r.json()["response"]["data"] if x.get("value") is not None), "dollars a barrel")
+
+    def default_risk(self, src):
+        """What insurance against a state's default costs. There is no free source that may be used: S&P Global Market Intelligence and ICE sell these prices, on request.
+        To switch on: a contract, its address and key in the registry, and an answer in this shape: [{"date", "country", "spread_bp"}]."""
+        r = self.ctx.fetch.get(src["url"], headers={"Authorization": f"Bearer {self.ctx.registry.secret('CDS_API_KEY')}"})
+        by = {}
+        for x in r.json():
+            by.setdefault(x["country"], []).append((x["date"], float(x["spread_bp"])))
+        if not by:
+            raise NoReading("empty answer")
+        return [s for c, rows in by.items() for s in self.close(src, "sovereign_cds", r, sorted(rows), "basis points", c)]
+
+    def close(self, src, kind, r, rows, unit, place=None):
+        """The change of the last five days against the earlier ones."""
+        if len(rows) <= SPAN:
+            raise NoReading("not enough days")
+        day = datetime.fromisoformat(rows[-1][0]).replace(hour=21, tzinfo=timezone.utc)
+        if self.ctx.now - day > timedelta(days=10):
+            raise NoReading("the prices are old")
+        moves = [(rows[i][1] / rows[i - SPAN][1] - 1) * 100 for i in range(SPAN, len(rows))]
+        return [self.signal(src, kind, Geo(place) if place else US, moves[-1], [r.provenance], at=day, unit="% over 5 days", attributes={"last": rows[-1][1], "in": unit}, **stats.z(moves[-1], moves[:-1], self.ctx.registry.baselines[kind]["floor"], 30))]
 
     def term(self, src):
         a, b = self.ctx.fetch.get(src["url"]), self.ctx.fetch.get(src["far_url"])

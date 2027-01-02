@@ -1,0 +1,1 @@
+{"type": "outages.summary", "error": null, "data": [{"entity": {"code": "0", "name": "invented", "type": "asn"}, "event_cnt": 2, "scores": {"overall": 5}}, {"entity": {"code": "1", "name": "invented", "type": "asn"}, "event_cnt": 2, "scores": {"overall": 5}}, {"entity": {"code": "2", "name": "invented", "type": "asn"}, "event_cnt": 2, "scores": {"overall": 5}}]}

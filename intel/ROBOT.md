@@ -27,6 +27,7 @@ The texts are only read while a piece is made. They are never stored, printed in
 A language model behind the desk weighs the evidence (`assess` in `desk/worker.js`, at most 16 calls a day). Its words only go out when all of this holds, or there is no piece:
 - The judgement rests on at least two different sources, the whole on three (or on two of different kinds). A claim is no evidence.
 - "Trump said US intelligence shows ..." is a claim too: a finding that only a politician, a government or a spokesperson vouches for (`brain.relayed`). Labelled sentences: `tests/golden/said.json`.
+- What the Pentagon says is a claim (owner, 2 January 2027). `brain.pentagon` works out who speaks: a spokesperson, the secretary, the chairman of the Joint Chiefs, a command, the military, an unnamed official, or the house itself. The office stands on the page under the claim. Still evidence: its written reports, officials who speak without leave (anonymous, leaked), former ones, and the Defense Intelligence Agency's own findings.
 - Every number and name is in the evidence; nothing is copied; no question, no banned word; every part is short.
 - A second look at each sentence finds that its sources really say it.
 - A text that breaks a rule is written again by itself; what passed stays. If it still breaks one at the last try, the caption sentence, the claim or a fourth reason is left out. Nothing is let through, and without a clean judgement there is no piece.

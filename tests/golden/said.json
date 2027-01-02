@@ -1,5 +1,5 @@
 {
- "about": "Sentences as news sites write them, each with whether only a politician, a government or a spokesperson vouches for the finding in it (claim) or someone else does. Written and labelled by the assistant on 2 January 2027, not by the owner: correct a label here and the test follows. Used by tests/test_golden.py for brain.relayed.",
+ "about": "Sentences as news sites write them, each with whether only a politician, a government or a spokesperson vouches for the finding in it (claim) or someone else does. Written and labelled by the assistant on 2 January 2027, not by the owner: correct a label here and the test follows. Used by tests/test_golden.py for brain.relayed. \"pentagon\": sentences with who in the Pentagon vouches for them (then a claim), or nothing when it is a document, somebody who speaks against orders, a former official or another source. Decided by the owner on 2 January 2027: what the Pentagon says is a claim.",
  "claims": [
   "Trump said US intelligence shows that Cuba has missiles that can reach Florida.",
   "US intelligence shows that Cuba has missiles aimed at Florida, Trump said on Monday.",
@@ -55,5 +55,191 @@
   "US intelligence intercepted calls in which Rodríguez said the drones were ready.",
   "Trump said he would decide soon, but satellite images show ballistic missiles already on the move.",
   "An intelligence report sent to the White House said Iran had moved its uranium before the strike."
+ ],
+ "pentagon": [
+  [
+   "The Pentagon said 40 Iranian boats were destroyed in the strike.",
+   "the Pentagon"
+  ],
+  [
+   "US forces shot down three ballistic missiles over Iraq, the Pentagon said on Monday.",
+   "the Pentagon"
+  ],
+  [
+   "The Department of War announced new strikes on nuclear sites in Iran.",
+   "the Pentagon"
+  ],
+  [
+   "Iran has moved its ballistic missiles, according to the Pentagon.",
+   "the Pentagon"
+  ],
+  [
+   "The U.S. military said it had struck 12 targets in Cuba on Sunday.",
+   "the US military"
+  ],
+  [
+   "Pentagon spokesman Sean Parnell said satellite imagery shows that the nuclear sites were hit.",
+   "a Pentagon spokesperson"
+  ],
+  [
+   "A spokesperson for the Pentagon told CNN that no US troops were harmed in Iraq.",
+   "a Pentagon spokesperson"
+  ],
+  [
+   "Hegseth told reporters that the CIA had confirmed the nuclear sites in Iran were destroyed.",
+   "the US defence secretary"
+  ],
+  [
+   "Defense Secretary Pete Hegseth said the drones in Cuba were a direct threat.",
+   "the US defence secretary"
+  ],
+  [
+   "Gen. Dan Caine, chairman of the Joint Chiefs, said 14 bombs were dropped on the Iranian nuclear site.",
+   "the chairman of the Joint Chiefs"
+  ],
+  [
+   "CENTCOM said on Friday that its forces had hit an Iranian island in the Strait of Hormuz.",
+   "US Central Command"
+  ],
+  [
+   "U.S. Central Command commander Adm. Brad Cooper said Iran had lost 30 ballistic missile launchers.",
+   "US Central Command"
+  ],
+  [
+   "Pentagon officials said China had moved troops to the coast near Taiwan.",
+   "an unnamed Pentagon official"
+  ],
+  [
+   "A senior defense official told reporters that Cuba had received 200 drones from China.",
+   "an unnamed Pentagon official"
+  ],
+  [
+   "While the strike was still under way, the Pentagon said 12 nuclear sites in Iran had been hit.",
+   "the Pentagon"
+  ],
+  [
+   "The Pentagon annual report says China had more than 600 nuclear warheads in 2024.",
+   ""
+  ],
+  [
+   "The Pentagon said in its annual report that China had more than 600 nuclear warheads.",
+   ""
+  ],
+  [
+   "A leaked Pentagon assessment found that the strike on Iran set back its nuclear program by months.",
+   ""
+  ],
+  [
+   "According to Pentagon documents seen by Reuters, 11 US soldiers were hurt in Iraq.",
+   ""
+  ],
+  [
+   "A Defense Intelligence Agency assessment found that the nuclear site in Iran was only damaged.",
+   ""
+  ],
+  [
+   "The Pentagon's inspector general said the military had overstated the damage in Iran.",
+   ""
+  ],
+  [
+   "Two Pentagon officials, speaking on condition of anonymity, said the Iranian nuclear site was still intact.",
+   ""
+  ],
+  [
+   "A defense official who was not authorized to speak publicly said the strike on Cuba missed two targets.",
+   ""
+  ],
+  [
+   "A former Pentagon official said Iran could rebuild its nuclear sites within a year.",
+   ""
+  ],
+  [
+   "The Pentagon said the nuclear site was destroyed, but satellite images show two intact tunnels.",
+   ""
+  ],
+  [
+   "The CIA assessed that the nuclear site was intact, contradicting what the Pentagon said.",
+   ""
+  ],
+  [
+   "A senior Israeli defense official said Iran had fired 30 ballistic missiles.",
+   ""
+  ],
+  [
+   "The Army's Central Command chief Lt Gen Sanjay Mitra said Indian troops had to stay alert in 2027.",
+   ""
+  ],
+  [
+   "Reporters at the Pentagon were told by CIA analysts that Cuba had 200 drones.",
+   ""
+  ],
+  [
+   "Iran struck a US base in Iraq with ballistic missiles hours after the Pentagon said it was safe.",
+   ""
+  ],
+  [
+   "The Defense Department declared that the tunnels in Iran had collapsed.",
+   "the Pentagon"
+  ],
+  [
+   "Pentagon press secretary Kingsley Wilson said the strike on Cuba had been precise.",
+   "a Pentagon spokesperson"
+  ],
+  [
+   "Twelve drones were found on the beach, said the Pentagon.",
+   "the Pentagon"
+  ],
+  [
+   "The troops will stay in Iraq until March, according to a Pentagon spokeswoman.",
+   "a Pentagon spokesperson"
+  ],
+  [
+   "The US defense secretary warned that Cuba would pay a price for any attack.",
+   "the US defence secretary"
+  ],
+  [
+   "SOUTHCOM officials said the ships off Cuba carried fuel.",
+   "US Southern Command"
+  ],
+  [
+   "US Indo-Pacific Command said on Tuesday that China had launched two missiles.",
+   "US Indo-Pacific Command"
+  ],
+  [
+   "The U.S. Navy said a destroyer had shot down eight drones in the Red Sea.",
+   "the US military"
+  ],
+  [
+   "Three defense officials familiar with the assessment said the nuclear site could be used again within months.",
+   ""
+  ],
+  [
+   "A retired US military official said Cuba had no such missiles.",
+   ""
+  ],
+  [
+   "The Pentagon said the site was destroyed, although a CIA report found it could be repaired.",
+   ""
+  ],
+  [
+   "Reuters found that the Pentagon had counted the same drones twice.",
+   ""
+  ],
+  [
+   "The British defence secretary said Russia had moved ballistic missiles to Kaliningrad.",
+   ""
+  ],
+  [
+   "According to a Pentagon report, China has 600 nuclear warheads.",
+   ""
+  ],
+  [
+   "A watchdog report says the Pentagon told Congress too little about the strike on Iran.",
+   ""
+  ],
+  [
+   "Iran's defense ministry said its ballistic missiles were ready.",
+   ""
+  ]
  ]
 }

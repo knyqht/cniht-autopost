@@ -5,10 +5,11 @@ import sys
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
-from . import automations, digest, lead_time, store, verify
+from . import automations, digest, ledger, lead_time, store, terms, verify
 from .baseline import LONGEST, BaselineEngine
 from .config import PriorityGeo, Registry
 from .correlate import CorrelationWindow
+from .net import Fetcher
 from .runner import Memory, run
 
 
@@ -47,10 +48,29 @@ def show_sources():
     return 0
 
 
+def gates(registry):
+    """The sources that switch themselves on, and what each would do at the next real run."""
+    for s in registry.sources:
+        if s.get("probe"):
+            on = registry.state(s)
+            print(f"gate {s['id']}: {'would be read, after one test call' if on == 'on' else 'stays off, ' + ('terms_confirmed is false' if on == 'off' else on)}")
+
+
+def remember(r, folder, state, had):
+    """The incidents of this run into the ledger. If that fails their months are read again at the next run, because a month that was read and not kept would pass for one without incidents."""
+    try:
+        new, refused = ledger.add(r.incidents, r.at, ledger.file(folder), r.covered, digest.read(folder, r.at, 120))
+        print(f"ledger: {len(new)} new" + "".join(f"; {n} refused, {x}" for x, n in refused.items()))
+    except Exception as e:
+        state.note("ucdp", had)
+        print("the ledger broke:", type(e).__name__)
+
+
 def watch(now, folder):
     """One alert for each new fault, not one at every run. What was told stands in warned.json until the fault is gone."""
     from autopost.__main__ import notify
-    found, told = store.health(now, {s["id"] for s in Registry().sources if s["enabled"]}, folder), store._json(folder / "warned.json").get("told", [])
+    on = [s for s in Registry().sources if s["enabled"]]
+    found, told = store.health(now, {s["id"] for s in on}, folder, {s["id"] for s in on if s.get("probe")}), store._json(folder / "warned.json").get("told", [])
     print("\n".join(found.values()) or "all is well")
     if new := [v for k, v in found.items() if k not in told]:
         notify("Intel: the collecting has a fault", "\n".join(new), "warning")
@@ -106,7 +126,10 @@ def main(argv=None, folder=store.DATA):
     state, geo, registry = Memory() if o.dry_run else store.State(public=folder / "state.json"), PriorityGeo(), Registry()
     rules, left_over = registry.baselines, {} if o.dry_run else digest.remembered(folder)
     window = CorrelationWindow(geo, rules, o.dry_run, left_over.get("trust"))
+    had = state.recall("ucdp")
     r = run(o.only, o.dry_run, state=state)
+    if o.dry_run:
+        gates(registry)
     r.signals, r.unverified = verify.check(r.signals, registry, geo, r.at)
     past = [] if o.dry_run else store.load(folder, r.at - timedelta(days=LONGEST + 1))
     engine = BaselineEngine(past, rules)
@@ -133,7 +156,14 @@ def main(argv=None, folder=store.DATA):
             extra, left = [], None
             print("learning broke before saving:", type(e).__name__, e)
         r.signals += extra
+        try:
+            for x in terms.look(registry, state, Fetcher("terms", "1.0", log=r.log), r.at, terms.file(folder)):
+                print("notice:", x["notice"])
+        except Exception as e:
+            print("looking for terms broke:", type(e).__name__)
         store.save(r, folder)  # as read: what is normal is worked out anew each time, never stored
+        if r.covered:
+            remember(r, folder, state, had)
         state.commit()
         if new := store.beat(r, folder):
             print("first time:", "; ".join(new))

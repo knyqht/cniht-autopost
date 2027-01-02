@@ -184,7 +184,7 @@ class Sources(unittest.TestCase):
                 self.assertTrue(s.get("attribution"), s["id"])
         for i, s in SRC.items():
             if s["collector"] == "conflict_reports":
-                self.assertTrue(s["attribution"] and s["terms_note"], i)
+                self.assertTrue(s["attribution"] and (not s["enabled"] or REG.entry(s)["terms_note"]), i)
 
     def test_refusals_are_written_down_and_none_has_a_source(self):
         self.assertLessEqual({"liveuamap", "acled", "adsb-fi"}, set(REG.refused))

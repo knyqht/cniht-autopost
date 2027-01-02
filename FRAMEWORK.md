@@ -213,7 +213,9 @@ if (path === "assess" && method === "POST" && !owner) {
 | Events from `osint/` | none yet. Collecting began on 1 January and a normal needs 14 earlier days, so the first can come around 15 January |
 | Forecast record | 2 settled, Brier 0.26, about a coin toss. Two cases say nothing either way |
 | `mind.py` | tested with scripted models and with forged, silent and gullible ones (`tests/test_redteam.py`). **No real model has run it**, so how well it thinks is unknown. It needs the new `desk/worker.js` deployed; until then it says "the desk does not know the steps yet" |
-| Press reports of violence (`conflict_reports`) | built and read once live, but off: GDELT took its terms page down on or before 2 January 2027. UCDP waits for the key `UCDP_TOKEN` |
+| Press reports of violence (`conflict_reports`) | built and read once live, but off: GDELT took its terms page down on or before 2 January 2027. Both switch themselves on: GDELT at `terms_confirmed`, UCDP at its key `UCDP_TOKEN` |
+| Ledger of incidents (`data/incidents.jsonl`) | built and tested with invented incidents, empty: UCDP fills it once it is on. Until then every base rate is "unknown" |
+| Leaving the shadow | the rule stands in `SHADOW.md`. It is the owner's decision and has not been made |
 | `WEIGHT`, `MARGIN` | set by judgement, not measured |
 | Limit | a thought costs 4 calls, and an assessment 2 to 6, out of 16 a day. `think_a_day = 1` leaves 12 to the pieces |
 

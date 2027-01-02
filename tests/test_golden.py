@@ -140,7 +140,7 @@ class Marks(unittest.TestCase):
         self.addCleanup(d.cleanup)
         self.root = Path(d.name)
         (self.root / "data" / "mind").mkdir(parents=True)
-        (self.root / "data" / "mind" / "briefs.jsonl").write_text('{"id": "a", "state": "leads"}\n{"id": "h", "held": ["an identity"]}\n', "utf8")
+        (self.root / "data" / "mind" / "briefs.jsonl").write_text('{"id": "a", "state": "leads"}\n{"id": "h", "at": "2027-01-20T13:00+00:00", "held": ["an identity"]}\n', "utf8")
         self.file = self.root / "data" / "mind" / "marks.jsonl"
 
     def test_the_last_word_counts_and_nothing_typed_in_is_stored(self):
@@ -157,10 +157,21 @@ class Marks(unittest.TestCase):
         js = (collect.ROOT / "desk" / "situation.js").read_text("utf8")
         self.assertIn(f"MARKS = {json.dumps(list(room.MARKS))}", js)
 
-    def test_a_mark_changes_no_thought(self):
-        """The mind never opens the file, so the owner's praise cannot become weight."""
-        for p in ("mind.py", "llm.py", "brain.py", "osint/gate.py", "osint/briefs.py"):
+        self.assertIn(f"WRONG = {json.dumps(list(room.WHY))}", js)
+        self.assertIn(f"WHY = {json.dumps(list(room.WHY))}", (collect.ROOT / "desk" / "situation.html").read_text("utf8"))
+
+    def test_a_mark_changes_no_weight_and_no_answer(self):
+        """A mark is told to the next Frame as a lesson (owner, 2 January 2027) and goes nowhere else: gate.py alone opens the file, and what the mind counts is the same with it and without it. Praise is not even told."""
+        for p in ("mind.py", "llm.py", "brain.py", "osint/briefs.py"):
             self.assertNotIn("marks.jsonl", (collect.ROOT / "intel" / p).read_text("utf8"), p)
+        t = {"id": "a", "at": NOW.isoformat(), "question": "q", "region": "Middle East", "state": "leads", "leader": "H1", "answer": "x", "expects": [{"h": "H1", "see": "news:us>iran", "way": "up", "days": 1, "p": .5, "base": .5, "outcome": False}]}
+        thoughts = self.file.with_name("thoughts.jsonl")
+        thoughts.write_text(json.dumps(t) + "\n", "utf8")
+        counted = lambda: {k: v for k, v in mind.reflect(thoughts).items() if k not in ("owner", "shadow")}
+        before = counted()
+        for word, told in (("useful", 0), ("not useful", 1), ("wrong", 1)):
+            room.mark("a", word, NOW, self.root)
+            self.assertEqual((counted(), len(mind.reflect(thoughts)["owner"])), (before, told), word)
 
 
 if __name__ == "__main__":

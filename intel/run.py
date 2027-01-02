@@ -15,6 +15,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import alert, analyse, arms, auto, check, collect, deliver, forecast, room, scene, track, unit, watch
+from .osint import ledger
 
 CFG = tomllib.loads((collect.ROOT / "intel.toml").read_text("utf8"))
 STATE = collect.ROOT / "data" / "intel_state.json"
@@ -310,16 +311,21 @@ def upkeep(now):
 
     def forecasts():
         recs, w, s, book = analyse.load(), watch.load(), forecast.strikes(), forecast.load()
-        done = forecast.settle(book, recs, w, now)
+        before = forecast.waiting(book)
+        done = forecast.settle(book, recs, w, now, ledger.load()[0], forecast.answers())
+        asked = [i for i in forecast.waiting(book) if i not in before]
         grew = forecast.learn(s, book, recs, now)
         new = forecast.plan(book, w, now, s)
         if grew:
             forecast.keep(s)
-        if done or new:
+        if done or new or asked:
             forecast.save(book)
             watch.save(w)  # a settled flight ban is noted there too
             print("forecasts: new", len(new), "settled", len(done))
-            said.append(f"Forecasts: {len(new)} new, {len(done)} settled")
+            said.append(f"Forecasts: {len(new)} new, {len(done)} settled" + (f", {len(asked)} waiting for your answer" if asked else ""))
+        for i in asked:
+            tell("Intel: a forecast needs your answer", f"{book[i]['text']}. The record holds something that may be it: {', '.join(book[i]['waits']['for'])}. On GitHub: Actions, room, Run workflow, "
+                        f"action settle, forecast {i}, answer yes, no or nobody can say. Without an answer it is void after {forecast.WAIT.days} days.", "question")
         forecast.record(book)
     for what, fn in (("official lists", lists), ("arms notices", sales), ("forecasts", forecasts)):
         step(what, fn)

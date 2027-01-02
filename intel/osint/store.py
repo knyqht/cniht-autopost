@@ -60,7 +60,7 @@ def load(folder=DATA, since=None):
 
 
 def beat(report, folder=DATA):
-    """heartbeat.json, public: when the last run finished, and for each source when it was last read and when it last gave each kind of signal.
+    """heartbeat.json, public: when the last run finished, and for each source when it was last read and when it last gave each kind of signal; `failed`: how many times in a row it could not be read.
     Returns the kinds a source gave for the first time, so that a change in what it sends is noticed."""
     old, at, now = _json(folder / "heartbeat.json").get("sources", {}), report.at.isoformat(timespec="seconds"), {}
     seen, new = {}, []
@@ -75,7 +75,7 @@ def beat(report, folder=DATA):
             was, ok = old.get(src, {}), what.startswith("ok")
             kinds = was.get("kinds", {}) | {k: at for k in seen.get(src, {})}
             new += [f"{src}: {k}" for k in kinds if k not in was.get("kinds", {})]
-            now[src] = {"since": was.get("since", at), "ok": at if ok else was.get("ok"), "status": what, "kinds": kinds}
+            now[src] = {"since": was.get("since", at), "ok": at if ok else was.get("ok"), "status": what, "kinds": kinds} | ({"failed": was.get("failed", 0) + 1} if what.startswith("no reading") else {})
     gone = {s for st in report.status.values() for s, what in st.items() if what == "off"}
     State._put(folder / "heartbeat.json", {"at": at, "seconds": report.seconds, "sources": {k: v for k, v in (old | now).items() if k not in gone}}, 1)
     return new
@@ -87,8 +87,9 @@ SILENT, UNREAD, GONE = timedelta(hours=3), timedelta(hours=26), timedelta(days=7
 OCCASIONAL = {"official_claim", "feed_coverage", "baseline_shift", "exercise_announcement", "telegram_mention", "cyber_incident", "rail_movement", "refugee_flow", "conflict_deaths"}  # officials may well say nothing for a week, receivers seldom go quiet, clouds can last, and UNHCR and UCDP count monthly
 
 
-def health(now, on, folder=DATA):
-    """What is wrong, as {short name: words}. Empty when all is well. `on`: the sources that are switched on."""
+def health(now, on, folder=DATA, gated=()):
+    """What is wrong, as {short name: words}. Empty when all is well. `on`: the sources that are switched on. `gated`: those that switch themselves on (`probe` in the registry). One failure of these is only
+    written down; from the second in a row it is a fault, because the owner has just done their part and waits for it to work."""
     d, when = _json(folder / "heartbeat.json"), datetime.fromisoformat
     if not d:
         return {"run": "The collecting has never finished a run."}
@@ -98,6 +99,8 @@ def health(now, on, folder=DATA):
     for src, x in sorted((k, x) for k, x in d["sources"].items() if k in on):
         if "run" not in out and now - when(x["ok"] or x["since"]) > UNREAD:
             out[src] = f"{src} could not be read for over a day ({x['status']})."
+        elif "run" not in out and src in gated and x.get("failed", 0) > 1:
+            out[src] = f"{src} is switched on and failed {x['failed']} times in a row ({x['status']})."
         elif "run" not in out:
             for k, t in x["kinds"].items():
                 if k not in OCCASIONAL and now - when(t) > GONE:

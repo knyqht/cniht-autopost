@@ -1,7 +1,9 @@
 """What an internal brief must pass before it is written (briefs.py). Code only: no language model is asked, and nothing is ever mended here. `problems` names every rule that is broken; an empty list lets it through.
 
 It checks the brief against the evidence again, as if the thought before it had made every mistake there is: what counts is worked out anew, never believed."""
+import json
 import re
+from datetime import datetime
 
 from .. import brain, check, forecast
 from .signal import IDENTITIES, _keys
@@ -22,6 +24,23 @@ def basis(level, support):
     """Why the confidence is what it is, in one fixed form: what it rests on, and what the word means."""
     kinds, places = sorted({x["kind"] for x in support}), brain.sources(support)
     return f"{level.capitalize()} confidence: {len(places)} separate sources of {len(kinds)} kind{'s' * (len(kinds) != 1)} ({', '.join(kinds)}). {MEANS[level]}"
+
+
+def marks(folder, before=None):
+    """The owner's word on thoughts (data/mind/marks.jsonl, written by intel/room.py): {thought: {"at", "mark", "why"}}. The last one about a thought counts. `before`: as it was known then."""
+    path = folder / "marks.jsonl"
+    rows = [json.loads(x) for x in path.read_text("utf8").splitlines() if x.strip()] if path.exists() else []
+    return {r["thought"]: r for r in rows if before is None or datetime.fromisoformat(r["at"]) <= before}
+
+
+def history(folder, before=None):
+    """Every failure of this gate's subject, oldest first: [{"id", "at", "by", "rules"}]. by "gate": a brief it held, with the rules that were broken. by "owner": one it let through and the owner marked as wrong, which is
+    a failure found too late, with the reason the owner gave. Worked out from the two files, so a mark that is taken back takes its line back."""
+    path = folder / "briefs.jsonl"
+    rows = [json.loads(x) for x in path.read_text("utf8").splitlines() if x.strip()] if path.exists() else []
+    out = [{"id": b["id"], "at": b["at"], "by": "gate", "rules": b["held"]} for b in rows if "held" in b and (before is None or datetime.fromisoformat(b["at"]) <= before)]
+    out += [{"id": i, "at": m["at"], "by": "owner", "rules": [m.get("why") or "no reason given"]} for i, m in marks(folder, before).items() if m["mark"] == "wrong"]
+    return sorted(out, key=lambda x: datetime.fromisoformat(x["at"]))
 
 
 def solid(x):

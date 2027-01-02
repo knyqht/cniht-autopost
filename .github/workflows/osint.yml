@@ -28,13 +28,14 @@ jobs:
       - name: Collect
         timeout-minutes: 5
         env:
-          UCDP_TOKEN: ${{ secrets.UCDP_TOKEN }}   # without it that source is passed over
+          UCDP_TOKEN: ${{ secrets.UCDP_TOKEN }}   # once this secret exists the source switches itself on at the next run; without it it is passed over
         run: python -m intel.osint --save --quiet
       - name: Save readings
         run: |
           git config user.name "autopost-bot"
           git config user.email "autopost-bot@users.noreply.github.com"
           git add data/osint
+          for f in data/incidents.jsonl data/incidents_covered.jsonl data/notices.jsonl; do [ -e $f ] && git add $f; done   # only this job writes them
           git diff --cached --quiet && exit 0
           git commit -q -m "osint readings [skip ci]"
           for i in 1 2 3; do git pull --rebase -q && git push -q && exit 0; sleep 5; done; exit 1

@@ -1,5 +1,7 @@
 # Every source the collectors read. A new source of a known `kind` needs only an entry here; a new kind needs a reader in intel/osint/collectors/.
-# enabled = true only when the terms were read and allow this use. Keys are named here and live in the environment, never in this file.
+# enabled = true only when the terms were read and allow this use. enabled = "when terms_confirmed": on from the first run after the owner quoted the terms in terms_note and set terms_confirmed = true.
+# Every source may carry both; terms_confirmed = true with an empty terms_note is refused, and then nothing is read until it is mended. terms_of: the source whose two lines hold for this one too.
+# probe, probe_has: a source that switches itself on is first asked once at this address, and the reply must hold this text. Keys are named here and live in the environment, never in this file.
 # reliability: how far a complete reading of this source is trusted, 0 to 1. Set by judgement; to be corrected against results.
 # attribution: the credit shown on every card that rests on the source (desk/situation.js). A source cannot be on without one.
 # latency_hours: how long after the fact a reading can normally still come; 3 when left out. An older one is marked `unverified` (verify.py).
@@ -854,12 +856,18 @@ reliability = 0.3
 id = "gdelt"
 collector = "conflict_reports"
 kind = "gdelt_events"
-enabled = false
+# TO SWITCH ON, two lines and nothing else: paste the sentence of GDELT's reply that allows the use between the ''' of terms_note, and write terms_confirmed = true. The next run does the rest, for gdelt-translated too.
+terms_confirmed = false
+terms_note = ''''''
+# Why it waits: search engines quote the old page www.gdeltproject.org/about.html: free for "any academic, commercial, or governmental use of any kind without fee", with a citation and a link. On 2 January 2027
+# that page was gone: every address of www.gdeltproject.org leads to blog.gdeltproject.org/data-tools, which holds no terms. terms.py looks once a week whether it is back. Ask at blog.gdeltproject.org/get-in-touch
+terms_url = "https://www.gdeltproject.org/about.html"
+enabled = "when terms_confirmed"
+probe = "https://data.gdeltproject.org/gdeltv2/lastupdate.txt"
+probe_has = ".export.CSV.zip"
 url = "https://data.gdeltproject.org/gdeltv2/"
 newest = "lastupdate.txt"
 terms = "NOT READ at its source"
-terms_note = """Search engines quote the old page www.gdeltproject.org/about.html: free for 'any academic, commercial, or governmental use of any kind without fee', with a citation and a link. On 2 January 2027 that page
-was gone: every address of www.gdeltproject.org leads to blog.gdeltproject.org/data-tools, which holds no terms. Ask GDELT (blog.gdeltproject.org/get-in-touch) to confirm, quote the answer here, then enabled = true."""
 attribution = "GDELT Project, https://www.gdeltproject.org/"
 reliability = 0.5  # a machine reads the press and is often wrong about what happened and where
 
@@ -867,12 +875,14 @@ reliability = 0.5  # a machine reads the press and is often wrong about what hap
 id = "gdelt-translated"
 collector = "conflict_reports"
 kind = "gdelt_events"
-enabled = false
+enabled = "when terms_confirmed"
+terms_of = "gdelt"
+probe = "https://data.gdeltproject.org/gdeltv2/lastupdate-translation.txt"
+probe_has = ".export.CSV.zip"
 url = "https://data.gdeltproject.org/gdeltv2/"
 newest = "lastupdate-translation.txt"
 tail = ".translation"
 terms = "NOT READ at its source"
-terms_note = "As for gdelt above."
 attribution = "GDELT Project, https://www.gdeltproject.org/"
 reliability = 0.35  # the same machine, after a machine translation from 65 languages: always marked machine_translated, so it is shown and never counted
 
@@ -880,7 +890,9 @@ reliability = 0.35  # the same machine, after a machine translation from 65 lang
 id = "ucdp"
 collector = "conflict_reports"
 kind = "ucdp_deaths"
-enabled = true  # silent until the key UCDP_TOKEN is there
+enabled = true  # off until the secret UCDP_TOKEN is there, then on from the next run
+probe = "https://ucdpapi.pcr.uu.se/api/gedevents/26.1?pagesize=1"  # any version works forever, so this one need not be the newest
+probe_has = '"Result"'
 url = "https://ucdpapi.pcr.uu.se/api/gedevents/"
 header = "x-ucdp-access-token"
 secrets = ["UCDP_TOKEN"]

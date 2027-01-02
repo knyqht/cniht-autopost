@@ -170,6 +170,7 @@ test("health: runs, heartbeat, sources, moved normals and faults", async () => {
   assert.deepEqual([w.osint.beat.ok, w.osint.beat.failed, w.intel.beat.instead, w.intel.beat.ok, w.intel.beat.failed, w.desk.beat.none], [2, 1, true, 1, 1, "private"]);
   assert.deepEqual([s["adsb.lol"].state, s["adsb.lol"].up, s["adsb.lol"].tries, s["adsb.lol"].bad], ["healthy", .75, 4, { at: ago(3), why: "HTTP 429" }]);
   assert.deepEqual([s["pentagon-tracker"].state, s["pentagon-tracker"].up, s["pentagon-tracker"].ok, s["pentagon-tracker"].reliability], ["failing", 0, null, .5]); assert.ok(s.ioda.old && s.ioda.state === "failing"); assert.deepEqual([s.firms.state, s.firms.up, s.polymarket.state], ["not tried yet", null, "disabled"]); assert.equal(b.whole, 1);
+  assert.deepEqual([s.gdelt.state, s.ucdp.state], ["disabled", "disabled"], "a source that switches itself on is off until the heartbeat knows it");
   const order = b.sources.map(x => ({ failing: 0, "not tried yet": 1, healthy: 2, disabled: 3 })[x.state]); assert.deepEqual(order, order.toSorted());
   assert.deepEqual(b.shifts.map(x => [x.type, x.late, x.long]), [["internet_outage", 12, 1]]); assert.equal(b.files[3].bad, 1);
   assert.deepEqual([b.broke.rows.length, b.broke.more, b.broke.rows[0].text], [20, 3, "assess broke: 22"]);
@@ -287,6 +288,9 @@ test("the owner's mark goes to the workflow as one of three words about a brief 
   const rows = (await get("mind")).body.rows; assert.deepEqual(rows.map(r => r.mark), [undefined, undefined, "wrong"]);
   assert.equal((await post("mark", { thought: "b", mark: "not useful", region: "x" })).status, 202);
   assert.deepEqual(started(), [{ ref: "main", inputs: { action: "mark", thought: "b", mark: "not useful" } }]); log.length = 0;
+  const why = "it mixes up who did what"; assert.equal((await post("mark", { thought: "b", mark: "wrong", why })).status, 202);
+  assert.deepEqual(started(), [{ ref: "main", inputs: { action: "mark", thought: "b", mark: "wrong", why } }]); log.length = 0;
+  for (const bad of [{ mark: "wrong", why: "words of my own" }, { mark: "useful", why }]) assert.equal((await post("mark", { thought: "b", ...bad })).status, 400);
   assert.deepEqual([(await post("mark", { thought: "b", mark: "great" })).status, (await post("mark", { thought: "zz", mark: "wrong" })).status, (await post("mark", { thought: "c", mark: "wrong" })).status, (await post("mark", { mark: "wrong" })).status], [400, 404, 404, 404]);
   assert.equal((await post("mark", { thought: "b", mark: "wrong" }, { on: env })).status, 503);
   assert.deepEqual(started(), []);

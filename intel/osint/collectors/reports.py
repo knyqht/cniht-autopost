@@ -13,13 +13,13 @@ from statistics import median
 from urllib.parse import unquote, urlsplit
 
 from ...leads import core
-from .. import incidents, stats
+from .. import incidents, ledger, stats
 from ..net import FetchError
 from .base import Collector, NoReading
 
 QUARTER, FILES, LEAST_FILES = timedelta(minutes=15), 12, 9  # three hours: GitHub starts an hourly job up to 2.1 hours late, so a shorter look would miss some
 STORIES, SITES = 3, 5  # fewer separate stories or sites than this may be one mistake, copied
-MONTHS, AT_ONCE, KNOWN = 24, 3, 12  # months kept of UCDP, months read in one run, months needed before one can be compared
+MONTHS, AT_ONCE, ABSENT, KNOWN = 24, 3, 6, 12  # months kept of UCDP, months read in one run, months not out (yet) after which a run stops asking, months needed before one can be compared
 
 NAMES = re.compile(r"(?<![a-z])(?:uss|usns|uscgc|hms|hmcs|hmas|rfa|ins|roks|mv|m-v|mmsi|imo)[-_+ ]|(?<![a-z])(?:rch|reach|cnv|spar|forte|lagr|jake|homer)[-_]?\d{2,4}(?!\d)", re.I)  # a ship or a flight named in an address
 
@@ -111,28 +111,33 @@ class ConflictReports(Collector):
 
     def ucdp(self, src):
         """Deaths in organised violence per region and month, as researchers coded them: the long view that says what an ordinary month looks like. It comes weeks late, so it can never raise an event (no rule under [baselines]).
-        Each month is read once; only the totals per region are remembered (public)."""
-        name, now, head, proofs, missing = "ucdp", self.ctx.now, {src["header"]: self.ctx.registry.secret("UCDP_TOKEN")}, [], 0
+        Each month is read once; only the totals per region are remembered (public), and its events go to the ledger of incidents (ledger.py)."""
+        name, now, head, proofs, missing, found, done = "ucdp", self.ctx.now, self.key(src), [], 0, [], []
         known = dict(self.ctx.state.recall(name))
         ago = lambda i: divmod(now.year * 12 + now.month - 1 - i, 12)
         wanted = [f"{ago(i)[0]}-{ago(i)[1] + 1:02d}" for i in range(1, MONTHS + 1)]  # the newest first
-        for month in [m for m in wanted if m not in known][:AT_ONCE]:
-            url, page, rows = f"{src['url']}{int(month[2:4])}.0.{int(month[5:])}", 1, []
+        for month in [m for m in wanted if m not in known]:
+            if len(done) == AT_ONCE or missing == ABSENT:  # the newest months are often not out yet, and must not stand in the way of the older ones
+                break
+            url, page, rows, mine = f"{src['url']}{int(month[2:4])}.0.{int(month[5:])}", 1, [], []
             try:
                 while True:
                     r = self.ctx.fetch.get(url, {"pagesize": 1000, "page": page}, head)
                     d, page = r.json(), page + 1
                     rows += d["Result"]
-                    proofs.append(r.provenance)
+                    mine.append(r.provenance)
                     if page > d["TotalPages"]:
                         break
             except FetchError as x:
                 if "HTTP 404" not in str(x):
                     raise
-                missing += 1  # the newest month is often not out yet
+                missing += 1
                 continue
             if not rows:
                 raise NoReading(f"{month} is empty, which is not believable")
+            proofs += mine
+            found += ledger.recorded(rows, mine[0], self.ctx.geo)
+            done.append((name, month))
             known[month] = {k: [sum(1 for _ in here), sum(int(x["best"]) for x in here)] for k, (s, w, n, e) in self.ctx.geo.regions.items() if k not in self.ctx.geo.inside
                             for here in [[x for x in rows if s <= float(x["latitude"]) <= n and w <= float(x["longitude"]) <= e]]}
         if not proofs:
@@ -141,6 +146,7 @@ class ConflictReports(Collector):
             raise NoReading("no month could be read")
         known = {m: known[m] for m in sorted(known) if m in wanted}
         self.ctx.state.note(name, known)
+        self.events, self.complete = found, done  # only now, when every month asked for was read to its end
         newest, out = max(known), []
         at = datetime(int(newest[:4]), int(newest[5:]), monthrange(int(newest[:4]), int(newest[5:]))[1], 12, tzinfo=timezone.utc)
         for region, (events, deaths) in known[newest].items():

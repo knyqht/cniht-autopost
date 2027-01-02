@@ -18,14 +18,14 @@ FAMILY = {"adsb_military": "air", "navigation_interference": "air", "ais_vessels
           "narrative_claims": "claim", "official_records": "claim", "telegram_public": "claim", "conflict_reports": "report"}
 
 
-def rules():
+def rules():  # gated: it switches itself on, and only the heartbeat says whether it is. So this file stays right when the owner sets the flag or the key
     geo, reg = PriorityGeo(), Registry(env={})
     return {
         "families": list(signal.FAMILIES), "identities": sorted(signal.IDENTITIES), "doubtful": sorted(correlate.DOUBTFUL), "statements": sorted(correlate.STATEMENTS),
         "compared": {k: bool(v.get("both")) for k, v in reg.baselines.items()}, "days": baseline.LEAST, "grades": list(escalation.GRADES),
         "default_weight": geo.default, "region_weight": geo.region_weight, "regions": {k: list(v) for k, v in geo.regions.items()}, "inside": geo.inside,
         "places": [{"name": p.name, "lat": p.lat, "lon": p.lon, "weight": p.weight, "km": p.radius_km, "region": p.region} for p in geo.places.values()],
-        "sources": {s["id"]: {"collector": s["collector"], "family": FAMILY[s["collector"]], "host": urlsplit(s.get("url", "")).hostname or "", "enabled": bool(s["enabled"]),
+        "sources": {s["id"]: {"collector": s["collector"], "family": FAMILY[s["collector"]], "host": urlsplit(s.get("url", "")).hostname or "", "enabled": s["enabled"] or "gate" in s, **({"gated": True} if s.get("probe") else {}),
                               "credit": s.get("attribution", ""), "reliability": s["reliability"], "every": reg.collectors[s["collector"]]["every_minutes"]} for s in reg.sources},
         "chances": [list(x) for x in forecast.WORDS], "states": {k: v[1] for k, v in leads.STATES.items()}, "arms": dict(arms.KIND),
     }

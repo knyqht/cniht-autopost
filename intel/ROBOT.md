@@ -37,18 +37,20 @@ A language model behind the desk weighs the evidence (`assess` in `desk/worker.j
 ## Forecasts (`forecast.py`)
 Only questions that the robot can settle from its own readings, with a chance counted from past cases (`data/studies/strikes.json`), in the words US intelligence uses for chances, and a last day.
 A forecast is never changed once made. It is settled by two readings in a row; if less than 60% of the news of that time was read it is void, never a "no". After every five a piece shows how good they were, also the wrong ones.
+The ledger of incidents (`osint/ledger.py`, `data/incidents.jsonl`, fed by the Uppsala programme once its key is there) is asked first. A confirmed incident on a day wholly inside the time, with the side that struck on record, settles a forecast.
+One that only may fit settles nothing: the owner gets one phone alert and answers on GitHub (Actions, `room`, action `settle`), and after 14 days without an answer the forecast is void.
 The table of strikes grows by itself: a new strike is added when many sites report it, and closed after 30 days with what followed.
 
 Each settled forecast is also scored in `data/forecast_calibration.jsonl` (`forecast.record`); `forecast.calibration` shows whether "unlikely" comes true as seldom as the word says.
 
 ## Thoughts (`mind.py`, switched by `think_a_day` in `intel.toml`)
-After each run, at most one thought a day about an event that `data/osint/digest/` links from two or more kinds of evidence. It is a shadow: no piece, alert or forecast reads it.
+After each run, at most one thought a day about an event that `data/osint/digest/` links from two or more kinds of evidence. It is a shadow: no piece, alert or forecast reads it. When that may end is written in `SHADOW.md`, and only the owner can say that it has.
 - The language model proposes rivals, looks, fits and expectations, and doubts its own leader: four calls at most. The code weighs, decides and settles. The model's words are never evidence, and no number of its own is kept.
 - Every call goes through `llm.py`: checked against `desk/steps.json`, at most 4 an hour, written to `data/mind/audit/` with hashes. Without a usable answer the result is "not enough evidence".
 - `osint/patterns.toml` names explanations that are easily overlooked. They weigh nothing.
 - A brief (`osint/briefs.py`, `data/mind/briefs.jsonl`) is written only if `osint/gate.py` finds nothing. "Cannot tell them apart" and "not enough evidence" are briefs too. A held brief leaves only the rule it broke.
 - The chance of an expectation is counted from how earlier ones ended. Misses in a region go into the next thought there.
-- The owner marks a thought "useful", "not useful" or "wrong" in the situation room (`data/mind/marks.jsonl`, public like the briefs). A mark changes no weight and no answer.
+- The owner marks a thought "useful", "not useful" or "wrong" in the situation room (`data/mind/marks.jsonl`, public like the briefs). A mark changes no weight and no answer. "Wrong" may carry one of five fixed reasons. What was wrong or not useful is told to the next thoughts about that region, and a wrong brief counts as a failure of the gate (`gate.history`).
 - `python -m intel.osint.labels` counts what a small model could be trained on, and says what is missing. Nothing is trained yet.
 - `python -m intel.mind "QUESTION" --at TIME` judges a stored thought again from its stored answers. The model is never asked about the past.
 

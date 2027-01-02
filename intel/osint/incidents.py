@@ -19,6 +19,12 @@ RULES = [("weapon_of_mass_destruction", r"204\d?", None), ("mass_killing", r"200
 KINDS = tuple(dict.fromkeys(k for k, _, _ in RULES))
 
 
+def recorded(violence, title, dead):
+    """One of KINDS for an event of the Uppsala programme. Its records say who fought (1 and 2: armed sides, 3: one side against civilians) and how many died, never with what weapon. That stands at most in the title
+    of the report it was coded from, so `force_not_specified` is the common answer, and counts of the other kinds can only be too low."""
+    return "mass_killing" if violence == 3 and dead >= 25 else kind("190", title)
+
+
 def armed(words):
     """Do these words speak of armed force, and not of a crime?"""
     return bool(FORCE.search(words) and not CRIME.search(words))

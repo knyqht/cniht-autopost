@@ -2,6 +2,7 @@
 import tomllib
 from pathlib import Path
 
+from . import incidents, ledger
 from .config import PriorityGeo, Registry
 from .correlate import DOUBTFUL
 from .gate import wording
@@ -27,13 +28,19 @@ def faults(rows, geo=None, rules=None):
             bad("an expectation nobody can settle")
         if not p["failure_modes"] or set(p["failure_modes"]) - DOUBTFUL:
             bad("a doubt that is not in DOUBTFUL")
+        if set(p.get("incidents", [])) - set(incidents.KINDS):
+            bad("a kind of incident that is not in KINDS")
     return out + ([] if len({p.get("id") for p in rows}) == len(rows) else ["two patterns share an id"])
 
 
-def load(path=Path(__file__).with_name("patterns.toml")):
+def load(path=Path(__file__).with_name("patterns.toml"), known=None):
+    """`known`: what ledger.load gives. Each pattern then carries `base_rate`, {region: how often an incident of its kinds happens there, or "unknown"}. It is a number to measure against, and no part of any confidence."""
     rows = tomllib.loads(path.read_text("utf8"))["patterns"]
     if bad := faults(rows):
         raise ValueError("patterns.toml: " + "; ".join(bad))
+    if known:
+        for p in rows:
+            p["base_rate"] = {r: ledger.base_rate(known, p["incidents"], r) if p.get("incidents") else "unknown" for r in p.get("regions", PriorityGeo().regions)}
     return rows
 
 

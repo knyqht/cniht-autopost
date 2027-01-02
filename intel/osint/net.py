@@ -87,16 +87,16 @@ class Fetcher:
     def get(self, url, params=None, headers=None, **more):
         return self.ask("GET", url, params, headers, **more)
 
-    def ask(self, method, url, params=None, headers=None, data=None, body=None, gap=None):
+    def ask(self, method, url, params=None, headers=None, data=None, body=None, gap=None, tries=TRIES):
         params = {k: v for k, v in (params or {}).items() if v is not None}
         full = url + ("&" if "?" in url else "?") * bool(params) + urlencode(params, doseq=True)
         if self.dry:
             raw = self.fixture(full)
             return Reply(raw, self.record(full, raw))
         host, secret = urlsplit(url).hostname, bool(headers or data) or any(SECRET.search(k) for k in params)
-        for attempt in range(1, TRIES + 1):
+        for attempt in range(1, tries + 1):
             self.limiter.wait(host, gap)
-            wait, last = 2 ** attempt + random.random(), attempt == TRIES
+            wait, last = 2 ** attempt + random.random(), attempt == tries
             try:  # a request with a key in it never follows a redirect to somewhere else
                 r = self.send(method, full, headers=UA | (headers or {}), data=data, json=body, timeout=TIMEOUT, allow_redirects=not secret)
             except requests.RequestException as e:

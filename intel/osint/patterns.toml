@@ -1,10 +1,11 @@
 # Explanations for readings that become unusual together, for the thinking layer (intel/mind.py). Read by patterns.py, which refuses the file when anything here cannot be used.
-# A first draft of 2 January 2027, before any event was linked: it says what COULD explain a combination, never how often it did. No numbers stand here, because there is no record to take them from.
+# A first draft of 2 January 2027, before any event was linked: it says what COULD explain a combination, never how often it did. No numbers stand here: base rates are counted from the ledger of incidents when this is loaded.
 # After the first 14 days of readings, and after every settled thought, compare it with data/osint/lead_times.jsonl and change it.
 #
 # families       kinds of evidence that must all be unusual in the region. H0, "nothing of the kind happened", is always added by the code
 # regions        only there; left out: everywhere
 # rivals         2 to 4 explanations that exclude each other, the ordinary one among them
+# incidents      optional: the kinds of incident (osint/incidents.py) whose base rate is counted from data/incidents.jsonl, those that its first rival would leave behind. Left out: "unknown"
 # look           tools used before the model is asked, for the two states of the region that are most in the titles
 # expects        what should follow if a rival is true: a type under [baselines] in source_registry.toml, so that the code can settle it
 # failure_modes  how such readings mislead, from DOUBTFUL in correlate.py
@@ -43,6 +44,7 @@ id = "gulf-strike-or-pressure"
 families = ["air", "cyber"]
 regions = ["Middle East"]
 rivals = ["The US or a partner attacks a state in the region, and networks there fail.", "The US moves aircraft to gain weight in talks, and the outage has a cause of its own.", "A state shuts its own internet down because of unrest, and the flights are routine.", "The US moves aircraft to protect its bases against an attack it expects."]
+incidents = ["air_strike", "bombing"]
 look = ["news", "records", "memory"]
 expects = [{ rival = 1, see = "tanker_aircraft", way = "up" }, { rival = 2, see = "tanker_aircraft", way = "down" }, { rival = 3, see = "internet_outage", way = "up" }]
 failure_modes = ["zero_may_be_no_coverage", "single_provider_outage_possible"]
@@ -52,6 +54,7 @@ id = "gulf-air-and-notices"
 families = ["air", "notice"]
 regions = ["Middle East", "East Africa and Red Sea"]
 rivals = ["Airspace is cleared for an attack.", "Airspace is cleared for an announced exercise or a missile test.", "Airlines and regulators act on an earlier attack, and no new one follows."]
+incidents = ["air_strike", "bombing"]
 look = ["news", "records", "memory"]
 expects = [{ rival = 1, see = "tanker_aircraft", way = "up" }, { rival = 2, see = "hazard_warnings", way = "down" }]
 failure_modes = ["zero_may_be_no_coverage"]
@@ -61,6 +64,7 @@ id = "red-sea-shipping"
 families = ["air", "sea"]
 regions = ["East Africa and Red Sea", "Middle East"]
 rivals = ["Armed forces respond to attacks on ships.", "A navy escorts a convoy as planned.", "Weather or a port closure moves ships, and the flights are routine."]
+incidents = ["naval_incident"]
 look = ["news", "records"]
 expects = [{ rival = 1, see = "military_aircraft", way = "up" }, { rival = 3, see = "vessels_moving", way = "down" }]
 failure_modes = ["gap_is_not_proof_of_switching_off", "small_boats_need_not_send", "coverage_drop"]
@@ -71,6 +75,7 @@ id = "caribbean-operation"
 families = ["air", "notice"]
 regions = ["Caribbean and Florida", "Northern South America"]
 rivals = ["The US prepares or carries out an attack on a state in the region.", "The US shows force to gain weight in talks.", "US forces look for drug smugglers or help after a storm.", "A rocket launch from Florida closes airspace and brings aircraft."]
+incidents = ["air_strike", "bombing", "naval_incident"]
 look = ["news", "records", "memory"]
 expects = [{ rival = 1, see = "tanker_aircraft", way = "up" }, { rival = 3, see = "isr_loiter", way = "up" }, { rival = 4, see = "launch_window", way = "down" }]
 failure_modes = ["zero_may_be_no_coverage"]
@@ -80,6 +85,7 @@ id = "caribbean-blackout"
 families = ["air", "cyber"]
 regions = ["Caribbean and Florida", "Northern South America"]
 rivals = ["An attack or sabotage cuts power and networks.", "The power grid fails by itself, and the flights are routine.", "A government shuts the network down because of protests."]
+incidents = ["air_strike", "bombing"]
 look = ["news", "records"]
 expects = [{ rival = 1, see = "military_aircraft", way = "up" }, { rival = 2, see = "internet_outage", way = "down" }]
 failure_modes = ["single_provider_outage_possible", "zero_may_be_no_coverage"]
@@ -90,6 +96,7 @@ id = "eastern-europe-large-attack"
 families = ["air", "cyber"]
 regions = ["Eastern Europe"]
 rivals = ["Russia attacks the power supply of Ukraine, and NATO aircraft watch from outside.", "NATO flies a planned exercise, and the outage has a cause of its own.", "Ukraine attacks targets in Russia, and networks there are shut down."]
+incidents = ["air_strike", "bombing"]
 look = ["news", "records"]
 expects = [{ rival = 1, see = "internet_outage", way = "up" }, { rival = 2, see = "tanker_aircraft", way = "down" }]
 failure_modes = ["single_provider_outage_possible", "zero_may_be_no_coverage"]
@@ -99,6 +106,7 @@ id = "eastern-europe-flight"
 families = ["cyber", "ground"]
 regions = ["Eastern Europe"]
 rivals = ["Attacks on towns drive people across the border.", "A change in how people are registered moves the count.", "Winter and power cuts make people leave without a new attack."]
+incidents = ["air_strike", "bombing", "ground_fighting"]
 look = ["news", "records"]
 expects = [{ rival = 1, see = "refugee_flow", way = "up" }, { rival = 2, see = "refugee_flow", way = "down" }]
 failure_modes = ["single_provider_outage_possible"]
@@ -136,6 +144,7 @@ id = "south-asia-border"
 families = ["air", "cyber"]
 regions = ["South Asia"]
 rivals = ["India and Pakistan exchange fire.", "A government shuts networks down because of protests or an election.", "An air exercise and an outage fall on the same day."]
+incidents = ["air_strike", "bombing", "ground_fighting"]
 look = ["news", "records"]
 expects = [{ rival = 1, see = "military_aircraft", way = "up" }, { rival = 2, see = "internet_outage", way = "up" }]
 failure_modes = ["single_provider_outage_possible", "zero_may_be_no_coverage"]

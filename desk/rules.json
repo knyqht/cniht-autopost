@@ -748,7 +748,8 @@
    "collector": "conflict_reports",
    "family": "report",
    "host": "data.gdeltproject.org",
-   "enabled": false,
+   "enabled": true,
+   "gated": true,
    "credit": "GDELT Project, https://www.gdeltproject.org/",
    "reliability": 0.5,
    "every": 60
@@ -757,7 +758,8 @@
    "collector": "conflict_reports",
    "family": "report",
    "host": "data.gdeltproject.org",
-   "enabled": false,
+   "enabled": true,
+   "gated": true,
    "credit": "GDELT Project, https://www.gdeltproject.org/",
    "reliability": 0.35,
    "every": 60
@@ -767,6 +769,7 @@
    "family": "report",
    "host": "ucdpapi.pcr.uu.se",
    "enabled": true,
+   "gated": true,
    "credit": "UCDP Candidate Events Dataset, Uppsala University, CC BY 4.0, https://ucdp.uu.se (Hegre, Croicu, Eck and Högbladh 2020)",
    "reliability": 0.85,
    "every": 60

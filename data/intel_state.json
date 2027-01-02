@@ -96,6 +96,12 @@
    "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/alert-travel-kuwait-2027-01-02.zip",
    "kind": "reel",
    "first": "The US raises its warning for Kuwait to the highest level."
+  },
+  "alert-travel-oman-2027-01-02": {
+   "at": "2027-01-02T05:27:51+00:00",
+   "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/alert-travel-oman-2027-01-02.zip",
+   "kind": "reel",
+   "first": "The US raises its warning for Oman to the highest level."
   }
  },
  "tries": {
@@ -205,10 +211,14 @@
   {
    "at": "2027-01-02T04:30:38+00:00",
    "text": "Handed over alert-travel-kuwait-2027-01-02"
+  },
+  {
+   "at": "2027-01-02T05:27:51+00:00",
+   "text": "Handed over alert-travel-oman-2027-01-02"
   }
  ],
  "ahead": {
-  "at": "2027-01-02T04:30:38+00:00",
+  "at": "2027-01-02T05:27:51+00:00",
   "timezone": "Asia/Kolkata",
   "post_at": [
    "07:30",

@@ -58,7 +58,9 @@ jobs:
         with:
           name: screens-${{ matrix.api }}
           path: screens
-      - if: always()   # TEMPORARY: small copies of the screens in the log
+      - name: Small copies of the screens as text, for the same helper
+        if: always()
         run: |
           sudo apt-get install -y -qq imagemagick >/dev/null
-          cd screens; for f in *.png; do convert "$f" -resize 540x -quality 70 s.jpg; base64 -w 400 s.jpg | sed "s/^/shot:${f%.png}:/"; done
+          cd screens
+          for f in *.png; do convert "$f" -resize 540x -quality 70 small.jpg; base64 -w 400 small.jpg | sed "s/^/shot:${f%.png}:/"; done

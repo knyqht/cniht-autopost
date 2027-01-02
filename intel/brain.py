@@ -48,10 +48,26 @@ FOUND = re.compile(r"\b(assess\w*|found|finding|conclud\w*|believ\w*|determin\w*
 SPEAKER = r"(Trump|White House|Hegseth|Rubio|Leavitt|Vance|Ratcliffe|Gabbard|Caine|Kremlin|Putin|Lavrov|Beijing|Xi|Tehran|Khamenei|Havana|D\u00edaz-Canel|Rodr\u00edguez|Netanyahu|spokes(man|woman|person))"
 SPOKE = re.compile(rf"\b{SPEAKER}\b.{{0,70}}\b(said|says|claim\w*|told|insist\w*|argued|justif\w+|described|declared|announced|warned|posted|called|denied)\b", re.I)
 # A finding that only a politician, a government or a spokesperson vouches for: "Trump said US intelligence shows ...". See relayed()
+SPOKEN = r"(?:said|says|claim(?:s|ed)|told(?! by)|insist(?:s|ed)|argue[sd]|declare[sd]|announce[sd]|warn(?:s|ed)|stated|alleged|cite[sd]|posted)"
 SAYS = (rf"\b{SPEAKER}(?:'s (?:office|government|spokes\w+))?(?: (?:administration|officials?|aides?))*(?: for (?:the )?\w+(?: \w+)?)?(?-i:(?: [A-Z][a-z]+){{0,3}})(?:, [^,]{{3,60}},)?"
-        r"(?: (?:also|later|again|repeatedly|publicly|has|had|have|then|on \w+day))* (?:said|says|claim(?:s|ed)|told(?! by)|insist(?:s|ed)|argue[sd]|declare[sd]|announce[sd]|warn(?:s|ed)|stated|alleged|cite[sd]|posted)\b")
+        r"(?: (?:also|later|again|repeatedly|publicly|has|had|have|then|on \w+day))* " + SPOKEN + r"\b")
 FIRSTLY = re.compile(rf"(?<!what )(?<!than )(?<!after )(?<!when )(?<!as )(?<!while ){SAYS}(?P<what>.*)", re.I)
 LASTLY = re.compile(rf",[\"\u201d]? (?:an? |the )?(?:White House |Kremlin |Pentagon )?{SAYS}[^,;]{{0,50}}$|,[\"\u201d]? said (?:the )?(?:President |White House )?{SPEAKER}\b|\baccording to (?:an? |the )?(?:White House |Pentagon )?{SPEAKER}\b", re.I)
+# Who speaks for the Pentagon (owner, 2 January 2027: what it says is a claim). The office, never the name. The first that fits. Foreign ministries and commands must not match
+US, PLACE = r"U\.?S\.?", r"(?:the )?(?:Pentagon|Defen[sc]e Department|War Department|Department of (?:War|Defen[sc]e))"
+COMMANDS = {"Central": "CENTCOM", "Southern": "SOUTHCOM", "European": "EUCOM", "Africa": "AFRICOM", "Indo-Pacific": "INDOPACOM", "Cyber": "CYBERCOM", "Strategic": "STRATCOM"}
+VOICES = [("a Pentagon spokesperson", rf"{PLACE}(?:'s)? (?:chief |press |deputy )*(?:spokes\w+|press secretary)|spokes\w+ (?:for|at) {PLACE}|Parnell"),
+          ("an unnamed Pentagon official", rf"{PLACE} officials?|(?:an?|one|two|three|several|senior) (?:senior |{US} )*(?:defen[sc]e|military) officials?|{US} (?:defen[sc]e|military) officials?"),
+          ("the US defence secretary", rf"Hegseth|Pentagon chief|{US} (?:defen[sc]e|war) secretary"), ("the chairman of the Joint Chiefs", r"Caine|chairman of the Joint Chiefs(?: of Staff)?|Joint Chiefs chairman"),
+          *((f"US {k} Command", rf"(?:{US} {k} Command|{v})(?: officials?)?") for k, v in COMMANDS.items()),
+          ("the US military", rf"(?:the )?{US} (?:military|Army|Navy|Air Force|Marine Corps|Space Force)"), ("the Pentagon", PLACE)]
+RANK = r"(?:Adm|Gen|Lt|Maj|Col|Capt|Cmdr|Brig|Vice|Rear|Admiral|General)\.?"
+GAP = rf"(?: (?:commander|chief|head))?(?: {RANK})*(?-i:(?: [A-Z][a-z]+){{0,3}})(?:, [^,]{{3,60}},)?(?: (?:also|later|again|repeatedly|publicly|has|had|have|then|on \w+day))* "
+VOICES = [(who, re.compile(rf"(?P<lead>\b(?:{x}){GAP}{SPOKEN}\b)|,[\"\u201d]? (?:said|says) (?:{x})\b(?! (?:report|document|assess|inspector))"
+                                     rf"|\baccording to (?:an? |the )?(?:{x})\b(?!'s| (?:\w+ )?(?:report|document|assess|inspector|stud|data|figures))", re.I)) for who, x in VOICES]
+PAPERS = re.compile(r"\b(?:in|from|citing) (?:an?|its|the|their) (?:\w+ ){0,3}(?:report|assessment|document|study|notification)s?\b", re.I)  # what it puts in writing and can be held to is no mere word
+ASIDE = re.compile(r"\b(?:what|than|after|when|as|former|ex|retired|(?:report|document|assessment|study)s? (?:say|said|found|show)\w*(?: that)?)(?: (?:an?|the|one|two|three|several|senior))*[ -]*$", re.I)  # said in passing, or by somebody who no longer speaks for it
+RISK = re.compile(r"\banonym\w+|\bnot authori[sz]ed|\bfamiliar with|\bbriefed on|\bleak\w*", re.I)  # somebody who speaks without leave does not speak for the house
 TURN = re.compile(r"\b(?:but|although|though|while|whereas|however|yet|despite|even as)\b", re.I)
 # never read as a source: state propaganda, party blogs, share tips
 NOT = re.compile(r"(^|\.)(rt|sputnik\w*|sputnikglobe|presstv|tasnimnews|farsnews|infowars|naturalnews|globalresearch|thegatewaypundit|hotair|zerohedge|breitbart|redstate|dailykos|247wallst|benzinga|fool|investing|marketscreener|marketbeat|"
@@ -130,6 +146,24 @@ def relayed(s):
     return bool(found(said)) and not any(found(t) for t in against)
 
 
+def pentagon(s):
+    """Which office of the Pentagon vouches for a sentence, in plain words, or "". What it says is a claim like that of any government. Left alone are its written reports, officials who speak without leave,
+    former ones, and a sentence that also holds the finding of somebody else. Like `relayed` it can only take the rank of evidence away."""
+    other = lambda t: any(x.search(re.sub(rf"{PLACE}|Joint Chiefs|({US} )?({'|'.join(COMMANDS)}) Command|{'|'.join(COMMANDS.values())}", "", t, flags=re.I)) for x in (leads.FIRST, leads.THEN))
+    for who, rule in VOICES:
+        if not (m := rule.search(s)):
+            continue
+        if PAPERS.search(s) or "unnamed" in who and RISK.search(s):
+            return ""
+        before, after = s[:m.start()], s[m.end():]
+        if m["lead"] and ASIDE.search(before):
+            return ""
+        if any(other(t) for t in TURN.split(after)[1:]) or TURN.search(before) and other(before):
+            return ""
+        return who
+    return ""
+
+
 def reported(lead, now, most=6):
     """What the articles behind a lead say, sentence by sentence, each with its real source: intelligence and claims."""
     items, out, hosts = [], [], set()
@@ -160,12 +194,12 @@ def reported(lead, now, most=6):
             points = 2 * bool(found) + bool(FOUND.search(s)) + bool(word.search(s)) + bool(re.search(r"\d", s))
             if points >= 3 or spoke and word.search(s):
                 near = credit(s) or credit(" ".join(lines[max(0, i - 1):i + 2])) or ([] if several else [root])  # in a text about several findings, only what stands beside this one
-                picked.append((points, "claim" if spoke and not found or relayed(s) else "intelligence", s, near[0] if near else site, near[0] if near else root))
+                picked.append((points, "claim" if spoke and not found or relayed(s) or pentagon(s) else "intelligence", s, near[0] if near else site, near[0] if near else root))
         for kind, n in (("intelligence", 5), ("claim", 2)):
             for _, _, s, by, root in sorted((p for p in picked if p[1] == kind), key=lambda p: -p[0])[:n]:
                 w = leads.core(s)
                 if all(len(w & o["w"]) < .6 * min(len(w), len(o["w"])) for o in out):
-                    out.append({"kind": kind, "by": by, "root": root, "day": day or x["day"], "text": s, "url": x["u"], "w": w})
+                    out.append({"kind": kind, "by": by, "root": root, "day": day or x["day"], "text": s, "url": x["u"], "w": w} | ({"who": who} if kind == "claim" and (who := pentagon(s)) else {}))
     return [{k: v for k, v in o.items() if k != "w"} for o in out]
 
 
@@ -293,7 +327,7 @@ def sources(xs):
 GUIDE = """You are the analysis desk of an information page about intelligence and defence. The input is JSON: "state", "today" and "evidence", numbered items with "id", "kind", "by", "day" and "text".
 Write one assessment: what the evidence together shows that no single item says by itself.
 What counts:
-- Items of the kinds intelligence, record, sensor, research and case are evidence. An item of the kind claim is what a government or a leader says in public. A claim is only what you test. Never build the judgement on claims.
+- Items of the kinds intelligence, record, sensor, research and case are evidence. An item of the kind claim is what a government or a leader says in public. A claim is only what you test. Never build the judgement on claims. "who" names the office in the Pentagon that says it: name that office when you write about the claim, never "the Pentagon" for an unnamed official.
 - Items with the same "by" count as one source.
 - Add nothing of your own: every fact, name and number must be in the items you list.
 What to write, as JSON:
@@ -351,7 +385,7 @@ def split(t):
 
 def slips(ev, state):
     """A check of single sentences against the evidence: sentence -> the rules it breaks."""
-    given = " ".join((state, *(f"{x['text']} {x['by']} {x['root']} {x['day']}" for x in ev)))
+    given = " ".join((state, *(f"{x['text']} {x['by']} {x['root']} {x['day']} {x.get('who', '')}" for x in ev)))
     numbers = set(re.findall(r"\d+(?:[.,]\d+)*", given))
     numbers |= {str(int(x["day"][8:10])) for x in ev}  # the day 2027-01-03 is written as 3 January
     have = set(re.findall(r"[^\W\d_]+", re.sub(r"['\u2019]s?\b", "", given).lower()))
@@ -567,7 +601,7 @@ def assess(ev, state, now, think, tries=3, ask=None, must=()):
     A text that breaks a rule is written again by itself; those that passed stay as they are. `must`: the items of an event, one of which the judgement has to rest on."""
     if len(sources(ev)) < 2:
         return None
-    slim = [{"id": x["id"], "kind": x["kind"], "by": x["root"], "day": x["day"], "text": x["text"]} for x in ev]
+    slim = [{"id": x["id"], "kind": x["kind"], "by": x["root"], "day": x["day"], "text": x["text"]} | ({"who": x["who"]} if "who" in x else {}) for x in ev]
     given = json.dumps({"state": state, "today": f"{now:%Y-%m-%d}", "evidence": slim}, ensure_ascii=False)
     guide = GUIDE + (ASK.replace("DAY", ask[1]) if ask else "") + (EVENT.replace("IDS", ", ".join(must)) if must else "")
     verify = VERIFY + ("\nStatement 1 is a forecast. It is good if its items bear on the question and make that chance reasonable." if ask else "")

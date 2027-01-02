@@ -293,7 +293,7 @@ def judged(folder, a, ev, c, now, handle, f=None, seen=((), ())):
     pages += seen[0]
     if a["claim"]:
         said = next((by[i] for i in a["claim_ids"] if by[i]["kind"] == "claim"), by[a["claim_ids"][0]])
-        pages.append(B.versus(S, IN, handle, a["claim"], f"{said['by']}, {day(said['day'])}", a["why"][0]["text"], credit(a["why"][0]["ids"])))
+        pages.append(B.versus(S, IN, handle, a["claim"], f"{said['who'][0].upper()}{said['who'][1:]}, via {said['by']}, {day(said['day'])}" if "who" in said else f"{said['by']}, {day(said['day'])}", a["why"][0]["text"], credit(a["why"][0]["ids"])))
     rest = a["why"][1:] if a["claim"] else a["why"]
     kind = lambda ids: KINDS[next((by[i]["kind"] for i in ids if by[i]["kind"] != "claim"), "claim")]
     pages.append(B.stack(S, IN, handle, "WHAT IT RESTS ON", [(kind(x["ids"]), x["text"], f"{credit(x['ids'])}, {day(max(by[i]['day'] for i in x['ids']), False)}") for x in rest]))

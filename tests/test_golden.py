@@ -63,6 +63,37 @@ class Relayed(unittest.TestCase):
         self.assertEqual((w["weight"], gate.solid(w)), (0, False))
 
 
+class Pentagon(unittest.TestCase):
+    """What the Pentagon says is a claim, and the robot works out who in it is speaking (owner, 2 January 2027)."""
+
+    def test_every_labelled_sentence(self):
+        for s, who in SAID["pentagon"]:
+            self.assertEqual(brain.pentagon(s), who, s)
+        self.assertEqual([s for s in SAID["evidence"] if brain.pentagon(s)], [])
+
+    def test_it_is_a_claim_that_names_the_office(self):
+        said = "The Pentagon said on Friday that 40 ballistic missiles in Cuba had been destroyed."
+        (x,) = read([said])
+        self.assertEqual((x["kind"], x["who"], x["by"]), ("claim", "the Pentagon", "The Independent"))
+        with mock.patch.object(brain, "pentagon", return_value=""):  # what it was before
+            self.assertEqual([x["kind"] for x in read([said])], ["intelligence"])
+
+    def test_who_speaks_decides(self):
+        for s, kind in (("Two Pentagon officials said 40 ballistic missiles in Cuba were still intact.", "claim"), ("Two Pentagon officials, speaking on condition of anonymity, said 40 ballistic missiles in Cuba were still intact.", "intelligence"),
+                        ("A leaked Pentagon assessment found that 40 ballistic missiles in Cuba were still intact.", "intelligence")):
+            got = read([s])
+            self.assertEqual([(x["kind"], "who" in x) for x in got], [(kind, kind == "claim")], s)
+
+    def test_it_only_ever_takes_rank_away(self):
+        for s, _ in SAID["pentagon"]:
+            s = s.replace("Iran", "Cuba")
+            with mock.patch.object(brain, "pentagon", return_value=""):
+                before = [x["kind"] for x in read([s])]
+            after = [x["kind"] for x in read([s])]
+            self.assertEqual(len(before), len(after), s)
+            self.assertNotIn(("claim", "intelligence"), list(zip(before, after)), s)
+
+
 class Labels(Chain):
     def titles(self, *ts):
         return [{"at": (NOW - timedelta(hours=1)).isoformat(), "signals": {"leads": {"status": "ok", "data": {"until": NOW.isoformat(), "files": 2, "deeds": {}, "stories": [story(t) for t in ts]}}}}]

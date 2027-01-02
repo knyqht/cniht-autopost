@@ -347,6 +347,16 @@
      "https://www.yahoo.com/news/articles/us-prepared-cuba-retaliation-never-192445514.html"
     ]
    ]
+  },
+  {
+   "id": "israel-2027-01-02",
+   "country": "Israel",
+   "day": "2027-01-02",
+   "what": "",
+   "back": null,
+   "open": true,
+   "found": "by the robot, from news titles",
+   "src": []
   }
  ]
 }

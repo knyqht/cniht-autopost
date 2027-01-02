@@ -72,6 +72,18 @@
    "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/alert-assess-israel-2027-01-02.zip",
    "kind": "reel",
    "first": "U.S. airstrikes in Iran targeted nuclear sites, missile depots, and a senior official"
+  },
+  "alert-strike-israel-2027-01-02": {
+   "at": "2027-01-02T02:32:02+00:00",
+   "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/alert-strike-israel-2027-01-02.zip",
+   "kind": "reel",
+   "first": "The US has struck Israel, 9 news sites report."
+  },
+  "outlook-back-israel-2027-01-02-7": {
+   "at": "2027-01-02T02:32:02+00:00",
+   "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/outlook-back-israel-2027-01-02-7.zip",
+   "kind": "reel",
+   "first": "Israel hitting back at US forces by 9 January: very unlikely."
   }
  },
  "tries": {
@@ -83,7 +95,7 @@
   "alert-assess-cuba-2027-01-02": 3,
   "alert-assess-iran-2027-01-02": 3
  },
- "last_day": "2027-01-01 19:30",
+ "last_day": "2027-01-02 07:30",
  "last_report": "",
  "judged": {
   "iran": "2027-01-02T01:25+00:00",
@@ -153,10 +165,22 @@
   {
    "at": "2027-01-02T01:25:31+00:00",
    "text": "Handed over alert-assess-israel-2027-01-02"
+  },
+  {
+   "at": "2027-01-02T02:32:02+00:00",
+   "text": "Forecasts: 1 new, 0 settled"
+  },
+  {
+   "at": "2027-01-02T02:32:02+00:00",
+   "text": "Handed over alert-strike-israel-2027-01-02"
+  },
+  {
+   "at": "2027-01-02T02:32:02+00:00",
+   "text": "Handed over outlook-back-israel-2027-01-02-7"
   }
  ],
  "ahead": {
-  "at": "2027-01-02T01:25:31+00:00",
+  "at": "2027-01-02T02:32:02+00:00",
   "timezone": "Asia/Kolkata",
   "post_at": [
    "07:30",

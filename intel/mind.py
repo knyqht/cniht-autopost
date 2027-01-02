@@ -20,7 +20,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from statistics import median
 
-from . import analyse, blocked, brain, collect, forecast, leads, llm, room, watch
+from . import analyse, blocked, brain, calls, collect, forecast, leads, llm, room, watch
 from .osint import briefs, digest, episodes, gate, ledger, patterns, store
 from .osint.baseline import LONGEST, BaselineEngine
 from .osint.config import PriorityGeo, Registry
@@ -477,7 +477,8 @@ def main(argv=None):
         a.error("--at needs a time zone, and goes with neither --live nor --save")
     a_day = tomllib.loads((collect.ROOT / "intel.toml").read_text("utf8")).get("think_a_day", 0) * llm.THOUGHT
     if o.cycle:
-        return print("mind:", hourly(llm.desk(), a_day) if a_day else "switched off in intel.toml")
+        spare = calls.free(store._json(collect.ROOT / "data" / "intel_state.json"), datetime.now(timezone.utc)) >= llm.THOUGHT  # the pieces come first
+        return print("mind:", hourly(llm.desk(), a_day if spare else 0) if a_day else "switched off in intel.toml")
     if o.at and o.question and not o.look:
         try:
             old, new = replay(o.at, o.question)

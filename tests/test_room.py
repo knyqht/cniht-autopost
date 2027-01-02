@@ -144,7 +144,7 @@ class Room(unittest.TestCase):
             asked.append(messages)
             return json.dumps({"bad": []} if checking else answer)
         out = []
-        with mock.patch.object(run, "QUEUE", q), mock.patch.object(run, "tell", lambda *a: told.append(a)), mock.patch.object(brain, "desk", lambda: think), mock.patch.object(analyse, "load", lambda *a: []), \
+        with mock.patch.object(run, "QUEUE", q), mock.patch.object(run, "tell", lambda *a: told.append(a)), mock.patch.object(brain, "desk", lambda *a: think), mock.patch.object(analyse, "load", lambda *a: []), \
                 mock.patch.object(watch, "load", lambda: {}), mock.patch.object(run.auto, "order", lambda *a: []), contextlib.redirect_stdout(io.StringIO()):
             for _ in range(times):
                 with tempfile.TemporaryDirectory() as tmp:

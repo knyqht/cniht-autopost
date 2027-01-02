@@ -10,11 +10,11 @@ import os
 import sys
 import tempfile
 import tomllib
-from datetime import datetime, timezone
+from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import alert, analyse, arms, auto, check, collect, deliver, forecast, room, scene, track, unit, watch
+from . import alert, analyse, arms, auto, calls, check, collect, deliver, forecast, room, scene, track, unit, watch
 from .osint import ledger
 
 CFG = tomllib.loads((collect.ROOT / "intel.toml").read_text("utf8"))
@@ -61,6 +61,12 @@ def due(now, state, cfg):
     if not any(done(p, cfg) for n, p in state["posted"].items() if not n.startswith("alert-")):
         return slot or today + " 00:00"
     return slot if slot and last != today and last < slot else None  # only a date: from when there was one piece a day
+
+
+def to_come(now, cfg):
+    """How many times in post_at are still ahead before 00:00 UTC, when the language model's calls are counted anew."""
+    at = [datetime.combine(now.date() + timedelta(days=d), time.fromisoformat(t), now.tzinfo) for d in (0, 1) for t in cfg["post_at"]]
+    return sum(t > now and t.astimezone(timezone.utc).date() == now.astimezone(timezone.utc).date() for t in at)
 
 
 def next_piece(state, cfg):
@@ -339,6 +345,7 @@ def main(cfg=CFG, now=None):
     state, today = load_state(), f"{now:%Y-%m-%d}"
     for text in said:
         note(state, text, now)
+    calls.keep(state, now, to_come(now, cfg) + bool(due(now, state, cfg)) if cfg["live"] else 0)  # an alert leaves enough for the piece that is due in this run, too
 
     def save():
         try:
@@ -355,7 +362,8 @@ def main(cfg=CFG, now=None):
             if bad := track.update(ig, state):
                 print("results not readable for", bad, "posts")
         except Exception as e:
-            print("tracking failed:", type(e).__name__)
+            from autopost.instagram import reason
+            print("tracking failed:", reason(e))
     if now.weekday() == 6 and now.hour >= 10 and state["posted"] and state["last_report"] != today:
         tell("Intel: this week's results", track.report(track.load(), now.astimezone(timezone.utc)), "bar_chart")
         state["last_report"] = today
@@ -384,6 +392,7 @@ def main(cfg=CFG, now=None):
     slot = due(now, state, cfg)
     if not slot:
         return print("collected; nothing due")
+    calls.keep(state, now, to_come(now, cfg))  # now it is this piece's turn
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         made = make(tmp, now, state, cfg)
         if not made:

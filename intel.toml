@@ -11,6 +11,6 @@ post_at = ["07:30", "13:30", "19:30"]
 alerts_a_day = 6
 # Asked for by the owner: country and day. The first run of that day (it begins at 05:30 India time, when the language model's daily limit is new) makes one forecast: will the US strike it within 14 days, from the newest data on that question only.
 asked = ["iran 2027-01-01"]
-# Thoughts a day of the thinking layer (intel/mind.py) about linked events. Each takes up to 4 of the 16 calls of the language model a day, which the pieces need too. 0 switches it off. No piece is made of them.
+# Thoughts a day of the thinking layer (intel/mind.py) about linked events. Each takes up to 4 of the 16 calls of the language model a day, and waits while those left are kept for the normal pieces (intel/calls.py). 0 switches it off. No piece is made of them.
 think_a_day = 1
 api_version = "v23.0"

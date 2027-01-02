@@ -659,8 +659,8 @@ def assess(ev, state, now, think, tries=3, ask=None, must=()):
     return None
 
 
-def desk():
-    """The language model behind the desk (desk/worker.js), or None where its keys are not set. It has a daily limit of its own there."""
+def desk(count=lambda full=False: None):
+    """The language model behind the desk (desk/worker.js), or None where its keys are not set. It has a daily limit of its own there: `count` is told of every call, and when the limit is reached."""
     e, url = os.environ, os.environ.get("DESK_URL", "").strip().rstrip("/")
     if not url or not e.get("DESK_ROBOT_KEY"):
         return None
@@ -672,12 +672,15 @@ def desk():
             if time.monotonic() - BEGAN > 420:
                 raise RuntimeError("no time left for the language model in this run")
             time.sleep(wait)
+            count()
             try:
                 r = net.post(url + "/api/assess", json={"messages": messages, "check": checking}, timeout=170, allow_redirects=False)
             except requests.RequestException as e:  # its text would name the address, and the log is public
                 raise RuntimeError(f"the desk could not be reached: {type(e).__name__}") from None
             if r.status_code == 200:
                 return r.json()["text"]
+            if r.status_code == 429:
+                count(full=True)
             if r.status_code != 503:
                 break
         raise RuntimeError(f"the desk answered {r.status_code}")

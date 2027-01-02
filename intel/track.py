@@ -3,6 +3,8 @@ import json
 import random
 from datetime import datetime, timedelta, timezone
 
+from autopost.instagram import reason
+
 from . import collect
 
 FILE = collect.ROOT / "data" / "intel_results.json"
@@ -56,7 +58,8 @@ def update(ig, state, now=None):
             continue
         try:
             got = read(ig, p["id"])
-        except Exception:
+        except Exception as e:
+            print("result not readable:", reason(e))
             bad += 1
             continue
         res[name] = got | {"read_at": now.isoformat(timespec="seconds"), "format": fmt(name)}

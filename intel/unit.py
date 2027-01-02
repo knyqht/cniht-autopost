@@ -7,8 +7,9 @@ Each maker fills a folder with reel.mp4 and caption.txt and returns a key for th
 """
 import re
 from datetime import datetime, timedelta, timezone
+from functools import partial
 
-from . import analyse, arms, blocked, brain, brief as B, forecast, leads, pieces as P, scene, watch
+from . import analyse, arms, blocked, brain, brief as B, calls, forecast, leads, pieces as P, scene, watch
 
 KINDS = {"intelligence": "INTELLIGENCE", "record": "OFFICIAL RECORD", "sensor": "OWN COUNT", "research": "RESEARCH", "case": "PAST CASES", "claim": "SAID IN PUBLIC"}
 SENT = {"tankers": "Refuelling planes gather", "carrier": "An aircraft carrier is sent", "staff": "Embassy staff leave", "airspace": "A US flight warning"}
@@ -198,9 +199,17 @@ def outlook(folder, now, state, handle):
     return f"outlook-{i}"
 
 
+def rounds(state, now, most=3):
+    """How often an assessment may be written and checked (two calls each time) with the calls that are free now. An assessment that would run out halfway is not begun."""
+    left = calls.free(state, now)
+    if left < calls.PIECE:
+        raise Skip(f"too few calls of the language model are free now: {left} of {calls.CALLS} a day" + (f", {state['calls']['kept']} are kept for later pieces" if state["calls"]["kept"] else ""))
+    return min(most, left // 2)
+
+
 def assess(folder, now, state, handle):
     """The language model's judgement on the best lead, after every check in brain.py."""
-    think = brain.desk()
+    think = brain.desk(partial(calls.count, state, now))
     if not think:
         raise Skip("the language model is not connected")
     recs, w = analyse.load(now), watch.load()
@@ -227,9 +236,9 @@ def judged_lately(state, k, now, hours):
 
 def look(folder, k, groups, recs, w, now, think, handle, state, since=None):
     """Gather the evidence on one lead, have it judged, and make the piece. False when it does not hold up. `since`: when fighting was first reported, if that is what it is about."""
-    c = groups[0]["country"]
+    c, tries = groups[0]["country"], rounds(state, now)
     ev = brain.evidence(brain.lead(groups), recs, w, now)
-    a = brain.assess(ev, named(c) if c else "", now, think)
+    a = brain.assess(ev, named(c) if c else "", now, think, tries)
     state.setdefault("judged", {})[k] = now.isoformat(timespec="minutes")
     if a:
         judged(folder, a, ev, c, now, handle, seen=scene.now_(P.Size(True), handle, folder, state, c, c, since, recs, now) if since and c else ((), ()))
@@ -240,9 +249,10 @@ def ordered(folder, e, now, state, handle):
     """An event the owner pressed "Brief this event" for in the situation room (queue/event-.../event.json): an assessment of its readings, with what is reported from that region, under the same checks as any other."""
     if e["region"] in blocked.REGIONS:
         raise Skip("the robot makes nothing about this region")
-    think = brain.desk()
+    think = brain.desk(partial(calls.count, state, now))
     if not think:
         raise Skip("the language model is not connected")
+    tries = rounds(state, now)
     region, start, end = e["region"], when(e["from"]).astimezone(timezone.utc), when(e["to"]).astimezone(timezone.utc)
     readings = brain.measured(e, f"around {AREA.get(region, region)}")
     if not readings:
@@ -254,7 +264,7 @@ def ordered(folder, e, now, state, handle):
     c, groups = max(files.items(), key=lambda x: sum(g["n"] * (2 if g["us"] else 1) for g in x[1]), default=("", []))
     ev = brain.evidence(brain.lead(groups) if c else None, recs, w, now, first=readings)
     about = f"An event around {AREA.get(region, region)}, {day(start)} {start:%H:%M} to {day(end)} {end:%H:%M} UTC." + (f" The state there with the most reports now: {named(c)}." if c else "")
-    a = brain.assess(ev, about, now, think, must=[x["id"] for x in ev if x.get("event")])
+    a = brain.assess(ev, about, now, think, tries, must=[x["id"] for x in ev if x.get("event")])
     if c:
         state.setdefault("judged", {})[c] = now.isoformat(timespec="minutes")  # the normal assessment does not ask about the same lead again at once
     if not a:
@@ -267,7 +277,7 @@ def asked(folder, now, state, handle, c, within=14):
     and bears on that question. Returns (its name, the forecast to keep for scoring)."""
     if blocked.state(c):
         raise Skip("the robot makes nothing about this state")
-    think = brain.desk()
+    think = brain.desk(partial(calls.count, state, now))
     if not think:
         raise Skip("the language model is not connected")
     recs, w = analyse.load(now), watch.load()
@@ -545,7 +555,7 @@ def explosion(e, folder, now, handle, state):
 
 def at_once(e, folder, now, handle, state):
     """A lead that many news sites carry, or a jump in reports of fighting: judged now instead of at the next normal piece."""
-    think = brain.desk()
+    think = brain.desk(partial(calls.count, state, now))
     if not think:
         raise Skip("the language model is not connected")
     k = e["key"].removeprefix("assess-")

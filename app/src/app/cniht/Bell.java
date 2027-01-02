@@ -35,7 +35,7 @@ final class Bell {
                 shown++;
             } else left++;
         }
-        if (left > 0) show(context, "more", "low", left + " more changes", "Open Cniht to see them.", "");
+        if (left > 0) show(context, "more", "low", left + (left == 1 ? " more change" : " more changes"), "Open Cniht to see them.", "");
     }
 
     private static void show(Context context, String id, String channel, String title, String text, String code) {

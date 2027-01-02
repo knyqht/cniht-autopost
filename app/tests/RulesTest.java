@@ -225,6 +225,13 @@ public final class RulesTest {
         Rules.ring(news(line(0, "", "", "")), set, told, NOW + 25 * Rules.HOUR, INDIA);
         check(!told.has("said-us>iran") && told.has("start"), "a thing is forgotten a day after it is gone, but never that there was a first look");
 
+        StringBuilder many = new StringBuilder("{'travel': {'chad': [{'name': 'Chad', 'level': 2, 'staff': '', 'day': '2026-10-01'}]");
+        for (String c : List.of("Oman", "Qatar", "Jordan")) many.append(", '").append(c.toLowerCase()).append("': [{'name': '").append(c).append("', 'level': 3, 'staff': '', 'day': '2026-10-01'}, {'name': '").append(c).append("', 'level': 4, 'staff': '', 'day': '2027-01-09', 'seen': '2027-01-10T05:00:00+00:00'}]");
+        List<JSONObject> one = Rules.ring(lists(many + "}}"), set, told, NOW, INDIA);
+        same("[travel-4]", ids(one), "three travel warnings at once ring once");
+        check(one.get(0).getString("title").equals("The US raises its travel warning for 3 countries") && one.get(0).getString("text").startsWith("Now at level 4 of 4: ") && one.get(0).getString("text").contains("Qatar"), "and name the countries: " + one);
+        same("[]", ids(Rules.ring(lists(many + "}}"), set, told, NOW, INDIA)), "and not again");
+
         JSONObject reel = feed(line(0, "", "", ""), "{}", "{}", "{'posted': {'a': {'at': '2027-01-10T05:00:00+00:00', 'zip': '" + zip + "', 'first': 'A reel'}, 'outlook-back-israel-2027-01-02-7': {'at': '2027-01-10T05:00:00+00:00', 'zip': '" + zip + "', 'first': 'B'}}}", "{}", NOW);
         same("[reel-a]", ids(Rules.ring(reel, set, told, NOW, INDIA)), "a new reel, and not the wrong one");
         same("[]", ids(Rules.ring(reel, set, told, NOW, INDIA)), "a reel rings once");

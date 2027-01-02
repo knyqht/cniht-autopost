@@ -530,13 +530,25 @@ final class Rules {
         List<JSONObject> out = new ArrayList<>();
         JSONArray cards = feed.getJSONArray("cards"), reels = feed.getJSONArray("reels");
         JSONObject watch = settings.getJSONObject("watch");
+        Map<String, List<JSONObject>> groups = new HashMap<>();
         String[] channel = {"", "low", "medium", "high"};
         for (int i = 0; i < cards.length(); i++) {
             JSONObject c = cards.getJSONObject(i), old = told.optJSONObject(c.getString("id"));
             int level = c.getInt("level"), was = old == null ? 0 : old.optInt("l"), all = settings.getInt("all"), own = watch.optInt(c.getString("code"), 0);
-            if (!first && level > was && (all > 0 && level >= all || own > 0 && level >= own))
-                out.add(new JSONObject().put("id", c.getString("id")).put("channel", channel[level]).put("title", c.getString("title")).put("text", KINDS.get(c.getString("kind")) + ". " + c.getString("why")).put("code", c.getString("code")));
+            if (!first && level > was && (all > 0 && level >= all || own > 0 && level >= own)) {
+                JSONObject n = new JSONObject().put("id", c.getString("id")).put("channel", channel[level]).put("title", c.getString("title")).put("text", KINDS.get(c.getString("kind")) + ". " + c.getString("why")).put("code", c.getString("code")).put("name", c.getString("name"));
+                out.add(n);
+                if (!text(c, "group").isEmpty()) groups.computeIfAbsent(c.getString("group"), k -> new ArrayList<>()).add(n);
+            }
             told.put(c.getString("id"), new JSONObject().put("l", Math.max(level, was)).put("t", now));
+        }
+        for (Map.Entry<String, List<JSONObject>> e : groups.entrySet()) { // three or more travel warnings that change at once ring once
+            List<JSONObject> g = e.getValue();
+            if (g.size() < 3) continue;
+            List<String> names = new ArrayList<>();
+            for (JSONObject n : g) names.add(n.getString("name"));
+            g.get(0).put("id", e.getKey()).put("title", "The US raises its travel warning for " + g.size() + " countries").put("text", "Now at level " + e.getKey().replaceAll("\\D", "") + " of 4: " + String.join(", ", names) + ".").put("code", "");
+            out.removeAll(g.subList(1, g.size()));
         }
         for (int i = 0; i < reels.length(); i++) {
             JSONObject r = reels.getJSONObject(i);

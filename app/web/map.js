@@ -10,12 +10,13 @@ const place = new Map(COUNTRIES.map(([code, name, lon, lat], i) => [code, { code
 export function draw(canvas, levels, open, memory) {
   const marks = [...levels].filter(([c]) => place.has(c)).map(([c, level]) => ({ ...place.get(c), level })).sort((a, b) => b.level - a.level), by = new Map(marks.map(m => [m.i, m.level])), g = canvas.getContext("2d");
   let w = 0, h = 0, v = memory.view; // v: degrees at the left and upper edge, pixels for one degree
-  const least = () => Math.max(w / EAST, h / SOUTH);
+  const least = () => w / EAST; // all the way around
 
   const hold = () => {
     v.s = Math.min(Math.max(v.s, least()), 14);
     v.x = Math.min(Math.max(v.x, 0), EAST - w / v.s);
-    v.y = Math.min(Math.max(v.y, 0), SOUTH - h / v.s);
+    const free = SOUTH - h / v.s; // below 0: the map is lower than its frame, and stands in the middle of it
+    v.y = free < 0 ? free / 2 : Math.min(Math.max(v.y, 0), free);
     memory.view = v;
   };
   const world = () => { v = { s: least(), x: 0, y: 0 }; paint(); };

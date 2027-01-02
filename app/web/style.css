@@ -109,7 +109,7 @@ th + th, td + td { text-align: right; padding-left: 14px; }
 .gone h3 { text-decoration: line-through; text-decoration-thickness: 2px; color: var(--mute); }
 
 .choice { padding: 16px 0; border-bottom: 1px solid var(--line); display: grid; gap: 10px; }
-.choice > .push { justify-self: start; }
+.choice > .push, .title > .push { justify-self: start; }
 .choice:last-child { border: 0; }
 .switch { width: 100%; display: flex; align-items: center; gap: 16px; min-height: 48px; }
 .switch > span:first-child { flex: 1; }

@@ -29,6 +29,10 @@ jobs:
           name: cniht-apk
           path: out/cniht.apk
           if-no-files-found: error
+      - name: The same file as text, for a helper that can read logs but not artifacts
+        run: |
+          sha256sum out/cniht.apk
+          base64 -w 400 out/cniht.apk | sed 's/^/apk:/'
 
   phone:
     needs: build
@@ -54,3 +58,7 @@ jobs:
         with:
           name: screens-${{ matrix.api }}
           path: screens
+      - if: always()   # TEMPORARY: small copies of the screens in the log
+        run: |
+          sudo apt-get install -y -qq imagemagick >/dev/null
+          cd screens; for f in *.png; do convert "$f" -resize 540x -quality 70 s.jpg; base64 -w 400 s.jpg | sed "s/^/shot:${f%.png}:/"; done

@@ -1,12 +1,12 @@
 """One story, many reports: how many reports, and how many independent roots they come down to.
 
-Rule 4 ("ten copies are one source") is enforced elsewhere as an invariant. Here it becomes a number that can be
+Law 4 of FRAMEWORK.md ("ten copies are one source") is enforced elsewhere as an invariant. Here it becomes a number that can be
 shown: a report cluster has `n` reports and `m` roots, where a root is an independent *text* and not a website.
 Two sites that print the same words are one root.
 
-Nothing here is evidence and nothing here is a finding. A cascade is a pattern in how a claim spread (rule 1);
-it is an operations notice for the desk and never a public piece. `factor` feeds `Weigh` so that a family that
-clusters to fewer roots contributes less and is never counted twice.
+Nothing here is evidence and nothing here is a finding. A cascade is a pattern in how a claim spread (law 3);
+it is an operations notice for the desk and never a public piece. `factor` is meant for the weighing of evidence, so that a
+family that clusters to fewer roots contributes less and is never counted twice.
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import re
 from datetime import datetime, timedelta
 
 SAME = 0.60                      # token-set similarity at which two reports are the same story
-WINDOW = timedelta(hours=12)     # reports further apart than this are never one cluster
+WINDOW = timedelta(hours=12)     # reports further apart than this are never linked directly, only through one between them
 CASCADE, CASCADE_MIN = 0.2, 5    # roots / reports below which it is a cascade, with at least CASCADE_MIN reports
 COORD_N, COORD_WINDOW, COORD_SAME = 8, timedelta(minutes=30), 0.80
 
@@ -95,7 +95,7 @@ def factor(summary):
 
 
 def discount(ev, summary):
-    """Evidence items of a clustered family, weighted once per root: the strongest item of each chain counts."""
+    """The evidence items of one clustered family, each scaled down so that together they weigh about as much as one report per root."""
     if not summary or not summary.get("reports") or summary["roots"] == summary["reports"]:
         return list(ev)
     k = factor(summary)

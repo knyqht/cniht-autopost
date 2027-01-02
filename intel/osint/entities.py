@@ -1,7 +1,7 @@
 """Entities: one name per actor and per place, and the edges that connect them.
 
 Canonical ids come from a closed alias table (entities.toml). resolve() never invents an entity: a name it does
-not know stays unknown (rule 5). Public states and named units only (rule 3) — no individual, call sign, MMSI or
+not know stays unknown (law 5). Public states and named units only (law 9) — no individual, call sign, MMSI or
 wallet can be in the table, and the loader refuses a row that looks like one.
 
 Edges, with the same 14-day half-life the episode table uses:
@@ -15,8 +15,10 @@ import tomllib
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from .gate import SHAPES
+
 HALF = timedelta(days=14)
-FORBIDDEN = re.compile(r"0x[0-9a-fA-F]{6,}|\b\d{9}\b|\b(?=[0-9a-f]*\d)[0-9a-f]{6,}\b|\bmmsi\b|\b[A-Z]{1,3}\d{2,4}\b")
+FORBIDDEN = re.compile(r"(?i:0x[0-9a-f]{6,})|\b\d{9}\b|\b(?i:(?=[0-9a-f]*\d)[0-9a-f]{6,})\b|(?i:\bmmsi\b)|\b[A-Z]{1,3}-?\d{2,4}\b")  # beside the shapes of gate.py
 
 
 def when(t):
@@ -28,9 +30,9 @@ def norm(name):
 
 
 def clean(row):
-    """Refuse a table row that carries an identity (rule 3) or a kind that is not allowed."""
+    """Refuse a table row that carries an identity (law 9) or a kind that is not allowed."""
     blob = " ".join([row.get("name", ""), *row.get("alias", ())])
-    if FORBIDDEN.search(blob):
+    if FORBIDDEN.search(blob) or SHAPES.search(blob):
         raise ValueError("an identity is not an entity")
     if row.get("kind") not in ("actor", "place"):
         raise ValueError("kind must be actor or place")

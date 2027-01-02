@@ -2,9 +2,11 @@
 
 priority_score = confidence × corroboration × freshness × family_weight × region_weight
 Each factor is in [0, 1] and computed by code from stored data; the product is a ranking for a person, never
-a probability of anything (rule 10: confidence is not a chance). It can be recomputed from a fixture.
+a probability of anything (a confidence is not a chance, see gate.py). It can be recomputed from a fixture.
 """
 from datetime import datetime, timedelta
+
+from .. import blocked
 
 CONFIDENCE = {"high": 1.0, "moderate": 0.6, "low": 0.25, "": 0.25}
 FAMILY = {"air": 0.9, "sea": 0.9, "notice": 1.0, "imagery": 0.8, "thermal": 0.7, "cyber": 0.7,
@@ -33,11 +35,19 @@ def family_weight(families):
     return round(min(1.0, sum(ws) / 2.0), 3) if ws else 0.0
 
 
+def held(item):
+    """What the robot makes nothing about (blocked.py), by region, by state or by name."""
+    return blocked.event(item) or bool(blocked.named(item.get("question")))
+
+
 def score(item, now):
+    if held(item):
+        return 0.0
     age = now - when(item["first_signal"])
+    families = [f for f in item.get("families") or () if FAMILY.get(f, 0.5) > 0]  # a claim or a price weighs nothing, so it corroborates nothing either
     return round(CONFIDENCE.get(item.get("confidence", ""), 0.25)
-                 * corroboration(item.get("roots", 0), len(item.get("families") or ()))
-                 * freshness(age) * family_weight(item.get("families") or ())
+                 * corroboration(item.get("roots", 0), len(families))
+                 * freshness(age) * family_weight(families)
                  * REGION.get(item.get("region"), 0.5), 4)
 
 
@@ -62,7 +72,11 @@ def panel(items, now, n=10):
 
 def spawn(item, now, p, yes, of, basis, by, book=None, key=None):
     """A forecast register entry from a priority item. The chance `p` comes from a counted basis supplied by the
-    caller: this function never invents one. Without a basis it raises, and no forecast is made (a chance is counted)."""
+    caller: this function never invents one. Without a basis it raises, and no forecast is made (a chance is counted).
+
+    `book` must not be data/forecasts.json yet: forecast.settle does not know the kind "asked" and breaks on it 12 hours after its last day, for every other forecast too."""
+    if held(item):
+        raise ValueError("no forecast is made about this place")
     if not basis or of is None or yes is None or not item.get("question"):
         raise ValueError("a forecast needs a counted basis and a question: no basis, no forecast")
     entry = {"kind": "asked", "region": item["region"], "country": item.get("country", ""),
@@ -71,7 +85,7 @@ def spawn(item, now, p, yes, of, basis, by, book=None, key=None):
              "from_priority": item.get("id", ""), "text": item["question"]}
     key = key or f"asked-{item.get('id', 'item')}-{now:%Y-%m-%d}"
     if book is not None:
-        if key in book:  # rule 7: a forecast is never changed once made
+        if key in book:  # law 7: a forecast is never changed once made
             raise ValueError("a forecast of this name was made already")
         book[key] = entry
     return key, entry

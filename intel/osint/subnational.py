@@ -4,6 +4,7 @@ A district has its own key ("sn:<slug>"), a parent region that must already exis
 use. It is a *forecast target only*: no collector counts into a district, and the regional boxes in
 collect.REGIONS are not touched, so every baseline and z-score stays comparable with the history already stored.
 An incident settles a district forecast only when it gives a place inside the box or one of the names.
+Incidents are rows of the ledger (`location_geo`: a point, or only the name of a state) or anything with lat, lon or place.
 """
 import re
 import tomllib
@@ -37,7 +38,7 @@ def validate(tax, regions):
 
 
 def which(tax, lat=None, lon=None, name=None):
-    """The district a place belongs to, or None. A box match is enough; a name is used when there is no point."""
+    """The district a place belongs to, or None. A box match is enough; a name is used when no box holds the point."""
     for key, d in tax.items():
         s, w, n, e = d["box"]
         if lat is not None and lon is not None and s <= lat <= n and w <= lon <= e:
@@ -49,13 +50,20 @@ def which(tax, lat=None, lon=None, name=None):
     return None
 
 
+def point(incident):
+    """(lat, lon), or (None, None). The ledger writes the name of a state where it knows no point."""
+    at = incident.get("location_geo")
+    return tuple(at) if isinstance(at, (list, tuple)) else (incident.get("lat"), incident.get("lon"))
+
+
 def district(incident, tax=None):
     tax = tax if tax is not None else load()
-    return which(tax, incident.get("lat"), incident.get("lon"), incident.get("place") or incident.get("location"))
+    return which(tax, *point(incident), incident.get("place") or incident.get("location"))
 
 
 def settles(forecast, incidents, tax=None):
-    """True, False, or None. None when there are no incidents to judge from: unknown stays unknown (rule 5)."""
+    """True, False, or None. None when there are no incidents to judge from, or when one of them may lie in the district and does not say where: unknown stays unknown (law 5).
+    The caller picks the incidents: those of the right kind, confirmed, and inside the time of the forecast."""
     if not incidents:
         return None
     key = forecast.get("region") if str(forecast.get("region", "")).startswith("sn:") else forecast.get("subnational")
@@ -64,4 +72,7 @@ def settles(forecast, incidents, tax=None):
     tax = tax if tax is not None else load()
     if key not in tax:
         return None
-    return any(district(i, tax) == key for i in incidents)
+    found = [district(i, tax) for i in incidents]
+    if key in found:
+        return True
+    return None if any(d is None and None in point(i) for d, i in zip(found, incidents)) else False

@@ -32,6 +32,14 @@ Every panel names its files and their age. STALE: no change for 90 minutes. NO D
 - **An ordered piece** is made at the robot's next normal time (`post_at`), after approved pieces and before its own ideas, and takes that time's place. It is an assessment: at least three sources, or two of different kinds, and the judgement must rest on a reading of the event. Readings with a known doubt, markets and the grade are not used. After three tries, or 48 hours after the event ended, it is given up, with a diary line and a message to the phone. The card says ORDERED until then.
 - **The diary line can be lost.** It waits for `intel.yml`, because both write the same file. GitHub keeps one waiting job per group: a newer one cancels it, and it can in turn cancel a waiting run of `intel.yml`, whose next start follows within about an hour. The alert or the folder is made all the same.
 
+## On GitHub Pages, without Cloudflare
+`.github/workflows/pages.yml` publishes the same page after every run of `osint`, `intel` and `room`, with a copy of the files it reads (`desk/pages/build.mjs`) and with what GitHub's API said at that moment (`github.json`).
+- **To switch it on:** Settings, Pages, Source "GitHub Actions", then run `pages` once. Until then the workflow publishes nothing.
+- **Anybody can open it.** Everything in it is public in this repository already. Search engines are asked to stay away, which is a request and no lock.
+- **The buttons start nothing:** a public page can hold no key. They say what to enter under Actions, `room`, "Run workflow".
+- The head says how old the copy is, and STALE COPY after 90 minutes. The run list under "System health" is as old as the copy.
+- `build.mjs` stops with an error when `situation.html` or `situation.js` changed in a place it relies on. The desk itself (uploads, memes, the language model) stays on Cloudflare.
+
 ## What is not shown, and why
 - Names, call signs and numbers of aircraft and ships: refused in attributes, cut out of titles and addresses. A market's price: only its z-score.
 - The payload of a signal: the repo keeps its hash and size only, so there is no "show payload" button.

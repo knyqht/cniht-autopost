@@ -32,6 +32,8 @@
   "by": "2027-01-14T18:19+00:00",
   "text": "A US strike on Iran by 14 January 2027",
   "asked": "2026-12-31T18:19+00:00",
-  "outcome": null
+  "outcome": true,
+  "settled": "2027-01-01T23:52+00:00",
+  "how": "Reported by several news sites in two readings"
  }
 }

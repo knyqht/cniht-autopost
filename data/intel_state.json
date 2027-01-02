@@ -66,6 +66,12 @@
    "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/alert-travel-bahrain-2027-01-01.zip",
    "kind": "reel",
    "first": "The US raises its warning for Bahrain to the highest level."
+  },
+  "alert-assess-israel-2027-01-02": {
+   "at": "2027-01-02T01:25:31+00:00",
+   "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/alert-assess-israel-2027-01-02.zip",
+   "kind": "reel",
+   "first": "U.S. airstrikes in Iran targeted nuclear sites, missile depots, and a senior official"
   }
  },
  "tries": {
@@ -73,13 +79,15 @@
   "alert-assess-cuba-2026-12-31": 3,
   "alert-assess-iran-2026-12-31": 3,
   "alert-assess-iran-2027-01-01": 3,
-  "asked iran 2027-01-01": 3
+  "asked iran 2027-01-01": 3,
+  "alert-assess-cuba-2027-01-02": 3,
+  "alert-assess-iran-2027-01-02": 3
  },
  "last_day": "2027-01-01 19:30",
  "last_report": "",
  "judged": {
-  "iran": "2027-01-01T00:21+00:00",
-  "cuba": "2027-01-01T00:21+00:00"
+  "iran": "2027-01-02T01:25+00:00",
+  "israel": "2027-01-02T01:25+00:00"
  },
  "log": [
   {
@@ -125,10 +133,30 @@
   {
    "at": "2027-01-01T23:52:33+00:00",
    "text": "Handed over alert-travel-bahrain-2027-01-01"
+  },
+  {
+   "at": "2027-01-02T01:25:31+00:00",
+   "text": "Read the arms sales notices: 0 new"
+  },
+  {
+   "at": "2027-01-02T01:25:31+00:00",
+   "text": "Forecasts: 0 new, 1 settled"
+  },
+  {
+   "at": "2027-01-02T01:25:31+00:00",
+   "text": "Looked into alert-assess-cuba-2027-01-02 and left it: judged lately"
+  },
+  {
+   "at": "2027-01-02T01:25:31+00:00",
+   "text": "Looked into alert-assess-iran-2027-01-02 and left it: does not hold up"
+  },
+  {
+   "at": "2027-01-02T01:25:31+00:00",
+   "text": "Handed over alert-assess-israel-2027-01-02"
   }
  ],
  "ahead": {
-  "at": "2027-01-01T23:52:33+00:00",
+  "at": "2027-01-02T01:25:31+00:00",
   "timezone": "Asia/Kolkata",
   "post_at": [
    "07:30",

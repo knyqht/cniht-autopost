@@ -38,3 +38,4 @@
 {"at":"2027-01-02T12:30:43+00:00","ok":["cia-releases","digitraffic","digitraffic-ports","european-commission","faa-closures","faa-launches","uk-defence","uk-exercises","uk-foreign-office","us-exercises","war.gov-news","war.gov-releases","white-house"],"bad":{"gfw-ships":"no key: GFW_TOKEN","gfw-night-lights":"no key: GFW_TOKEN","pentagon-tracker":"no reading: only 0 of 11 places report","ucdp":"no key: UCDP_TOKEN"}}
 {"at":"2027-01-02T12:45:44+00:00","ok":["adsb.lol","ioda"],"bad":{"pentagon-tracker":"no reading: only 0 of 11 places report","ucdp":"no key: UCDP_TOKEN"},"new":["adsb.lol|squawk_event|Washington DC"]}
 {"at":"2027-01-02T13:00:36+00:00","bad":{"pentagon-tracker":"no reading: only 0 of 11 places report","ucdp":"no key: UCDP_TOKEN"}}
+{"at":"2027-01-02T13:15:41+00:00","ok":["adsb.lol"],"bad":{"pentagon-tracker":"no reading: only 0 of 11 places report","ucdp":"no key: UCDP_TOKEN"}}

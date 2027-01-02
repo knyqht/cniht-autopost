@@ -87,14 +87,14 @@ def alert(e, root=ROOT):
 
 def brief(e, now, root=ROOT, data=store.DATA):
     """queue/NAME/event.json and a placeholder for the caption. Never over something that is there."""
-    from .osint.config import PriorityGeo  # needs the packages of requirements.lock
+    from .osint.config import PriorityGeo, Registry  # needs the packages of requirements.lock
     if now - when(e["to"]) > FRESH:
         raise ValueError("the event ended more than 48 hours ago, which is too long for a piece")
     to, geo = root / "queue" / e["name"], PriorityGeo()
     if to.exists() or e["name"] in posted(root):
         raise FileExistsError("there is a folder or a piece for this event already")
     at = lambda s: s.timestamp.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M")
-    kept = {}
+    kept, private = {}, {s["id"] for s in Registry().sources if s.get("analysis_only")}  # licences without commercial use: never in a piece
     for s in store.load(data, when(e["from"]) - timedelta(days=1)):  # a reading can be stored by a run of the day before or after
         kept.setdefault((s.source, s.signal_type, geo.home(s.geo), at(s)), []).append(s)
 
@@ -104,7 +104,7 @@ def brief(e, now, root=ROOT, data=store.DATA):
                 "signals": [{"place": s.geo.region, "unit": s.unit, "confidence": s.confidence, "flags": list(s.flags), "provenance_hash": s.provenance_hash, "urls": [p.url for p in s.provenance],
                              "fetched_at": s.provenance[0].fetched_at.isoformat()} | ({} if s.attributes.get("role") == "prior_shift" else {"observed_value": s.observed_value}) for s in found]}  # a market's price is never passed on
     body = {"made": now.isoformat(timespec="seconds"), "region": e["r"], "from": e["from"], "to": e["to"], "grade": e["n"], "grade_means": WORDS[e["n"] - 1] if e["n"] else "not known", "score": e["score"],
-            "families": e["f"], "official_statements_beside_it": e.get("claims", 0), "seen": e["seen"], "read_from": "data/osint/digest/", "readings": [reading(u) for u in e["unusual"]]}
+            "families": e["f"], "official_statements_beside_it": e.get("claims", 0), "seen": e["seen"], "read_from": "data/osint/digest/", "readings": [reading(u) for u in e["unusual"] if u["s"] not in private]}
     to.mkdir(parents=True)
     (to / "event.json").write_text(json.dumps(body, ensure_ascii=False, indent=1) + "\n", "utf8", newline="\n")
     (to / WAIT).write_text(PLACEHOLDER, "utf8", newline="\n")

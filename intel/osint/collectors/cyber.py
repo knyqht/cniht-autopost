@@ -1,5 +1,5 @@
 """The internet measured from outside: which watched countries dropped off it, and for how long. And attacks as researchers list them.
-`ioda` is used with permission, as the owner says; the registry has the date. `eurepoc` may not be used: non-commercial only."""
+`ioda` is used with permission, as the owner says; the registry has the date. `eurepoc` is non-commercial only, which the owner's own analysis is, but it has no address with a current file yet."""
 import csv
 import io
 from collections import defaultdict

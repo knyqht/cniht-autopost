@@ -95,8 +95,8 @@ class AisVessels(Collector):
                                        attributes={"both_tankers": sum(known[a]["k"] and known[b]["k"] for a, b in met), "on_a_sanctions_list": risk if self.lists_read else "no list read"}))
         return out
 
-    # Global Fishing Watch: written from its documents and never tried, because its terms allow non-commercial use only (read 1 January 2027).
-    # To switch on: a written permission and a key from globalfishingwatch.org/our-apis/tokens, then the registry.
+    # Global Fishing Watch: written from its documents and never tried. Its terms allow non-commercial use only, which is what the owner states (2 January 2027).
+    # It is on and waits for a key from globalfishingwatch.org/our-apis/tokens, as the secret GFW_TOKEN.
     def watch(self, src, data, body, **more):
         days = f"{self.ctx.now - timedelta(days=5):%Y-%m-%d},{self.ctx.now - timedelta(days=4):%Y-%m-%d}"  # its data comes about four days late
         r = self.ctx.fetch.ask("POST", src["url"] + "4wings/report", {"datasets[0]": data, "date-range": days, "spatial-resolution": "LOW", "temporal-resolution": "ENTIRE", "format": "JSON"} | more,

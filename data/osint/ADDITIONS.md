@@ -1,6 +1,6 @@
 # What was added on 2 January 2027
 
-28 new sources: 12 on, 16 off with the reason beside them. 22 new kinds of signal, 8 automations. Everything only collects: no piece is made from it, and the live robot does not read it.
+28 new sources: 14 on (IODA and gpsjam.org since 2 January 2027), 14 off with the reason beside them. 22 new kinds of signal, 8 automations. Everything only collects: no piece is made from it, and the live robot does not read it.
 No rule of `intel/ROBOT.md` was changed. None of the new code asks a language model.
 
 ## New sources
@@ -15,9 +15,9 @@ No rule of `intel/ROBOT.md` was changed. None of the new code asks a language mo
 | rail-yards | satellite_imagery | stac_rail | **yes** | rail_movement | 0.03 | 0.8 | none | free and open, credit Copernicus |
 | gfw-ships | ais_vessels | gfw_ais | no | dark_gaps, vessels_moving | 2.0, 5.0 | 0.75 | GFW_TOKEN | NOT ALLOWED: non-commercial use only, globalfishingwatch.org/our-apis/documentation (read 1 January 2027) |
 | gfw-night-lights | ais_vessels | gfw_viirs | no | dark_vessel_density | 3.0 | 0.65 | GFW_TOKEN | NOT ALLOWED: non-commercial use only, globalfishingwatch.org/our-apis/documentation (read 1 January 2027) |
-| ioda | cyber_outages | ioda_outage | no | internet_outage | 1.0 | 0.8 | none | NOT READ: no terms found |
+| ioda | cyber_outages | ioda_outage | **yes** | internet_outage | 1.0 | 0.8 | none | used with permission of Georgia Tech (IODA), as told by the owner on 2 January 2027 |
 | eurepoc | cyber_outages | eurepoc | no | cyber_incident | 1.0 | 0.8 | none | NOT ALLOWED: CC BY-NC 4.0, non-commercial use only (read 2 January 2027) |
-| gpsjam | navigation_interference | gpsjam | no | gps_jamming | 1.0 | 0.7 | none | NOT READ: the site names no licence |
+| gpsjam | navigation_interference | gpsjam | **yes** | gps_jamming | 1.0 | 0.7 | none | used with permission of the maker of gpsjam.org, as told by the owner on 2 January 2027 |
 | unhcr | ground_movement | unhcr_flow | **yes** | refugee_flow | 100.0 | 0.8 | none | CC BY 4.0, UNHCR Operational Data Portal |
 | ofac | official_records | ofac_sanctions | **yes** | sanction_designation | 2.0 | 0.95 | none | US public domain |
 | uk-sanctions | official_records | uk_sanctions | **yes** | sanction_designation | 2.0 | 0.95 | none | Open Government Licence 3.0 |
@@ -95,7 +95,7 @@ Also new: `accounts.py` with `data/accounts.json` (empty), and the commands `--d
 | `python -m unittest tests.test_unit`, `tests.test_desk` | 52 and 42, all pass |
 | `python -m unittest tests.test_intel` | 70 tests, 7 fail. The same 7 fail on `main` without this work |
 | `python -m intel.osint --dry-run`, and `--only` for each of the 14 collectors | every source gives signals |
-| one real run with `--save` into an empty folder | 25 seconds of the 5 minutes allowed; 9 of the 12 new sources gave signals, 3 had nothing to say yet (below) |
+| one real run with `--save`, before IODA and gpsjam were on, into an empty folder | 25 seconds of the 5 minutes allowed; 9 of the 12 new sources gave signals, 3 had nothing to say yet (below) |
 | each new source that could be reached, read for real | FIRMS, Sentinel-1, rail yards, IODA, gpsjam, UNHCR, OFAC, UK and EU sanctions, UK and EU contracts, risk index, US and UK exercises, FAA launches |
 
 Nothing to say yet in that run: OFAC and UNHCR need a second look on a later day to tell what is new, so their signals were only seen on test data; the British feed had no recent exercise. Of four rail yards, one had two clear pictures: winter clouds.
@@ -115,11 +115,10 @@ The real run found what test data had hidden: ships newly listed by OFAC were re
 ## Left for you, in this order
 
 1. **Ask for permission or find the terms.** Each is one line in `source_registry.toml` afterwards. Most useful first:
-   1. gpsjam.org (jamming; works now): write to its maker, gpsjam.org/about.
-   2. IODA, Georgia Tech (internet outages; works now): ioda.inetintel.cc.gatech.edu.
-   3. Global Fishing Watch (ships near Hormuz, Bab el-Mandeb, Taiwan): non-commercial only, so ask for a licence.
-   4. EU sanctions list (works now): its licence, data.europa.eu.
-   5. EuRepoC: non-commercial since April 2025, eurepoc.eu/contact.
+   1. Done: gpsjam.org and IODA said yes. Keep both answers, and check them for conditions.
+   2. Global Fishing Watch (ships near Hormuz, Bab el-Mandeb, Taiwan): non-commercial only, so ask for a licence.
+   3. EU sanctions list (works now): its licence, data.europa.eu.
+   4. EuRepoC: non-commercial since April 2025, eurepoc.eu/contact.
 2. **Free keys**, as GitHub secrets, only after 1: Global Fishing Watch `GFW_TOKEN` (globalfishingwatch.org/our-apis/tokens), oil price `EIA_API_KEY` (eia.gov/opendata/register.php; read eia.gov/about/copyrights_reuse.php). Telegram (my.telegram.org) only if it allows this in writing.
    A new secret must also be named under `env:` in `.github/workflows/osint.yml`.
 3. **The list of X accounts.** Give Grok the text below, put the answer into `data/accounts.json`, run `python -m intel.osint.accounts --resolve`.

@@ -1,5 +1,5 @@
 """The internet measured from outside: which watched countries dropped off it, and for how long. And attacks as researchers list them.
-To switch on `ioda`: ask the Internet Intelligence Lab at Georgia Tech whether this use is allowed, then set enabled = true in source_registry.toml. `eurepoc` may not be used: non-commercial only."""
+`ioda` is used with permission, as the owner says; the registry has the date. `eurepoc` may not be used: non-commercial only."""
 import csv
 import io
 from collections import defaultdict

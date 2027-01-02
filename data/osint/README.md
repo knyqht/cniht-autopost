@@ -7,3 +7,5 @@ Fire and heat: we acknowledge the use of data from NASA's Fire Information for R
 People on the move: UNHCR Operational Data Portal, CC BY 4.0, changed here into people per day.
 Geopolitical risk index: Dario Caldara and Matteo Iacoviello, matteoiacoviello.com/gpr.htm, CC BY.
 Sanctions and contracts, as counts: US Treasury (public domain), UK Sanctions List and UK Contracts Finder (Open Government Licence v3.0), Tenders Electronic Daily of the European Union.
+Internet outages: IODA, Internet Intelligence Lab, Georgia Institute of Technology, used with permission, counted here in hours per country.
+Navigation interference: gpsjam.org, used with permission, changed here into regional shares.

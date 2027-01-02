@@ -1,5 +1,5 @@
 """Share of aircraft that reported a poor navigation fix, per region and day (gpsjam.org). It rests on the same aircraft messages as `adsb.py`, so it belongs to the family `air`.
-To switch on: gpsjam.org names no licence. Ask its maker (address on gpsjam.org/about), then set enabled = true in source_registry.toml."""
+The site names no licence; it is used with permission, as the owner says, and the registry has the date."""
 import csv
 import io
 import json

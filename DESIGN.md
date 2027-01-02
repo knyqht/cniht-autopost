@@ -82,7 +82,7 @@ Tests: `tests/test_osint.py`, `tests/test_osint_more.py`. What was added on 2 Ja
 | notices | local RSS, kind `rss_local` | none | none listed | add one after reading its terms |
 | claims | Telegram | account, `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, `TELEGRAM_SESSION` | **not allowed** | built; its terms forbid collecting for use with language models |
 | thermal, imagery, ground, claims | NASA FIRMS, Sentinel-1, rail yards, UNHCR, sanctions, contracts, risk index, exercises | none | see `ADDITIONS.md` | 2 January 2027: live replies read |
-| cyber, air | IODA, gpsjam.org | none | off | live replies read, work; neither names its terms |
+| cyber, air | IODA, gpsjam.org | none | on | live replies read; used with permission, as told by the owner |
 | translation | Workers AI `@cf/meta/m2m100-1.2b` | `CF_ACCOUNT_ID`, `CF_AI_TOKEN` | off | without it, text is marked untranslated and not scored |
 | C, E (next) | Claude API, `claude-opus-5-6`, tool use | `ANTHROPIC_API_KEY`, **paid** | | price to be checked before that step |
 

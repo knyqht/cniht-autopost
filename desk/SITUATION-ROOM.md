@@ -2,6 +2,15 @@
 `/situation` on the desk: what the robot collects, links, alerts on and makes. It reads what the robot wrote down in public and writes nothing. Two buttons start a workflow on GitHub. Status 2 January 2027: phases 0 to 5 are built, not deployed.
 It is a page of its own because the desk's tab holds opened media and wipes itself after 30 idle minutes.
 
+## Two views
+**Simple** opens first: one sentence on what stands out, four numbers, and pictures. **All details** holds the panels below. The browser remembers the choice; a link to the signal feed opens the details.
+- **Three colours, three kinds**: blue was measured or stands in an official list, amber is what news sites say, pink is what the robot estimates. No picture holds two kinds. The colours were checked for colour-blind readers.
+- **The sentences are fixed rules over counts** (`sentences()`), no model writes one. News stands out when two readings in a row have 10 sites or more and three times the middle value of 3 days.
+- **An alert that rests on news or a statement is shown without its headline**, with CLAIM and the line "The robot has not seen it itself".
+- **A line breaks where a reading is missing.** The middle value is the median of the 3 days without the newest reading. It is no normal: that needs 14 days (`intel/osint/baseline.py`).
+- India, Pakistan and aircraft counts of South Asia are left out, as in `intel/blocked.py`.
+- Every line has its numbers as a table, a readout under the finger or pointer, and works with the arrow keys.
+
 ## What is shown, and from where
 Every panel names its files and their age. STALE: no change for 90 minutes. NO DATA: the file is missing, broken, or GitHub did not answer. LAST SEEN: an older copy, and from when.
 
@@ -14,6 +23,7 @@ Every panel names its files and their age. STALE: no change for 90 minutes. NO D
 | Signal feed | `signals` | `window, theater, family, type, grade, source, hash, sort, dir, limit` (to 500), `page` | `data/osint/YYYY-MM.jsonl`, `digest/`, `heartbeat.json` | `evidence, claims, silent, totals, total, runs, facets, page, limit` |
 | Provenance, at the side | `provenance` | `id`, as in every row | `data/osint/YYYY-MM.jsonl` | `signal, run, hash, joined, payloads, fixture, flags, attributes` |
 | Live robot | `live` | | `data/signals/YYYY-MM.jsonl` | `rows, runs` |
+| Lines of the simple view | `trends` | | `data/signals/YYYY-MM.jsonl`, 3 days | `aircraft, ships, regions, news, since, learning` |
 | System health | `health` | | `heartbeat.json`, `data/signals/`, `digest/` (7 days), `baseline_alerts.jsonl`, `data/intel_state.json`, GitHub's list of runs | `workflows, sources, whole, counted, shifts, broke` |
 | Briefs | `briefs`, `slide` | `slide`: `piece`, `n` | `queue/`, `data/intel_state.json`, `intel.toml` | `rows, autopost`; `slide` gives a JPEG |
 | Forecasts | `forecasts` | `country` | `data/forecasts.json` | `active, score, last` |

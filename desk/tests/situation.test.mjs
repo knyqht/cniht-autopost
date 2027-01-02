@@ -3,9 +3,10 @@ import test, { after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { Script } from "node:vm";
 import { dirname, join } from "node:path";
 import { call, files } from "../dev/room.mjs";
-import { chance, clean, fleet, flights, folder, forget, home, refused, sources, travel, weight } from "../situation.js";
+import { BLOCKED, chance, clean, fleet, flights, folder, forget, home, lines, refused, sources, travel, weight } from "../situation.js";
 
 const root = mkdtempSync(join(tmpdir(), "room-")), { server, env, log } = await files(root);
 after(() => { server.close(); rmSync(root, { recursive: true }); });
@@ -20,7 +21,7 @@ const claim = o => sig({ source: "war.gov-news", signal_type: "official_claim", 
 const run = (h, signals, more = {}) => ({ at: ago(h), proofs: [proof(SHA), proof(SHB, "https://www.war.gov/feed")], signals, failed: [], status: {}, ...more });
 const get = async (path, init) => { const r = await call(env, "/api/situation/" + path, init); return { status: r.status, head: r.headers, text: await r.text().then(t => t), get body() { return JSON.parse(this.text); } }; };
 beforeEach(() => { rmSync(root, { recursive: true }); mkdirSync(root); forget(); log.length = 0; });
-const ALL = ["summary", "alerts", "events", "signals", "live", "briefs", "forecasts", "mind", "watch", "health"];
+const ALL = ["summary", "alerts", "events", "signals", "live", "trends", "briefs", "forecasts", "mind", "watch", "health"];
 const START = ago(6).slice(0, 13) + ":00+00:00", END = new Date(Date.parse(START) + 12 * 36e5).toISOString(), happened = (r, grade, f = { air: "adsb.lol", sea: "x", notice: "faa" }) => ({ r, from: START, to: END, grade, score: 9.5, f, claims: 1 });
 const post = (path, body, { on = { ...env, WAKE_TOKEN: "test-wake" }, ...init } = {}) => call(on, "/api/situation/" + path, { method: "POST", body: JSON.stringify(body), ...init }), started = () => log.filter(x => x[0] === "POST").map(x => x[3]);
 
@@ -234,6 +235,29 @@ test("the token goes to GitHub's API only, and no answer or log holds it", async
   globalThis.fetch = (u, o) => { sent.push([String(u), o?.headers?.authorization]); return was(u, o); };
   try { for (const p of ALL) assert.ok(!(await (await call({ ...env, WAKE_TOKEN: "github_pat_secret" }, "/api/situation/" + p)).text()).includes("github_pat")); } finally { globalThis.fetch = was; }
   assert.ok(sent.some(([, a]) => a)); assert.ok(sent.every(([u, a]) => !a || u.startsWith(env.GITHUB))); assert.ok(!said.join().includes("github_pat"));
+});
+const look = (h, worldwide, force, more = {}) => ({ at: ago(h), signals: { aircraft: worldwide === null ? { status: "error", error: "x" } : { status: "ok", data: { worldwide, regions: { "Middle East": { all: worldwide }, "South Asia": { all: 9 } } } }, force: force ? { status: "ok", data: { countries: force } } : { status: "error" }, ...more } });
+const looks = (...all) => { const by = {}; for (const r of all) (by[r.at.slice(0, 7)] ||= []).push(JSON.stringify(r)); for (const [m, l] of Object.entries(by)) put(`data/signals/${m}.jsonl`, l.join("\n") + "\n"); };
+test("three days as lines: a failed reading is a gap and never zero, and a middle value needs six readings", async () => {
+  looks(look(80, 999, null), look(8, 1, { Iran: { n: 3 } }), look(7, 2, null), look(6, 3, {}), look(5, null, { Iran: { n: 5 } }), look(4, 4, {}), look(3, 5, {}), look(2, 6, {}), look(1, 50, { Iran: { n: 40 }, Israel: { n: 9 } }));
+  const b = (await get("trends")).body;
+  assert.deepEqual(b.aircraft.points.map(p => p[1]), [1, 2, 3, null, 4, 5, 6, 50]); assert.equal(b.aircraft.middle, 3.5, "without the newest reading, which it is compared with");
+  const iran = b.news.find(x => x.name === "Iran"); assert.deepEqual(iran.points.map(p => p[1]), [3, null, 0, 5, 0, 0, 0, 40]); assert.deepEqual(b.news.map(x => x.name), ["Iran", "Israel"]);
+  assert.ok(b.ships.points.every(p => p[1] === null)); assert.equal(b.ships.middle, null);
+  assert.deepEqual(lines([look(2, 1, {}), look(1, null, {})]).aircraft, { points: [[ago(2), 1], [ago(1), null]], middle: null });
+});
+test("no picture of India, Pakistan or the region around them, as intel/blocked.py has it", async () => {
+  looks(look(1, 5, { India: { n: 90 }, Pakistan: { n: 80 }, Iran: { n: 3 } }));
+  const text = (await get("trends")).text, rule = readFileSync(new URL("../../intel/blocked.py", import.meta.url), "utf8"), page = readFileSync(new URL("../situation.html", import.meta.url), "utf8");
+  assert.ok(!/India|Pakistan|South Asia/.test(text) && text.includes("Iran"));
+  assert.deepEqual(BLOCKED.regions, [...rule.match(/^REGIONS = \{(.*?)\}/m)[1].matchAll(/"([^"]+)"/g)].map(x => x[1]));
+  for (const c of BLOCKED.countries) { assert.ok(rule.match(/^STATES = \{(.*?)\}/m)[1].includes(`"${c.toLowerCase()}"`)); assert.ok(page.match(/BARRED = new Set\((.*?)\)/)[1].includes(`"${c.toLowerCase()}"`)); }
+});
+test("the page's script can be read by a browser, and an alert that rests on news is not shown with its headline in the simple view", () => {
+  const page = readFileSync(new URL("../situation.html", import.meta.url), "utf8");
+  new Script(page.slice(page.indexOf(">", page.indexOf("<script")) + 1, page.indexOf("</script"))); // throws on a name given twice
+  const list = n => page.match(new RegExp(`const ${n} = \\{(.*?)\\};`))[1], claims = [...list("BASIS").matchAll(/(\w+): \["CLAIM"/g)].map(x => x[1]);
+  assert.deepEqual(claims, ["strike", "assess", "official"]); for (const k of claims) assert.ok(list("SAID").includes(`${k}: "`), k);
 });
 test("the page's own words: no question, no banned word, no emoji, nothing that moves", () => {
   const page = readFileSync(new URL("../situation.html", import.meta.url), "utf8"), code = page.slice(page.indexOf(">", page.indexOf("<script")) + 1, page.indexOf("</script")), code2 = readFileSync(new URL("../situation.js", import.meta.url), "utf8");

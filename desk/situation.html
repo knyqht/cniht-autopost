@@ -88,11 +88,35 @@ button.link:hover { text-decoration-color:var(--hot); } button:disabled { color:
   table.fold td { border:0; padding:0; text-align:left; } table.fold td:empty { display:none; }
   table.fold td[data-l]::before { content:attr(data-l) " "; color:var(--mute); font-size:11px; }
 }
+/* the simple view: sentences and pictures. Blue is what was measured, amber what somebody says, pink what the robot estimates */
+body:not(.plain) #simple, body.plain main, body.plain #total, body.plain #up, body.plain #alerted { display:none; }
+#views { display:flex; } #views button { margin:0; } #views button[aria-pressed=true] { border-color:var(--hot); color:var(--hot); }
+#simple { --seen:#338ced; --said:#d28e05; --guess:#e24d8b; font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; max-width:1180px; margin:0 auto; padding:18px 16px 40px; }
+#simple h2 { font-size:18px; margin:30px 0 2px; } #simple h3 { font-family:inherit; font-size:15px; line-height:1.35; color:var(--ink); margin:0; }
+#simple .lead { font-size:24px; line-height:1.3; font-weight:600; margin:0; text-wrap:balance; } #simple p { margin:6px 0 0; max-width:68ch; }
+#simple .say { margin:12px 0 0; } #simple .say li { border:0; padding:4px 0 4px 14px; border-left:3px solid var(--line); margin-top:6px; } #simple .say li.seen { border-color:var(--seen); } #simple .say li.said { border-color:var(--said); }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr)); gap:12px; margin-top:10px; } .tiles { grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:20px; }
+.box { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px 16px; min-width:0; overflow-wrap:anywhere; } .box.full { grid-column:1/-1; }
+.box .big { font-size:30px; line-height:1.2; font-weight:600; font-variant-numeric:proportional-nums; } .box .small, .foot { color:var(--mute); font-size:13px; } .foot { margin-top:10px; }
+.plot { position:relative; height:168px; margin-top:8px; } .plot.low { height:124px; } .plot svg { display:block; width:100%; height:100%; touch-action:pan-y; }
+.plot text { fill:var(--mute); font-size:11px; font-variant-numeric:tabular-nums; } .plot .rule { stroke:var(--line); stroke-width:1; } .plot .mid { stroke:var(--mute); stroke-width:1.5; stroke-dasharray:6 4; } .plot .hair { stroke:var(--mute); stroke-width:1; }
+.plot path { fill:none; stroke-width:2; stroke-linejoin:round; stroke-linecap:round; } .plot circle { stroke:var(--panel); stroke-width:2; }
+.seen path { stroke:var(--seen); } .seen circle { fill:var(--seen); } .said path { stroke:var(--said); } .said circle { fill:var(--said); }
+.tip { position:absolute; top:0; pointer-events:none; background:var(--raise); border:1px solid var(--line); border-radius:6px; padding:4px 8px; font-size:12px; white-space:nowrap; } .tip strong { display:block; font-size:14px; }
+.bars { margin:10px 0 0; } .bars li { border:0; padding:5px 0; display:grid; grid-template-columns:minmax(0,11em) minmax(0,1fr) 2.6em; gap:10px; align-items:center; } .bars b { font-weight:600; text-align:right; font-variant-numeric:tabular-nums; }
+.track { position:relative; height:16px; } .track i { position:absolute; left:0; top:1px; height:14px; border-radius:0 4px 4px 0; background:var(--seen); } .track u { position:absolute; top:-2px; height:20px; width:2px; background:var(--ink); }
+.meter { height:10px; border-radius:5px; background:#33202a; margin:6px 0 4px; } .meter i { display:block; height:10px; border-radius:5px; background:var(--guess); }
+.split { display:flex; gap:2px; height:10px; margin:12px 0 8px; } .split i { border-radius:5px; } .key::before { content:""; display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; background:var(--mute); } .key { margin-right:16px; white-space:nowrap; }
+.split .up, .key.up::before { background:var(--up); } .split .down, .key.down::before { background:var(--down); } .split .off { background:var(--mute); }
+.key.seen::before { background:var(--seen); } .key.said::before { background:var(--said); } .key.guess::before { background:var(--guess); } .key.line::before { width:2px; height:14px; border-radius:0; vertical-align:-2px; background:var(--ink); }
+#simple .box > ul:first-child li:first-child { border-top:0; padding-top:0; } #simple details { margin-top:8px; } #simple summary { color:var(--mute); font-size:13px; } #simple .scroll { max-height:240px; overflow:auto; } #simple table { font-size:13px; }
+@media (max-width:820px) { body.plain header { position:static; } .tiles { grid-template-columns:repeat(2,minmax(0,1fr)); } #simple .lead { font-size:21px; } #simple summary { min-height:32px; } .bars li { grid-template-columns:minmax(0,9em) minmax(0,1fr) 2.2em; } #views button { padding:5px 12px; } }
 @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
 </style>
 </head>
 <body>
-<header><h1>Situation room</h1><span id="fresh">loading…</span><span id="total"></span><span id="up"></span><span id="alerted"></span><span id="auth" class="sq">loading…</span><button id="again" type="button">Refresh</button></header>
+<header><h1>Situation room</h1><span id="fresh">loading…</span><span id="total"></span><span id="up"></span><span id="alerted"></span><span id="auth" class="sq">loading…</span><button id="again" type="button">Refresh</button><span id="views"><button id="v-plain" type="button">Simple</button><button id="v-full" type="button">All details</button></span></header>
+<div id="simple">loading…</div>
 <main>
   <section id="p-alerts"><div class="head"><h2>Alerts, last 24 hours</h2><span class="src"></span></div><div class="body">loading…</div></section>
   <section id="p-events"><div class="head"><h2>Escalated events, last 24 hours</h2><span class="src"></span></div><div class="body">loading…</div></section>
@@ -353,6 +377,118 @@ function watch(b) {
       s.gone.length && el("p", { className: "mute", textContent: `Listed the week before, not this week: ${s.gone.map(x => `${x.sea} (${x.carriers} carriers, ${x.landing} large amphibious ships)`).join(", ")}` })) : "")];
 }
 
+// ---- the simple view. Every sentence is put together here from counts and times by fixed rules: no model writes one. Measured, said and estimated never share a picture
+const DAYS = "the last 3 days", NS = "http://www.w3.org/2000/svg", svg = (tag, set = {}, ...kids) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(set)) e.setAttribute(k, v); e.append(...kids); return e; };
+const here2 = t => new Date(t).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }), count = (n, one, many = one + "s") => `${num(n)} ${n === 1 ? one : many}`, whole = v => num(Math.round(v));
+const BARRED = new Set(["india", "pakistan"]); // as BLOCKED in situation.js
+function steps(most) { const raw = Math.max(most, 2) / 4, ten = 10 ** Math.floor(Math.log10(raw)), step = Math.max(1, [1, 2, 5, 10].find(x => x * ten >= raw) * ten); return [step, step * Math.ceil(Math.max(most, 2) / step)]; }
+// One line over time. It breaks where a reading is missing. `most`: a shared height for pictures that stand side by side
+function plot(rows, { kind, since, middle, most, low, label, say }) {
+  const box = el("div", { className: `plot ${kind}${low ? " low" : ""}` }), pts = rows.map(([t, v]) => [new Date(t).getTime(), v]), real = pts.filter(p => p[1] !== null);
+  if (!real.length) return el("p", { className: "nodata", textContent: "NO DATA: no reading in these days" });
+  box.fill = () => {
+    const w = box.clientWidth, h = box.clientHeight, L = 34, R = middle === null ? 12 : 48, T = 8, B = 20, from = new Date(since).getTime(), to = Math.max(Date.now(), pts.at(-1)[0]), [step, top] = steps(most ?? Math.max(...real.map(p => p[1]), middle ?? 0));
+    if (!w) return;
+    const x = t => L + (t - from) / (to - from) * (w - L - R), y = v => T + (1 - v / top) * (h - T - B), root = svg("svg", { role: "img", tabindex: 0, "aria-label": `${label}. Newest ${say(real.at(-1)[1])}, lowest ${say(Math.min(...real.map(p => p[1])))}, highest ${say(Math.max(...real.map(p => p[1])))} in ${DAYS}. Arrow keys step through the readings.` });
+    for (let v = 0; v <= top; v += step) root.append(svg("line", { class: "rule", x1: L, x2: w - R, y1: y(v), y2: y(v) }), svg("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }, num(v)));
+    const day = new Date(from); day.setHours(24, 0, 0, 0);
+    for (; day.getTime() < to; day.setDate(day.getDate() + 1)) { const at = x(day.getTime()); root.append(svg("line", { class: "rule", x1: at, x2: at, y1: h - B, y2: h - B + 4 })); if (at + 42 < w) root.append(svg("text", { x: at + 3, y: h - 5 }, day.toLocaleDateString("en-GB", { weekday: "short", day: "numeric" }))); }
+    if (middle !== null) root.append(svg("line", { class: "mid", x1: L, x2: w - R, y1: y(middle), y2: y(middle) }), svg("text", { x: w - R + 5, y: y(middle) - 1 }, "middle"), svg("text", { x: w - R + 5, y: y(middle) + 11 }, whole(middle)));
+    let d = "", before = null;
+    for (const [t, v] of pts) { if (v === null) { before = null; continue; } d += `${before !== null && t - before < 3.5 * 36e5 ? "L" : "M"}${x(t).toFixed(1)} ${y(v).toFixed(1)}`; if (before === null) d += "h0"; before = t; }
+    const dot = svg("circle", { r: 5, cx: x(real.at(-1)[0]), cy: y(real.at(-1)[1]) }), hair = svg("line", { class: "hair", y1: T, y2: h - B, visibility: "hidden" }), tip = el("div", { className: "tip", hidden: true });
+    root.append(svg("path", { d }), hair, dot);
+    let spot = pts.length - 1;
+    const show = i => { spot = Math.max(0, Math.min(pts.length - 1, i)); const [t, v] = pts[spot], at = x(t); hair.setAttribute("x1", at); hair.setAttribute("x2", at); hair.setAttribute("visibility", "visible"); if (v !== null) { dot.setAttribute("cx", at); dot.setAttribute("cy", y(v)); }
+      tip.replaceChildren(el("strong", { textContent: v === null ? "no reading" : say(v) }), here2(t)); tip.hidden = false; tip.style.left = `${Math.max(0, Math.min(w - tip.offsetWidth, at - tip.offsetWidth / 2))}px`; };
+    const hide = () => { hair.setAttribute("visibility", "hidden"); tip.hidden = true; spot = pts.length - 1; dot.setAttribute("cx", x(real.at(-1)[0])); dot.setAttribute("cy", y(real.at(-1)[1])); };
+    const near = e => { const at = e.clientX - root.getBoundingClientRect().left; show(pts.reduce((a, p, i) => Math.abs(x(p[0]) - at) < Math.abs(x(pts[a][0]) - at) ? i : a, 0)); };
+    root.onpointermove = near; root.onpointerdown = near; root.onpointerleave = hide; root.onblur = hide; root.onfocus = () => show(spot);
+    root.onkeydown = e => { const go = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (go) { e.preventDefault(); show(spot + go); } };
+    box.replaceChildren(root, tip);
+  };
+  return box;
+}
+const figures = (id, heads, rows) => el("details", { id }, el("summary", { textContent: "Show the numbers" }), table("", heads, rows.map(r => el("tr", {}, r.map(x => el("td", {}, x))))));
+const origins = (name, text, i = 0) => { const got = last[name], f = got?.body?.files[i]; return el("p", { className: "foot" }, text, f?.at && [", ", Date.now() - new Date(f.at) > (f.note ? 3 : 1) * STALE ? span("warn", `STALE, ${ago(f.at)}`) : ago(f.at), f.note && ` (${f.note})`], got?.lost && span("warn", `, last seen ${ago(got.got)}`)); };
+const empty = (name, i = 0) => { const got = last[name]; return !got?.body ? el("p", { className: "nodata", textContent: `NO DATA: ${got?.lost || "nothing came yet"}` }) : got.body.files[i].state !== "ok" ? dead(got.body.files[i]) : null; };
+const box = (title, ...kids) => el("div", { className: "box" }, title && el("h3", {}, title), ...kids);
+function trend(title, name, l, { kind, since, say, note, credit, most, low }) {
+  const now = l.points.at(-1)?.[1] ?? null;
+  return box(title, el("div", { className: "big", textContent: now === null ? "no reading" : say(now) }), el("div", { className: "small", textContent: l.middle === null ? "in the newest reading. Too few readings for a comparison." : `in the newest reading. The middle value of ${DAYS} is ${say(Math.round(l.middle))}.` }),
+    plot(l.points, { kind, since, middle: l.middle, most, low, label: title, say }), note && el("p", { className: "small", textContent: note }), credit, figures(`n|${name}`, ["your time", "value"], l.points.toReversed().map(([t, v]) => [here2(t), v === null ? "no reading" : say(v)])));
+}
+const SITES = v => v < 2 ? "fewer than 2 sites" : count(v, "site");
+const loud = c => { const two = c.points.map(p => p[1]).filter(v => v !== null).slice(-2); return c.middle !== null && two.length === 2 && two.every(v => v >= 10 && v >= 3 * Math.max(c.middle, 1)); }; // high in two readings in a row, as alert.py asks for
+const BASIS = { travel: ["", "From the US State Department's list"], flights: ["", "From the US flight authority's list"], explosion: ["EVIDENCE", "Measured by the US Geological Survey"], tankers: ["EVIDENCE", "Measured, from aircraft signals"], strike: ["CLAIM", "News sites say so. The robot has not seen it itself"], assess: ["CLAIM", "News sites say so. The robot has not seen it itself"], official: ["CLAIM", "An official says so. The robot has not seen it itself"] };
+const SAID = { strike: "News sites report a US strike there, or an attack on US forces.", assess: "Many news sites report one and the same thing, or news about armed force rose sharply.", official: "An official statement speaks of armed force." };
+const SPOKEN = { "pentagon-tracker": "Restaurants near the Pentagon", "state-department": "US State Department statements", "gfw-ships": "Ships seen by satellite", "gfw-night-lights": "Ship lights at night", "eia-brent": "Oil price", ucdp: "Uppsala conflict data", "adsb.lol": "Aircraft signals", digitraffic: "Baltic ship signals", gdelt: "World news index", "white-house": "White House", "war.gov-news": "Pentagon news", "war.gov-releases": "Pentagon releases", "faa-closures": "US airspace closures", "cia-releases": "CIA releases" };
+
+function sentences() { // the top of the page: what stands out, and what that rests on
+  const e = last.events?.body, t = last.trends?.body, w = last.watch?.body, known = e && is(e, 0), n = e?.rows.length, out = [];
+  if (t && is(t, 0)) { const high = t.news.filter(loud); if (high.length) out.push(["said", `Far more news about armed force than in most hours of ${DAYS}: ${high.map(c => `${c.name}, ${SITES(c.points.findLast(p => p[1] !== null)[1])} instead of about ${whole(c.middle)}`).join("; ")}. This counts news reports. It does not show that they are true.`]); }
+  if (w && is(w, 0)) { const up = w.travel.filter(x => x.fresh && !BARRED.has(x.slug)); if (up.length) out.push(["seen", `The US State Department changed its travel warning for ${count(up.length, "country", "countries")} in the last 24 hours: ${up.map(x => x.name).join(", ")}.`]); }
+  if (t?.learning) out.push(["", `The robot is still learning what is normal, until about ${new Date(t.learning).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}. Before that it can link few readings, so a quiet page does not mean that nothing happens.`]);
+  return [el("p", { className: "lead", textContent: !known ? "Not known: the robot's list of events did not come." : n ? `${count(n, "event")} with strong evidence in the last 24 hours: ${[...new Set(e.rows.map(x => x.region))].join(", ")}.` : "No event with strong evidence in the last 24 hours." }),
+    el("p", { className: "small mute", textContent: "Strong evidence: at least three different kinds of readings point to the same place at the same time." }), out.length > 0 && el("ul", { className: "say" }, out.map(([cls, text]) => el("li", { className: cls, textContent: text })))];
+}
+function tiles() {
+  const s = last.summary?.body, e = last.events?.body, h = last.health?.body, t = last.trends?.body, tile = (label, v, under) => el("div", { className: "box" }, el("div", { className: "small", textContent: label }), el("div", { className: "big", textContent: v ?? "NO DATA" }), el("div", { className: "small", textContent: under }));
+  const on = h && is(h, 0) ? h.sources.filter(x => x.state !== "disabled") : null, weak = e && is(e, 0) ? e.below.reduce((a, x) => a + x.n, 0) : null, planes = t && is(t, 0) ? t.aircraft.points.at(-1)?.[1] : null;
+  return el("div", { className: "grid tiles" }, tile("Events with strong evidence", e && is(e, 0) ? num(e.rows.length) : null, weak === null ? "last 24 hours" : `last 24 hours, and ${num(weak)} weaker`), tile("Alerts", s?.alerts === null || s === undefined ? null : num(s.alerts), "last 24 hours"),
+    tile("Military aircraft in view", planes === null || planes === undefined ? null : num(planes), "worldwide, newest reading"), tile("Sources that answer", on && `${on.filter(x => x.state === "healthy").length} of ${on.length}`, "at their last try"));
+}
+function measured() {
+  const t = last.trends?.body, w = last.watch?.body, no = empty("trends"), most = t ? Math.max(1, ...t.regions.flatMap(r => [r.now ?? 0, r.middle ?? 0])) : 1, bar = (v, mid, top) => { const i = el("i"), u = mid === null || mid === undefined ? "" : el("u", { title: `middle value ${num(mid)}` }); i.style.width = `${(v || 0) / top * 100}%`; if (u) u.style.left = `calc(${mid / top * 100}% - 1px)`; return el("span", { className: "track" }, v > 0 && i, u); };
+  const seas = w && is(w, 0) ? w.fleet.rows.filter(x => x.carriers) : [], big = Math.max(1, ...seas.map(x => x.carriers));
+  return [no ? box("Aircraft and ships", no) : [
+    trend("Military aircraft in view, worldwide", "aircraft", t.aircraft, { kind: "seen", since: t.since, say: v => count(v, "aircraft", "aircraft"), note: "Only aircraft that send a public signal, where volunteers can receive it.", credit: origins("trends", "adsb.lol (ODbL)") }),
+    box("Military aircraft by region, now", el("ul", { className: "bars" }, t.regions.map(r => el("li", {}, r.name, bar(r.now, r.middle, most), r.now === null ? span("mute", "none") : el("b", { textContent: num(r.now) })))), el("p", { className: "small" }, span("key seen", "newest reading"), span("key line", `middle value of ${DAYS}`)), el("p", { className: "small", textContent: "0 can also mean that nobody there receives the signals." }), origins("trends", "adsb.lol (ODbL)")),
+    trend("Ships moving in the northern Baltic", "ships", t.ships, { kind: "seen", since: t.since, say: v => count(v, "ship"), credit: origins("trends", "Fintraffic / digitraffic.fi (CC BY 4.0)") })],
+    box("US aircraft carriers by sea", empty("watch") || (seas.length ? [el("ul", { className: "bars" }, seas.map(x => el("li", {}, x.sea, bar(x.carriers, null, big), el("b", { textContent: num(x.carriers) })))), el("p", { className: "small", textContent: `Weekly count of ${w.fleet.day}. Ships in their home ports are not in it.` })] : none("No carrier in the weekly count.")), el("p", { className: "foot", textContent: "USNI News" })),
+    box("US travel warnings at the highest level", empty("watch") || (() => { const top = w.travel.filter(x => x.level === 4 && !BARRED.has(x.slug)), fresh = top.filter(x => x.fresh); return [el("div", { className: "big", textContent: count(top.length, "country", "countries") }), el("p", { className: "small", textContent: "\"Do not travel\", level 4 of 4." }), fresh.length ? el("p", {}, tag("new", "NEW TODAY"), ` ${fresh.map(x => x.name).join(", ")}`) : none("None new in the last 24 hours."), el("details", { id: "n|travel" }, el("summary", { textContent: "Show all" }), el("p", { textContent: top.map(x => x.name).sort().join(", ") }))]; })(), origins("watch", "US State Department"))];
+}
+function reported() {
+  const no = empty("trends"), t = last.trends?.body;
+  if (no) return box("News about armed force", no);
+  if (!t.news.length) return box("News about armed force", none("No country with two news sites or more in the newest reading."));
+  const most = Math.max(...t.news.flatMap(c => c.points.map(p => p[1] ?? 0)), 4);
+  return t.news.map(c => trend(c.name, `news ${c.name}`, c, { kind: "said", since: t.since, say: SITES, most, low: true, credit: origins("trends", "GDELT Project") }));
+}
+function expected() {
+  const no = empty("forecasts"), b = last.forecasts?.body;
+  if (no) return box("Forecasts", no);
+  const s = b.score, one = f => { const i = el("i"); i.style.width = `${f.p * 100}%`; return box(f.question, el("div", { className: "meter", role: "img", title: `${Math.round(f.p * 100)} in 100` }, i), el("div", {}, el("strong", { textContent: `${Math.round(f.p * 100)} in 100` }), `, ${f.chance}`), el("p", { className: "small", textContent: `It happened in ${f.basis}. Settled by ${here2(f.by)}.` })); };
+  return [b.active.length ? b.active.map(one) : box("", none("No open forecast.")), box("How often was it right", el("div", { className: "big", textContent: s.settled ? `${s.right} of ${s.settled}` : "none settled" }), el("p", { className: "small", textContent: s.settled < 20 ? "Too few to judge the robot by." : "Right: it gave 50 in 100 or more and it happened, or less and it did not." }))];
+}
+function told() {
+  const no = empty("alerts"), b = last.alerts?.body;
+  const row = r => { const [badge, text] = BASIS[r.kind] || ["CLAIM", "Kind not listed"]; return el("li", {}, el("div", {}, el("strong", { textContent: r.place }), " ", fresh(r.at)), el("div", { textContent: SAID[r.kind] || r.headline || r.why }), el("div", { className: "small" }, badge && [tag(badge), " "], `${text}. ${here2(r.at)}, your time.`)); }; // what rests on news is never shown with its headline: that would read like a fact
+  if (no) return box("", no);
+  const sent = b.rows.filter(r => !r.left), not = b.rows.filter(r => r.left);
+  return el("div", { className: "box full" }, sent.length ? el("ul", {}, sent.map(row)) : none("No alert in the last 24 hours."), not.length > 0 && el("p", { className: "small", textContent: `Looked into and not passed on: ${not.map(r => r.place).join(", ")}.` }));
+}
+function working() {
+  const no = empty("health"), h = last.health?.body;
+  if (no) return box("", no);
+  const off = h.sources.filter(x => x.state === "disabled").length, key = h.sources.filter(x => x.state === "failing" && /^no key/.test(x.bad?.why || "")), down = h.sources.filter(x => x.state === "failing" && !key.includes(x)), up = h.sources.filter(x => x.state === "healthy"), rest = h.sources.filter(x => !["disabled", "failing", "healthy"].includes(x.state));
+  const part = (cls, l) => { const i = el("i", { className: cls }); i.style.flex = `${l.length} 0 0`; return l.length > 0 && i; }, name = s => SPOKEN[s.source] || `${s.source} (${s.host})`;
+  return el("div", { className: "box full" }, el("div", { className: "split" }, part("up", up), part("down", down), part("off", [...key, ...rest])), el("div", {}, span("key up", `${up.length} answer`), span("key down", `${down.length} do not answer`), span("key", `${key.length} wait for a key`), rest.length > 0 && span("key", `${rest.length} not tried yet`)),
+    down.length > 0 && el("p", {}, `No answer at the last try: ${down.map(name).join(", ")}.`), key.length > 0 && el("p", {}, `Waiting for a key from the owner: ${key.map(name).join(", ")}.`), el("p", { className: "small", textContent: `${off} more are switched off on purpose. A source that does not answer is a gap in the page, not a zero.` }), origins("health", "the robot's own notes"));
+}
+let drawn = 0;
+function simple() {
+  const into = $("simple"), open = new Set([...into.querySelectorAll("details[open]")].map(d => d.id)), part = (title, text, body) => [el("h2", { textContent: title }), text && el("p", { className: "mute", textContent: text }), el("div", { className: "grid" }, [body].flat(9).filter(Boolean))];
+  const safe = f => { try { return f(); } catch { return el("p", { className: "nodata", textContent: "NO DATA: the layout of a file changed" }); } };
+  into.replaceChildren(...[safe(sentences), safe(tiles), part("Latest alerts", "", safe(told)), part("What was measured or listed", "Blue: instruments and official lists. The dashed line is the middle value: half of the readings are above it, half below.", safe(measured)),
+    part("What news sites report", "Amber: how many different news sites wrote about armed force in a country during one hour. News can be wrong, old or copied, so it never counts as evidence here. Fewer than 2 sites are drawn at zero.", safe(reported)), part("What the robot expects", "Pink: an estimate from how often it happened in similar past cases.", safe(expected)), part("Is the robot working", "", safe(working)),
+    el("h2", { textContent: "What the words mean" }), el("dl", {}, ...[["Evidence", "Something that was measured or stands in an official list."], ["Claim", "Something that somebody says: news sites, governments, the Pentagon. It is shown, and it never counts as evidence."], ["Event", "Several kinds of readings far from normal, in one region, in the same hours."], ["Alert", "Something the robot passed on at once. It can rest on evidence or on claims, and the list says which."], ["No data", "The reading did not come. It does not mean zero."]].flatMap(([a, b]) => [el("dt", { textContent: a }), el("dd", { textContent: b })]))].flat(9).filter(Boolean));
+  for (const d of into.querySelectorAll("details")) if (open.has(d.id)) d.open = true;
+  for (const p of into.querySelectorAll(".plot")) p.fill?.();
+  drawn = into.clientWidth;
+}
+addEventListener("resize", () => { if (document.body.classList.contains("plain") && $("simple").clientWidth !== drawn) simple(); });
+
 // ---- the top line and the clock. Polling, 60 seconds, 90 on a phone, none while the page is hidden
 function headline(got) {
   const b = got.body, say = (v, text) => v === null || v === undefined ? `${text} NO DATA` : `${text} ${num(v)}`;
@@ -360,13 +496,22 @@ function headline(got) {
   $("auth").className = "sq " + (got.out ? "no" : got.lost ? "learn" : "ok"); $("auth").textContent = got.out ? "NOT SIGNED IN" : got.lost ? "NO ANSWER" : "OWNER";
 }
 const PANELS = { alerts, events, live, health, briefs, forecasts, mind, watch };
-let done = 0, busy = false;
+const SIMPLE = ["trends", "events", "alerts", "watch", "forecasts", "health"], plainly = () => document.body.classList.contains("plain");
+let done = 0, busy = false, turned = false;
+function view(simply) { // which of the two views. A link to the feed opens the one that has it
+  document.body.classList.toggle("plain", simply); store("view", simply ? "simple" : "full");
+  $("v-plain").setAttribute("aria-pressed", simply); $("v-full").setAttribute("aria-pressed", !simply);
+}
+$("v-plain").onclick = () => { view(true); turned = busy; all(); }; $("v-full").onclick = () => { view(false); turned = busy; all(); };
 const clock = () => { const g = last.summary; $("fresh").textContent = !g?.got ? "no refresh yet" : `Last refresh ${utc(g.got).slice(11)}, ${ago(g.got)}${g.lost ? ", LAST SEEN" : " (polling)"}`; };
 async function all() {
   if (busy || document.hidden) return;
   busy = true; done = Date.now();
-  await Promise.all([get("summary").then(g => { headline(g); clock(); }), feed(), ...Object.entries(PANELS).map(([n, fn]) => get(n).then(g => draw(n, g, fn)))]);
+  const top = get("summary").then(g => { headline(g); clock(); });
+  if (plainly()) { await Promise.all([top, ...SIMPLE.map(n => get(n))]); simple(); } // one view asks only for what it shows
+  else await Promise.all([top, feed(), ...Object.entries(PANELS).map(([n, fn]) => get(n).then(g => draw(n, g, fn)))]);
   busy = false; clock();
+  if (turned) { turned = false; all(); } // the view was changed meanwhile
 }
 const every = () => PHONE.matches ? 90e3 : 60e3;
 $("again").onclick = all;
@@ -375,7 +520,7 @@ document.addEventListener("click", e => { const a = e.target.closest("a[href^='/
 document.addEventListener("visibilitychange", () => { if (document.hidden) store("look", new Date().toISOString()); else if (Date.now() - done > every()) all(); });
 addEventListener("pagehide", () => store("look", new Date().toISOString()));
 setInterval(() => { clock(); if (Date.now() - done > every()) all(); }, 5000);
-filters(); all();
+view(!location.search && location.hash !== "#p-signals" && store("view") !== "full"); filters(); all();
 </script>
 </body>
 </html>

@@ -330,6 +330,24 @@ async function live(env) {
   return { files: [file], runs: runs.length, rows: [...rows.filter(r => r.badge === "EVIDENCE"), ...rows.filter(r => r.badge === "CLAIM")] };
 }
 
+// ---- three days of the same readings as lines, for the simple view. A reading that failed is null and leaves a gap: it is never drawn as zero
+export const BLOCKED = { regions: ["South Asia"], countries: ["India", "Pakistan"] }; // as in intel/blocked.py: no counts of the region and nothing about these states
+const SPAN = 3 * DAY, LEARNED = "2027-01-15"; // the first readings are from 1 January 2027, and a normal needs 14 days of them (intel/osint)
+const middle = list => { const l = list.filter(Number.isFinite).sort((a, b) => a - b), h = l.length >> 1; return l.length < 6 ? null : l.length % 2 ? l[h] : (l[h - 1] + l[h]) / 2; }; // of fewer than six it says nothing
+export function lines(runs) {
+  const good = (r, k) => r.signals[k]?.status === "ok" ? plain(r.signals[k].data) : null, last = k => runs.findLast(r => good(r, k));
+  const line = (k, pick) => { const points = runs.map(r => { const d = good(r, k), v = d && pick(d); return [r.at, Number.isFinite(v) ? v : null]; }), old = points.slice(0, -1).map(p => p[1]); return { points, middle: middle(old) }; };
+  const places = Object.keys(plain(last("aircraft")?.signals.aircraft.data.regions)).filter(k => !BLOCKED.regions.includes(k));
+  const top = Object.entries(plain(last("force")?.signals.force.data.countries)).filter(([k, v]) => !BLOCKED.countries.includes(k) && Number.isFinite(v?.n)).sort((a, b) => b[1].n - a[1].n || (a[0] < b[0] ? -1 : 1)).slice(0, 3).map(([k]) => k);
+  return { aircraft: line("aircraft", d => d.worldwide), ships: line("ships", d => d.moving),
+    regions: places.map(name => { const l = line("aircraft", d => d.regions?.[name]?.all); return { name, now: l.points.at(-1)[1], middle: l.middle }; }).sort((a, b) => (b.now ?? -1) - (a.now ?? -1) || (a.name < b.name ? -1 : 1)),
+    news: top.map(name => ({ name: clean(name), ...line("force", d => plain(d.countries)[name]?.n ?? 0) })) }; // 0: fewer than two sites, which intel/collect.py does not list
+}
+async function trends(env) {
+  const since = Date.now() - SPAN, { runs, file } = await monthly(env, "data/signals/", since, 4.5e5);
+  return { files: [file], since: iso(Math.floor(since / HOUR) * HOUR), learning: Date.now() < time(LEARNED) ? LEARNED : undefined, ...lines(runs) };
+}
+
 // ---- alerts
 const WHY = { // what each finder in intel/alert.py looks for, in its own words
   strike: "Many news sites say the US struck a state, or a state hit US forces", explosion: "The US earthquake list shows an explosion near a nuclear test site", travel: "A US travel warning or an order for embassy staff changed",
@@ -494,7 +512,7 @@ async function watch(env) {
 }
 
 // ---- the door. The worker has checked before this that the owner is asking
-const ROUTES = { summary, alerts, events, event, signals, provenance, live, briefs, forecasts, mind, watch, health };
+const ROUTES = { summary, alerts, events, event, signals, provenance, live, trends, briefs, forecasts, mind, watch, health };
 const ACTS = { escalate: "alert", stub: "brief", mark: "mark" }, MARKS = ["useful", "not useful", "wrong"], WRONG = ["it mixes up who did what", "it is about something older", "its sources do not say it", "it takes a claim for a finding", "another explanation was right"]; // as in intel/room.py
 // Hands an event to .github/workflows/room.yml, which reads the event again itself. Nothing is written or sent from here, and the answer says no more than that
 async function act(request, env, path, headers, start) {

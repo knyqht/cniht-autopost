@@ -38,7 +38,7 @@ test("the page runs no script but its own files, and asks no search engine in", 
   assert.equal((html.match(/<script/g) || []).length, 1); assert.ok(!/<style|style=/.test(html)); assert.ok(!/["'(`]\/(font|situation|api\/situation\/slide)/.test(readFileSync(join(site, "page.js"), "utf8") + readFileSync(join(site, "style.css"), "utf8")));
 });
 test("every panel answers from the copy alone, and every question to GitHub was asked when it was made", async () => {
-  for (const p of ["summary", "alerts", "events", "signals", "live", "briefs", "forecasts", "mind", "watch", "health"]) assert.equal((await room(p)).status, 200, p);
+  for (const p of ["summary", "alerts", "events", "signals", "live", "trends", "briefs", "forecasts", "mind", "watch", "health"]) assert.equal((await room(p)).status, 200, p);
   assert.ok(reached.every(u => u.startsWith(env.RAW)), "nothing else is reached"); assert.ok(!log.some(x => String(x[1]).startsWith("/api/")), "GitHub's API is never reached");
   assert.equal((await (await room("events")).json()).rows[0].region, "Middle East");
   assert.equal(age, new Date(NOW).toISOString());

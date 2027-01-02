@@ -285,10 +285,10 @@ def replay(at, question, file=None, audit=None):
 # ---------------------------------------------------------------- 4. memory and learning
 
 def keep(t, file=None):
-    """Adds a thought. Texts of others are never stored (intel/ROBOT.md): of each item only its id, kind, source and day stay."""
+    """Adds a thought. Texts of others are never stored (intel/ROBOT.md): of each item only its id, kind, source and day stay, and the hash of its text, by which osint/labels.py finds it again."""
     file = file or FILE
     file.parent.mkdir(parents=True, exist_ok=True)
-    row = t | {"evidence": [{k: x[k] for k in ("id", "kind", "root", "day", "weight")} for x in t["evidence"]]}
+    row = t | {"evidence": [{k: x[k] for k in ("id", "kind", "root", "day", "weight")} | {"hash": llm.digest(x["text"])[:16]} for x in t["evidence"]]}
     with open(file, "a", encoding="utf8", newline="\n") as f:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
 

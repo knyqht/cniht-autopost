@@ -165,7 +165,7 @@ async function robot(env) {
 }
 
 // Starts the robot at once. It is told nothing about the item, because its log is public. If this fails, the timer in desk.yml still finds the job.
-async function wake(env, url = env.ROBOT || ROBOT, inputs) { // inputs: only for room.yml, and only what data/osint/ shows in public already
+async function wake(env, url = env.ROBOT || ROBOT, inputs) { // inputs: only for room.yml, and only what data/osint/ and data/mind/ show in public already, and a mark of the owner in one of three words
   if (!env.WAKE_TOKEN) return false;
   try {
     const r = await fetch(url, { method: "POST", signal: AbortSignal.timeout(8000), body: JSON.stringify({ ref: "main", inputs }),

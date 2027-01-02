@@ -206,8 +206,9 @@ class Room(unittest.TestCase):
 
     def test_inputs_never_stand_in_a_script(self):
         text = (room.ROOT / ".github" / "workflows" / "room.yml").read_text("utf8")
-        self.assertEqual(re.findall(r"^\s*(\w+): \$\{\{ inputs\.\w+ \}\}", text, re.M), ["ACTION", "REGION", "FROM"])
-        self.assertEqual(text.count("inputs."), 5)  # those three, and the two conditions
+        self.assertEqual(re.findall(r"^\s*(\w+): \$\{\{ inputs\.\w+ \}\}", text, re.M), ["ACTION", "REGION", "FROM", "THOUGHT", "MARK"])
+        self.assertEqual(text.count("inputs."), 9)  # those five, and the four conditions
+        self.assertEqual(len(re.findall(r"^    if: .*inputs\.action", text, re.M)), 4)
 
 
 if __name__ == "__main__":

@@ -230,6 +230,12 @@ if (path === "assess" && method === "POST" && !owner) {
 6. **Patterns.** Fill H1 to Hn from known patterns (signalling, diversion, bargaining, protection, testing a response), as planned in `DESIGN.md` section 7.
 7. **Only then** think of a model of its own. A few hundred settled thoughts could be used to fine-tune a small open model on framing and weighing. Before that there is nothing to train on.
 
+### Small models around the mind: measured on 2 January 2027
+- **Ranking titles: not built.** The titles are the only long list the mind sees, and they weigh .2 and carry no answer. The list was cut in 19 of 304 looks at a state (only Cuba and Iran). Of 115 places that a relevant title could have filled, the present order filled 114, the number of shared words 114, and an embedding model (all-MiniLM-L6-v2) 113. The relevance was labelled by the assistant, not the owner. Measure again when lists grow: Iran's had 16 stories for 7 places.
+- **Claim or evidence:** the family decides, and no reading of `data/osint/` carries free text that could hide a claim. The gap was in articles (`brain.relayed`), closed by a rule.
+- **Settling forecasts:** all kinds are settled by rule already, so there is nothing to extract.
+- **Learning from the mind's model:** no thought is stored yet. `python -m intel.osint.labels` says when there is enough. It can teach which titles are telling, never what is a claim: the model is told the kind of every item, so its answers would only repeat the rule.
+
 ## 9. Instructions for an AI that works on this
 
 - Read `intel/ROBOT.md` first: it is the owner's law. Then `DESIGN.md`, then the module you change.

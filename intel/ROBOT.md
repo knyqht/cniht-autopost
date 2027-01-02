@@ -26,6 +26,7 @@ The texts are only read while a piece is made. They are never stored, printed in
 ## Judgement (`brain.py`)
 A language model behind the desk weighs the evidence (`assess` in `desk/worker.js`, at most 16 calls a day). Its words only go out when all of this holds, or there is no piece:
 - The judgement rests on at least two different sources, the whole on three (or on two of different kinds). A claim is no evidence.
+- "Trump said US intelligence shows ..." is a claim too: a finding that only a politician, a government or a spokesperson vouches for (`brain.relayed`). Labelled sentences: `tests/golden/said.json`.
 - Every number and name is in the evidence; nothing is copied; no question, no banned word; every part is short.
 - A second look at each sentence finds that its sources really say it.
 - A text that breaks a rule is written again by itself; what passed stays. If it still breaks one at the last try, the caption sentence, the claim or a fourth reason is left out. Nothing is let through, and without a clean judgement there is no piece.
@@ -46,6 +47,8 @@ After each run, at most one thought a day about an event that `data/osint/digest
 - `osint/patterns.toml` names explanations that are easily overlooked. They weigh nothing.
 - A brief (`osint/briefs.py`, `data/mind/briefs.jsonl`) is written only if `osint/gate.py` finds nothing. "Cannot tell them apart" and "not enough evidence" are briefs too. A held brief leaves only the rule it broke.
 - The chance of an expectation is counted from how earlier ones ended. Misses in a region go into the next thought there.
+- The owner marks a thought "useful", "not useful" or "wrong" in the situation room (`data/mind/marks.jsonl`, public like the briefs). A mark changes no weight and no answer.
+- `python -m intel.osint.labels` counts what a small model could be trained on, and says what is missing. Nothing is trained yet.
 - `python -m intel.mind "QUESTION" --at TIME` judges a stored thought again from its stored answers. The model is never asked about the past.
 
 ## Asked by the owner (`asked` in `intel.toml`, `unit.asked`)

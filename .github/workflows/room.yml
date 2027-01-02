@@ -1,20 +1,26 @@
-# What the owner sets off in the situation room (desk/situation.js): a phone alert about an event, or a folder in queue/ with its data. It posts nothing and asks no language model.
+# What the owner sets off in the situation room (desk/situation.js): a phone alert about an event, a folder in queue/ with its data, or a mark on a thought of the mind. It posts nothing and asks no language model.
 name: room
 
 on:
   workflow_dispatch:
     inputs:
       action:
-        description: "alert: to the phone. brief: a folder in queue/"
+        description: "alert: to the phone. brief: a folder in queue/. mark: the owner's word on a thought"
         type: choice
-        options: [alert, brief]
+        options: [alert, brief, mark]
         required: true
       region:
-        description: "Region of the event, as in data/osint/digest/"
-        required: true
+        description: "alert, brief: region of the event, as in data/osint/digest/"
+        required: false
       from:
-        description: "Its start, as in data/osint/digest/"
-        required: true
+        description: "alert, brief: its start, as in data/osint/digest/"
+        required: false
+      thought:
+        description: "mark: id of the thought, as in data/mind/briefs.jsonl"
+        required: false
+      mark:
+        description: "mark: useful, not useful or wrong"
+        required: false
 
 permissions: {}
 
@@ -22,6 +28,8 @@ env:   # never typed straight into a script: it would run as a command
   ACTION: ${{ inputs.action }}
   REGION: ${{ inputs.region }}
   FROM: ${{ inputs.from }}
+  THOUGHT: ${{ inputs.thought }}
+  MARK: ${{ inputs.mark }}
 
 jobs:
   alert:   # waits for nothing and installs nothing
@@ -70,9 +78,28 @@ jobs:
           git commit -q -m "event folder [skip ci]"
           for i in 1 2 3; do git pull --rebase -q && git push -q && echo "said=$SAID" >> "$GITHUB_OUTPUT" && exit 0; sleep 5; done; exit 1
 
+  mark:   # not in the group of intel.yml: GitHub keeps only the newest waiting run of a group, so several marks in a row would push out a reading. Only this job writes the file
+    if: inputs.action == 'mark'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          ref: main
+      - run: |
+          git config user.name "autopost-bot"
+          git config user.email "autopost-bot@users.noreply.github.com"
+          for i in 1 2 3 4 5; do   # two marks at once: the later one is written again on top of the newest state, so neither is lost
+            git fetch -q origin main && git reset -q --hard origin/main && python3 -m intel.room mark || exit 1
+            git add data/mind/marks.jsonl && git commit -q -m "room: mark [skip ci]" && git push -q origin HEAD:main && exit 0
+            sleep $((i * 2))
+          done; exit 1
+
   diary:   # also when the job before it failed: then the diary says so
     needs: [alert, brief]
-    if: always()
+    if: always() && inputs.action != 'mark'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

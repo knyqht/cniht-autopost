@@ -444,13 +444,14 @@ async function forecasts(env, q) {
 
 // ---- the mind: what intel/mind.py thought about linked events. Evidence and claims leave in lists of their own; a brief that was held has no words
 async function mind(env) {
-  const path = "data/mind/briefs.jsonl", [s, f] = await Promise.all([doc(env, "data/mind/state.json", d => d.at), raw(env, path, { tail: 120000 })]);
+  const path = "data/mind/briefs.jsonl", [s, f, m] = await Promise.all([doc(env, "data/mind/state.json", d => d.at), raw(env, path, { tail: 120000 }), raw(env, "data/mind/marks.jsonl", { tail: 30000 })]);
+  const marks = Object.fromEntries((m.text || "").split("\n").filter(x => x.trim()).map(json).filter(x => x && MARKS.includes(x.mark)).map(x => [x.thought, x.mark])); // the last one counts
   const all = (f.text || "").split("\n").filter(x => x.trim()).map(json), good = all.filter(b => b && typeof b === "object" && time(b.at) !== null && (Array.isArray(b.held) || Array.isArray(b.evidence) && Array.isArray(b.claims)));
   const item = x => ({ id: x.id, kind: clean(x.kind), source: clean(x.source), day: clean(x.day), side: x.side, text: clean(x.text) || undefined });
   const rows = good.slice(-10).reverse().map(b => b.held ? { id: b.id, at: b.at, event: b.event, held: b.held.map(clean) } : {
     id: b.id, at: b.at, event: b.event, region: b.region, question: clean(b.question), state: b.state, judgement: clean(b.judgement), confidence: b.confidence ?? undefined, missing: b.missing, rivals: (b.rivals || []).map(clean),
     evidence: b.evidence.filter(x => x.kind !== "claim" && !refused(x)).map(item), claims: [...b.claims, ...b.evidence.filter(x => x.kind === "claim")].filter(x => !refused(x)).map(item),
-    unread: b.unread ? Object.keys(b.unread).length : null, expects: (b.expects || []).map(e => ({ see: clean(e.see), way: e.way, by: e.by, p: e.p, chance: Number.isFinite(e.p) ? chance(e.p) : undefined })) });
+    mark: has(marks, b.id) ? marks[b.id] : undefined, unread: b.unread ? Object.keys(b.unread).length : null, expects: (b.expects || []).map(e => ({ see: clean(e.see), way: e.way, by: e.by, p: e.p, chance: Number.isFinite(e.p) ? chance(e.p) : undefined })) });
   return { files: [s.file, told(path, f, good.at(-1)?.at, { bad: all.length - good.length })], said: clean(s.d?.said) || null, record: s.d?.record ?? null, rows: f.state === "unreachable" ? null : rows };
 }
 
@@ -493,10 +494,17 @@ async function watch(env) {
 
 // ---- the door. The worker has checked before this that the owner is asking
 const ROUTES = { summary, alerts, events, event, signals, provenance, live, briefs, forecasts, mind, watch, health };
-const ACTS = { escalate: "alert", stub: "brief" };
+const ACTS = { escalate: "alert", stub: "brief", mark: "mark" }, MARKS = ["useful", "not useful", "wrong"]; // as in intel/room.py
 // Hands an event to .github/workflows/room.yml, which reads the event again itself. Nothing is written or sent from here, and the answer says no more than that
 async function act(request, env, path, headers, start) {
-  const want = plain(json((await request.text()).slice(0, 1000))), from = time(want.from);
+  const want = plain(json((await request.text()).slice(0, 1000))), from = time(want.from), done = () => new Response(JSON.stringify({ handed: iso(Date.now()) }), { status: 202, headers: { ...headers, "content-type": "application/json" } });
+  if (path === "mark") { // the owner's word on a thought. It changes no weight and no answer
+    if (!MARKS.includes(want.mark)) stop(400, "Which mark is missing.");
+    const { rows } = await mind(env);
+    if (!rows?.some(r => !r.held && r.id === want.thought)) stop(rows ? 404 : 503, rows ? "There is no brief of this thought. Nothing was handed over." : "NO DATA: GitHub did not answer. Nothing was handed over.");
+    if (!await start({ action: "mark", thought: want.thought, mark: want.mark })) stop(503, "GitHub did not take it. Nothing was handed over.");
+    return done();
+  }
   if (typeof want.region !== "string" || from === null || from < Date.now() - 9 * DAY || from > Date.now()) stop(400, "Which event is missing.");
   const d = await digests(env, from), e = linked(d.lines).find(e => e.region === want.region && time(e.from) === from);
   if (!e) stop(d.file.state === "unreachable" ? 503 : 404, d.file.state === "unreachable" ? "NO DATA: GitHub did not answer. Nothing was handed over." : "This event is not in the digest. Nothing was handed over.");
@@ -507,7 +515,7 @@ async function act(request, env, path, headers, start) {
     if (state !== "none") stop(state === "unknown" ? 503 : 409, state === "unknown" ? "NO DATA: what is in queue/ is not known. Nothing was handed over." : "This event has a folder in queue/ or a piece. Nothing was handed over.");
   }
   if (!await start({ action: ACTS[path], region: e.region, from: e.from })) stop(503, "GitHub did not take it. Nothing was handed over.");
-  return new Response(JSON.stringify({ handed: iso(Date.now()) }), { status: 202, headers: { ...headers, "content-type": "application/json" } });
+  return done();
 }
 export async function situation(request, env, path, headers, start) {
   if (has(ACTS, path) && request.method === "POST") return act(request, env, path, headers, start);

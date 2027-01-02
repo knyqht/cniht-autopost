@@ -2,10 +2,11 @@
 
 python -m intel.room alert    a phone alert about one event of grade 3 or 4, to NTFY_TOPIC
 python -m intel.room brief    a folder in queue/ with the event's data, for an event that has no piece: an order for one, which intel/run.py takes up
+python -m intel.room mark     the owner's word on one thought of the mind, data/mind/marks.jsonl: THOUGHT and MARK in the environment. It changes no weight and no answer
 python -m intel.room diary    one line in the diary, data/intel_state.json. Only while intel.yml is not running: it would lose its readings over a conflict
 
 REGION and FROM in the environment name the event. They are only looked up: everything that is sent or stored is read from data/osint/ again.
-Alert and diary need the standard library only, so that the phone does not wait for an installation."""
+Alert, mark and diary need the standard library only, so that the phone does not wait for an installation."""
 import json
 import os
 import re
@@ -110,6 +111,20 @@ def brief(e, now, root=ROOT, data=store.DATA):
     return "has a folder in queue/ with its data: a piece is ordered, not made yet"
 
 
+MARKS = ("useful", "not useful", "wrong")  # as in desk/situation.js
+
+
+def mark(thought, word, now, root=ROOT):
+    """One line in data/mind/marks.jsonl, only ever added to: the last one about a thought counts. Nothing that was typed in gets there, for the file is public."""
+    path = root / "data" / "mind" / "briefs.jsonl"
+    if word not in MARKS:
+        raise ValueError("no such mark")
+    if not any(json.loads(x)["id"] == thought and "held" not in json.loads(x) for x in (path.read_text("utf8").splitlines() if path.exists() else [])):
+        raise LookupError("there is no brief of this thought")
+    with open(path.with_name("marks.jsonl"), "a", encoding="utf8", newline="\n") as f:
+        f.write(json.dumps({"at": now.isoformat(timespec="seconds"), "thought": thought, "mark": word}) + "\n")
+
+
 def diary(text, now, root=ROOT):
     """As `note` in intel/run.py, which cannot be used here because it needs every package. The same shape and the same length."""
     path = root / "data" / "intel_state.json"
@@ -120,6 +135,8 @@ def diary(text, now, root=ROOT):
 
 def main(argv=None, now=None):
     (what,), now = argv or sys.argv[1:], now or datetime.now(timezone.utc)
+    if what == "mark":
+        return mark(os.environ["THOUGHT"], os.environ["MARK"], now)
     region, start = os.environ["REGION"], os.environ["FROM"]
     if what == "diary":
         try:

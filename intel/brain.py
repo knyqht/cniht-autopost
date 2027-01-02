@@ -47,6 +47,12 @@ LOOSE = re.compile(r"\b(?:the department's annual|(?:Pentagon|Defen[sc]e Departm
 FOUND = re.compile(r"\b(assess\w*|found|finding|conclud\w*|believ\w*|determin\w*|estimat\w*|detect\w*|intercept\w*|declassif\w*|classified|leaked|according to|officials?|sources?|people familiar|briefed|satellite)\b", re.I)
 SPEAKER = r"(Trump|White House|Hegseth|Rubio|Leavitt|Vance|Ratcliffe|Gabbard|Caine|Kremlin|Putin|Lavrov|Beijing|Xi|Tehran|Khamenei|Havana|D\u00edaz-Canel|Rodr\u00edguez|Netanyahu|spokes(man|woman|person))"
 SPOKE = re.compile(rf"\b{SPEAKER}\b.{{0,70}}\b(said|says|claim\w*|told|insist\w*|argued|justif\w+|described|declared|announced|warned|posted|called|denied)\b", re.I)
+# A finding that only a politician, a government or a spokesperson vouches for: "Trump said US intelligence shows ...". See relayed()
+SAYS = (rf"\b{SPEAKER}(?:'s (?:office|government|spokes\w+))?(?: (?:administration|officials?|aides?))*(?: for (?:the )?\w+(?: \w+)?)?(?-i:(?: [A-Z][a-z]+){{0,3}})(?:, [^,]{{3,60}},)?"
+        r"(?: (?:also|later|again|repeatedly|publicly|has|had|have|then|on \w+day))* (?:said|says|claim(?:s|ed)|told(?! by)|insist(?:s|ed)|argue[sd]|declare[sd]|announce[sd]|warn(?:s|ed)|stated|alleged|cite[sd]|posted)\b")
+FIRSTLY = re.compile(rf"(?<!what )(?<!than )(?<!after )(?<!when )(?<!as )(?<!while ){SAYS}(?P<what>.*)", re.I)
+LASTLY = re.compile(rf",[\"\u201d]? (?:an? |the )?(?:White House |Kremlin |Pentagon )?{SAYS}[^,;]{{0,50}}$|,[\"\u201d]? said (?:the )?(?:President |White House )?{SPEAKER}\b|\baccording to (?:an? |the )?(?:White House |Pentagon )?{SPEAKER}\b", re.I)
+TURN = re.compile(r"\b(?:but|although|though|while|whereas|however|yet|despite|even as)\b", re.I)
 # never read as a source: state propaganda, party blogs, share tips
 NOT = re.compile(r"(^|\.)(rt|sputnik\w*|sputnikglobe|presstv|tasnimnews|farsnews|infowars|naturalnews|globalresearch|thegatewaypundit|hotair|zerohedge|breitbart|redstate|dailykos|247wallst|benzinga|fool|investing|marketscreener|marketbeat|"
                  r"xinhuanet|globaltimes|cgtn|chinadaily|tass|irna|mehrnews|kcna|telesurenglish|granma|prensa-latina|cubadebate|almanar|almayadeen)(\.\w{2,3}){1,2}$|(^|\.)news\.cn$")
@@ -112,6 +118,18 @@ def lead(groups):
     return {"country": groups[0]["country"], "items": sorted(items, key=lambda x: -x["n"]), "us": any(g["us"] for g in groups), "n": sum(g["n"] for g in groups)}
 
 
+def relayed(s):
+    """True when the finding in a sentence is only what a politician, a government or a spokesperson says it is. Then it is a claim, however much it speaks of intelligence.
+    It stands behind the rule in `reported` and can only take the rank of evidence away, never give it. In doubt it says False: a sentence that also holds a finding of its own stays what it was."""
+    found = lambda t: leads.FIRST.search(t) or leads.THEN.search(t)
+    if LASTLY.search(s):
+        return not any(found(t) for t in TURN.split(s)[1:])
+    if not (m := FIRSTLY.search(s)) or TURN.search(s[:m.start()]):
+        return False
+    said, *against = TURN.split(m["what"])
+    return bool(found(said)) and not any(found(t) for t in against)
+
+
 def reported(lead, now, most=6):
     """What the articles behind a lead say, sentence by sentence, each with its real source: intelligence and claims."""
     items, out, hosts = [], [], set()
@@ -142,7 +160,7 @@ def reported(lead, now, most=6):
             points = 2 * bool(found) + bool(FOUND.search(s)) + bool(word.search(s)) + bool(re.search(r"\d", s))
             if points >= 3 or spoke and word.search(s):
                 near = credit(s) or credit(" ".join(lines[max(0, i - 1):i + 2])) or ([] if several else [root])  # in a text about several findings, only what stands beside this one
-                picked.append((points, "claim" if spoke and not found else "intelligence", s, near[0] if near else site, near[0] if near else root))
+                picked.append((points, "claim" if spoke and not found or relayed(s) else "intelligence", s, near[0] if near else site, near[0] if near else root))
         for kind, n in (("intelligence", 5), ("claim", 2)):
             for _, _, s, by, root in sorted((p for p in picked if p[1] == kind), key=lambda p: -p[0])[:n]:
                 w = leads.core(s)

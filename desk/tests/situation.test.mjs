@@ -25,14 +25,14 @@ const START = ago(6).slice(0, 13) + ":00+00:00", END = new Date(Date.parse(START
 const post = (path, body, { on = { ...env, WAKE_TOKEN: "test-wake" }, ...init } = {}) => call(on, "/api/situation/" + path, { method: "POST", body: JSON.stringify(body), ...init }), started = () => log.filter(x => x[0] === "POST").map(x => x[3]);
 
 test("nobody without the desk's own sign-in gets an answer", async () => {
-  for (const p of [...ALL, "event", "slide", "provenance", "escalate", "stub"]) for (const as of ["nobody", "stranger@example.test"]) assert.equal((await get(p, { as })).status, 401, p);
+  for (const p of [...ALL, "event", "slide", "provenance", "escalate", "stub", "mark"]) for (const as of ["nobody", "stranger@example.test"]) assert.equal((await get(p, { as })).status, 401, p);
   assert.equal((await get("summary", { headers: { "x-robot-key": "test-robot" } })).status, 404, "the robot's key opens no room");
   assert.equal((await call(env, "/situation", { as: "nobody" })).status, 403);
   assert.equal((await call(env, "/situation")).status, 200);
 });
-test("it only reads, and the two things that can be set off take a POST from this page and no other", async () => {
+test("it only reads, and the three things that can be set off take a POST from this page and no other", async () => {
   for (const method of ["POST", "PUT", "DELETE"]) for (const p of [...ALL, "provenance", "event"]) assert.equal((await get(p, { method })).status, 405);
-  for (const p of ["escalate", "stub"]) { for (const method of ["GET", "PUT", "DELETE"]) assert.equal((await get(p, { method })).status, 405); assert.equal((await get(p, { method: "POST", body: "{}", headers: { "sec-fetch-site": "cross-site" } })).status, 403); assert.equal((await post(p, {}, { as: "nobody" })).status, 401); }
+  for (const p of ["escalate", "stub", "mark"]) { for (const method of ["GET", "PUT", "DELETE"]) assert.equal((await get(p, { method })).status, 405); assert.equal((await get(p, { method: "POST", body: "{}", headers: { "sec-fetch-site": "cross-site" } })).status, 403); assert.equal((await post(p, {}, { as: "nobody" })).status, 401); }
   assert.deepEqual(started(), []);
 });
 test("without any file every panel names what is missing and nothing is zero", async () => {
@@ -279,6 +279,17 @@ test("a thought keeps its claims apart from its evidence, also when the file mix
   assert.deepEqual([a.evidence.map(x => x.id), a.claims.map(x => x.id), a.unread], [["S1"], ["C1"], 1]);
   assert.deepEqual([b.evidence, b.claims.map(x => x.id)], [[], ["C1", "C2"]]);
   assert.equal(body.files[1].bad, 1);
+});
+test("the owner's mark goes to the workflow as one of three words about a brief that exists, and the last one is shown", async () => {
+  put("data/mind/state.json", { at: ago(1), said: "x", record: null });
+  put("data/mind/briefs.jsonl", [thought({}), thought({ id: "b" }), JSON.stringify({ id: "c", at: ago(1), event: "e", held: ["banned wording"] })].join("\n") + "\n");
+  put("data/mind/marks.jsonl", [{ thought: "a", mark: "useful" }, { thought: "a", mark: "wrong" }, { thought: "b", mark: "<b>" }].map(x => JSON.stringify(x)).join("\n") + "\n");
+  const rows = (await get("mind")).body.rows; assert.deepEqual(rows.map(r => r.mark), [undefined, undefined, "wrong"]);
+  assert.equal((await post("mark", { thought: "b", mark: "not useful", region: "x" })).status, 202);
+  assert.deepEqual(started(), [{ ref: "main", inputs: { action: "mark", thought: "b", mark: "not useful" } }]); log.length = 0;
+  assert.deepEqual([(await post("mark", { thought: "b", mark: "great" })).status, (await post("mark", { thought: "zz", mark: "wrong" })).status, (await post("mark", { thought: "c", mark: "wrong" })).status, (await post("mark", { mark: "wrong" })).status], [400, 404, 404, 404]);
+  assert.equal((await post("mark", { thought: "b", mark: "wrong" }, { on: env })).status, 503);
+  assert.deepEqual(started(), []);
 });
 test("no thought yet is not the same as no answer", async () => {
   put("data/mind/state.json", { at: ago(1), said: "no event with two kinds of evidence", record: null });

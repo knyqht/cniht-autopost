@@ -177,6 +177,21 @@ function press(what, e) {
   };
   return [b, note];
 }
+// The owner's word on one thought. It is kept beside the thought and changes no weight and no answer
+const marked = {};
+function judge(r) {
+  const note = span("mute", marked[r.id] || (r.mark ? `Your mark: ${r.mark}` : "")), all = ["useful", "not useful", "wrong"].map(mark => el("button", { type: "button", textContent: mark, disabled: !marked[r.id] && r.mark === mark, onclick: async () => {
+    for (const b of all) b.disabled = true;
+    note.textContent = "handing over…";
+    try {
+      const got = await fetch("/api/situation/mark", { method: "POST", redirect: "manual", headers: { "content-type": "application/json" }, body: JSON.stringify({ thought: r.id, mark }) }), said = await got.json().catch(() => ({}));
+      marked[r.id] = got.status === 202 ? `"${mark}" HANDED TO GITHUB. It shows here after the next loading, once it is stored.` : got.type === "opaqueredirect" || got.status === 401 ? "NOT SIGNED IN, RELOAD THE PAGE. Nothing was handed over." : said.error || "NO ANSWER. Whether it was handed over is not known.";
+    } catch { marked[r.id] = "NO ANSWER. Whether it was handed over is not known."; }
+    note.textContent = marked[r.id];
+    for (const b of all) b.disabled = false;
+  } }));
+  return el("div", { className: "acts" }, all, note);
+}
 const BRIEF = { none: "No brief yet.", stub: "No brief yet. Ordered: the robot makes it from the folder in queue/ at its next normal time, if a judgement holds up.", left: "No brief. Ordered and given up after three tries or 48 hours, see the robot's diary.", queued: "A piece for it is in queue/.", unknown: "NO DATA on a brief: queue/ or data/intel_state.json did not come." };
 const brief = e => [el("div", { className: "mute" }, e.brief.state === "piece" ? ["Brief: ", e.brief.zip ? out(e.brief.zip, `${e.brief.name}.zip`) : "handed over, NO LINK"] : BRIEF[e.brief.state]), e.brief.said && el("div", { className: /failed/.test(e.brief.said.text) ? "bad" : "mute" }, "Diary ", at(e.brief.said.at), ` ${e.brief.said.text}`)];
 const Z = s => s.z !== undefined && s.z !== null ? signed(s.z) : "";
@@ -269,7 +284,7 @@ function mind(b) {
   if (!is(b, 0)) return gone(b).slice(0, 1);
   const list = (badge, head, xs, none) => [el("h3", { textContent: head }), xs.length ? el("ul", {}, xs.map(x => el("li", { className: badge === "CLAIM" ? "in claims" : "" }, tag(badge), ` ${x.source}, ${x.kind}, ${x.day}${x.side ? `, speaks ${x.side} it` : ""}`, x.text && el("div", { className: "mute", textContent: x.text })))) : el("p", { className: "mute", textContent: none })];
   const one = r => r.held ? el("li", {}, at(r.at), ` ${r.event || ""} HELD: ${r.held.join("; ")}`) : el("li", {}, at(r.at), " ", el("strong", { textContent: r.judgement }), ` ${r.state.toUpperCase()}${r.confidence ? `, confidence ${r.confidence}` : ""}${r.missing ? `, the model gave no answer to "${r.missing}"` : ""}. `,
-    span("mute", r.unread === null ? "Which sources could not be read: NO DATA" : `${r.unread} sources could not be read`), el("details", { id: "t-" + r.id }, el("summary", { textContent: r.question }), list("EVIDENCE", "Evidence", r.evidence, "None that counts."), list("CLAIM", "Claims beside it, not counted", r.claims, "None."),
+    span("mute", r.unread === null ? "Which sources could not be read: NO DATA" : `${r.unread} sources could not be read`), judge(r), el("details", { id: "t-" + r.id }, el("summary", { textContent: r.question }), list("EVIDENCE", "Evidence", r.evidence, "None that counts."), list("CLAIM", "Claims beside it, not counted", r.claims, "None."),
       el("h3", { textContent: "Other explanations" }), el("ul", {}, r.rivals.map(t => el("li", { textContent: t }))), r.expects.length ? [el("h3", { textContent: "What should follow. The chance is counted from earlier expectations" }), el("ul", {}, r.expects.map(e => el("li", {}, `${e.see} ${e.way}, ${e.chance || "chance not known"}, by `, at(e.by))))] : []));
   const t = b.record, rate = x => x?.of ? `${x.true} of ${x.of} came true, Brier ${x.brier ?? "not known"}` : "none settled";
   return [el("p", { className: "mute", textContent: `Last run: ${b.said || "NO DATA"}. No piece is made of this. Expectations of its answers: ${rate(t?.leader)}. Of the other explanations: ${rate(t?.rivals)}.` }), b.rows === null ? dead(b.files[1]) : b.rows.length ? el("ul", {}, b.rows.map(one)) : none("No thought yet. It begins with the first event of two kinds of evidence.")];

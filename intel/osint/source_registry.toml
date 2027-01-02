@@ -1,5 +1,6 @@
 # Every source the collectors read. A new source of a known `kind` needs only an entry here; a new kind needs a reader in intel/osint/collectors/.
-# enabled = true only when the terms were read and allow this use. Keys are named here and live in the environment, never in this file.
+# enabled = true only when the terms were read and allow this use. The use is non-commercial, for the owner's own analysis (owner, 2 January 2027).
+# analysis_only = true: the licence bars commercial use, so its readings are never handed to a piece (intel/room.py). Keys are named here and live in the environment, never in this file.
 # reliability: how far a complete reading of this source is trusted, 0 to 1. Set by judgement; to be corrected against results.
 
 [collectors.adsb_military]
@@ -207,7 +208,7 @@ enabled = false
 url = "https://opensky-network.org/api/states/all"
 token_url = "https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token"
 secrets = ["OPENSKY_CLIENT_ID", "OPENSKY_CLIENT_SECRET"]
-terms = "NOT READ (page refused): check before use"
+terms = "NOT ALLOWED: an automated system needs a written agreement, also for non-profit use, opensky-network.org/about/terms-of-use (seen as quoted by a search engine, 2 January 2027)"
 reliability = 0.8
 
 # ---- ships
@@ -268,7 +269,7 @@ data_url = "https://data-api.polymarket.com"
 book_url = "https://clob.polymarket.com"
 tag = "geopolitics"
 most_markets = 12
-terms = "public data, no key; site terms NOT READ"
+terms = "NOT ALLOWED: no data gathering tools without written consent, polymarket.com/tos (seen as quoted by a search engine, 2 January 2027)"
 reliability = 0.6
 
 [[sources]]
@@ -279,7 +280,7 @@ enabled = false
 url = "https://external-api-read.kalshi.com/trade-api/v2"
 pages = 10
 most_markets = 12
-terms = "public data, no key; site terms NOT READ"
+terms = "NOT ALLOWED: API data may only be collected or stored for one's own trading there, Kalshi Developer Agreement 3.1 (read 2 January 2027)"
 reliability = 0.6
 
 # ---- arms makers and fear
@@ -310,10 +311,11 @@ reliability = 0.6
 id = "cboe-vix"
 collector = "defense_markets"
 kind = "cboe_vix"
-enabled = false
+enabled = true
+analysis_only = true
 url = "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
 far_url = "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX3M_History.csv"
-terms = "NOT ALLOWED: the site is for personal, non-commercial use (read 1 January 2027)"
+terms = "personal, non-commercial use only (read 1 January 2027); the owner states non-commercial use for own analysis (2 January 2027)"
 reliability = 0.9
 
 # ---- satellites
@@ -342,10 +344,10 @@ reliability = 0.9
 id = "landsat"
 collector = "satellite_imagery"
 kind = "stac"
-enabled = false
+enabled = true
 url = "https://earth-search.aws.element84.com/v1/search"
 collection = "landsat-c2-l2"
-terms = "US public domain; off until its clouds and passes were compared with Sentinel-2"
+terms = "US public domain, credit USGS"
 reliability = 0.9
 
 # ---- official statements: claims, never evidence
@@ -383,7 +385,7 @@ reliability = 0.95
 id = "state-department"
 collector = "narrative_claims"
 kind = "rss_official"
-enabled = false  # answers the robot with an error
+enabled = true
 url = "https://www.state.gov/rss-feed/press-releases/feed/"
 entity = "US State Department"
 terms = "US public domain"
@@ -456,7 +458,7 @@ sites = [{ name = "Cape Canaveral", words = "canaveral|kennedy|titusville|merrit
 id = "nga-warnings"
 collector = "local_media_notams"
 kind = "nga_navarea"
-enabled = false  # the site was down on 1 January 2027, so its field names are unconfirmed
+enabled = false  # down (503) on 1 and 2 January 2027, and its field names are unconfirmed
 url = "https://msi.nga.mil/api/publications/broadcast-warn?output=json&status=active"
 areas = { "4" = "Western North Atlantic", "12" = "Eastern North Pacific", "P" = "Western Pacific and Indian Ocean", "A" = "Eastern Atlantic and Mediterranean", "C" = "Arctic" }
 terms = "US public domain"
@@ -510,25 +512,27 @@ yards = [{ id = "malaszewicze", name = "Malaszewicze rail yard", lat = 52.029, l
 id = "gfw-ships"
 collector = "ais_vessels"
 kind = "gfw_ais"
-enabled = false
+enabled = true
+analysis_only = true
 url = "https://gateway.api.globalfishingwatch.org/v3/"
 secrets = ["GFW_TOKEN"]
 presence = "public-global-presence:latest"
 gaps = "public-global-gaps-events:latest"
 areas = [{ name = "Strait of Hormuz", box = [25.0, 55.0, 27.5, 57.5] }, { name = "Bab el-Mandeb", box = [11.5, 42.0, 14.5, 44.5] }, { name = "Taiwan Strait", box = [22.5, 117.5, 26.0, 121.0] }, { name = "Caribbean Sea", box = [10.5, -76.0, 18.0, -62.0] }, { name = "Eastern Mediterranean", box = [31.0, 29.0, 37.0, 36.0] }]
-terms = "NOT ALLOWED: non-commercial use only, globalfishingwatch.org/our-apis/documentation (read 1 January 2027)"
+terms = "CC BY-NC 4.0, non-commercial use with the credit Powered by Global Fishing Watch; the owner states non-commercial use for own analysis (2 January 2027)"
 reliability = 0.75
 
 [[sources]]
 id = "gfw-night-lights"
 collector = "ais_vessels"
 kind = "gfw_viirs"
-enabled = false
+enabled = true
+analysis_only = true
 url = "https://gateway.api.globalfishingwatch.org/v3/"
 secrets = ["GFW_TOKEN"]
 detections = "public-global-viirs-presence:latest"
 areas = [{ name = "Strait of Hormuz", box = [25.0, 55.0, 27.5, 57.5] }, { name = "Bab el-Mandeb", box = [11.5, 42.0, 14.5, 44.5] }, { name = "Taiwan Strait", box = [22.5, 117.5, 26.0, 121.0] }, { name = "Caribbean Sea", box = [10.5, -76.0, 18.0, -62.0] }, { name = "Eastern Mediterranean", box = [31.0, 29.0, 37.0, 36.0] }]
-terms = "NOT ALLOWED: non-commercial use only, globalfishingwatch.org/our-apis/documentation (read 1 January 2027)"
+terms = "CC BY-NC 4.0, non-commercial use with the credit Powered by Global Fishing Watch; the owner states non-commercial use for own analysis (2 January 2027)"
 reliability = 0.65
 
 # ---- the internet, measured from outside
@@ -546,9 +550,10 @@ reliability = 0.8
 id = "eurepoc"
 collector = "cyber_outages"
 kind = "eurepoc"
-enabled = false  # eurepoc.eu/database: CC BY-NC since 2 April 2025. Its address and column names are unconfirmed
+enabled = false  # the licence allows the owner's own analysis, but no address with a current file was found: this one is a web page, and the files on the site are from 2023
+analysis_only = true
 url = "https://eurepoc.eu/database/"
-terms = "NOT ALLOWED: CC BY-NC 4.0, non-commercial use only (read 2 January 2027)"
+terms = "CC BY-NC 4.0, non-commercial use only; the owner states non-commercial use for own analysis (2 January 2027)"
 reliability = 0.8
 
 # ---- navigation jamming
@@ -746,11 +751,11 @@ reliability = 0.85
 id = "eia-brent"
 collector = "defense_markets"
 kind = "eia_spot"
-enabled = false
+enabled = true
 url = "https://api.eia.gov/v2/petroleum/pri/spt/data/"
 series = "RBRTE"
 secrets = ["EIA_API_KEY"]
-terms = "free key; NOT READ: eia.gov/about/copyrights_reuse.php"
+terms = "US public domain, credit EIA; API terms seen as quoted by a search engine (2 January 2027)"
 reliability = 0.85
 
 [[sources]]

@@ -104,6 +104,14 @@ class Room(unittest.TestCase):
         with self.assertRaises(ValueError):
             room.brief(e | {"name": "event-old", "to": (NOW - timedelta(hours=49)).isoformat()}, NOW, self.root, self.data)
 
+    def test_what_is_for_analysis_only_never_reaches_a_piece(self):
+        """Its licence bars commercial use, so it stays out of the folder a piece is made from."""
+        e = self.find()
+        u = next(u for u in e["unusual"] if u["s"] == self.reading.source)
+        room.brief(e | {"unusual": [u, u | {"s": "gfw-ships"}]}, NOW, self.root, self.data)
+        d = json.loads((self.root / "queue" / e["name"] / "event.json").read_text("utf8"))
+        self.assertEqual([r["source"] for r in d["readings"]], [self.reading.source])
+
     EVENT = {"region": "Caribbean and Florida", "from": FROM, "to": END, "grade": 2, "grade_means": "two kinds of evidence", "readings": [
         {"source": s, "signal_type": t, "family": f, "at": NOW.isoformat(), "z_score": z, "counted": c, "signals": [{"place": p, "unit": u, "observed_value": v} if v is not None else {"place": p, "unit": u} for p, u, v in got]}
         for s, t, f, z, c, got in (("adsb.lol", "tanker_aircraft", "air", 6.1, True, [("Caribbean and Florida", "aircraft", 22.0)]), ("adsb.lol", "tanker_aircraft", "air", 5.0, True, [("Caribbean and Florida", "aircraft", 19.0)]),

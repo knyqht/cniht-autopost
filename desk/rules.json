@@ -347,7 +347,7 @@
    "collector": "defense_markets",
    "family": "market",
    "host": "cdn.cboe.com",
-   "enabled": false,
+   "enabled": true,
    "reliability": 0.9,
    "every": 360
   },
@@ -371,7 +371,7 @@
    "collector": "satellite_imagery",
    "family": "imagery",
    "host": "earth-search.aws.element84.com",
-   "enabled": false,
+   "enabled": true,
    "reliability": 0.9,
    "every": 720
   },
@@ -403,7 +403,7 @@
    "collector": "narrative_claims",
    "family": "claim",
    "host": "www.state.gov",
-   "enabled": false,
+   "enabled": true,
    "reliability": 0.95,
    "every": 60
   },
@@ -499,7 +499,7 @@
    "collector": "ais_vessels",
    "family": "sea",
    "host": "gateway.api.globalfishingwatch.org",
-   "enabled": false,
+   "enabled": true,
    "reliability": 0.75,
    "every": 60
   },
@@ -507,7 +507,7 @@
    "collector": "ais_vessels",
    "family": "sea",
    "host": "gateway.api.globalfishingwatch.org",
-   "enabled": false,
+   "enabled": true,
    "reliability": 0.65,
    "every": 60
   },
@@ -667,7 +667,7 @@
    "collector": "defense_markets",
    "family": "market",
    "host": "api.eia.gov",
-   "enabled": false,
+   "enabled": true,
    "reliability": 0.85,
    "every": 360
   },

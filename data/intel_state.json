@@ -84,6 +84,12 @@
    "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/outlook-back-israel-2027-01-02-7.zip",
    "kind": "reel",
    "first": "Israel hitting back at US forces by 9 January: very unlikely."
+  },
+  "alert-travel-jordan-2027-01-02": {
+   "at": "2027-01-02T03:30:16+00:00",
+   "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/alert-travel-jordan-2027-01-02.zip",
+   "kind": "reel",
+   "first": "The US raises its warning for Jordan to the highest level."
   }
  },
  "tries": {
@@ -177,10 +183,22 @@
   {
    "at": "2027-01-02T02:32:02+00:00",
    "text": "Handed over outlook-back-israel-2027-01-02-7"
+  },
+  {
+   "at": "2027-01-02T03:30:16+00:00",
+   "text": "Read the official lists: travel jordan, travel oman, travel saudi-arabia, travel kuwait, travel united-arab-emirates, travel qatar, flights cuba, lifted cuba"
+  },
+  {
+   "at": "2027-01-02T03:30:16+00:00",
+   "text": "Forecasts: 1 new, 1 settled"
+  },
+  {
+   "at": "2027-01-02T03:30:16+00:00",
+   "text": "Handed over alert-travel-jordan-2027-01-02"
   }
  ],
  "ahead": {
-  "at": "2027-01-02T02:32:02+00:00",
+  "at": "2027-01-02T03:30:16+00:00",
   "timezone": "Asia/Kolkata",
   "post_at": [
    "07:30",

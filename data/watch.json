@@ -116,6 +116,15 @@
   "cuba": {
    "name": "Cuba",
    "notices": {
+    "A0001/27": {
+     "area": "part",
+     "from": "2027-01-01T15:53:00+00:00",
+     "kind": "ban",
+     "seen": "2027-01-02T03:30+00:00",
+     "title": "Prohibition Against Certain Flights in Portions of the Territory and Airspace of Cuba",
+     "until": "2027-01-03T19:00:00+00:00",
+     "why": "ongoing military activity"
+    },
     "A0061/26": {
      "area": "all",
      "from": "",
@@ -141,7 +150,9 @@
     "A0064/26": {
      "area": "part",
      "from": "2026-12-30T16:03:00+00:00",
+     "gone": "2027-01-02T03:30+00:00",
      "kind": "ban",
+     "renewed": true,
      "seen": "",
      "title": "Prohibition Against Certain Flights in Portions of the Territory and Airspace of Cuba",
      "until": "2027-01-01T19:00:00+00:00",
@@ -380,7 +391,7 @@
    }
   }
  },
- "read": "2027-01-01T23:52+00:00",
+ "read": "2027-01-02T03:30+00:00",
  "travel": {
   "afghanistan": [
    {
@@ -571,6 +582,13 @@
     "level": 3,
     "name": "Jordan",
     "staff": ""
+   },
+   {
+    "day": "2027-01-01",
+    "level": 4,
+    "name": "Jordan",
+    "seen": "2027-01-02T03:30+00:00",
+    "staff": ""
    }
   ],
   "kenya": [
@@ -586,6 +604,13 @@
     "day": "2026-10-23",
     "level": 3,
     "name": "Kuwait",
+    "staff": ""
+   },
+   {
+    "day": "2027-01-01",
+    "level": 4,
+    "name": "Kuwait",
+    "seen": "2027-01-02T03:30+00:00",
     "staff": ""
    }
   ],
@@ -667,6 +692,13 @@
     "level": 3,
     "name": "Oman",
     "staff": ""
+   },
+   {
+    "day": "2027-01-01",
+    "level": 4,
+    "name": "Oman",
+    "seen": "2027-01-02T03:30+00:00",
+    "staff": ""
    }
   ],
   "pakistan": [
@@ -691,6 +723,13 @@
     "level": 3,
     "name": "Qatar",
     "staff": ""
+   },
+   {
+    "day": "2027-01-01",
+    "level": 4,
+    "name": "Qatar",
+    "seen": "2027-01-02T03:30+00:00",
+    "staff": ""
    }
   ],
   "russia": [
@@ -714,6 +753,13 @@
     "day": "2026-10-23",
     "level": 3,
     "name": "Saudi Arabia",
+    "staff": ""
+   },
+   {
+    "day": "2027-01-01",
+    "level": 4,
+    "name": "Saudi Arabia",
+    "seen": "2027-01-02T03:30+00:00",
     "staff": ""
    }
   ],
@@ -778,6 +824,13 @@
     "day": "2026-12-21",
     "level": 3,
     "name": "United Arab Emirates",
+    "staff": ""
+   },
+   {
+    "day": "2027-01-01",
+    "level": 4,
+    "name": "United Arab Emirates",
+    "seen": "2027-01-02T03:30+00:00",
     "staff": ""
    }
   ],

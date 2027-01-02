@@ -1,5 +1,5 @@
 # Intel poster. live = false stops everything except collecting the hourly readings.
-live = false
+live = true
 # false: nothing is posted. Each finished piece becomes a zip (pictures or reel, and caption) and an ntfy alert with its link.
 # true: the robot posts to Instagram by itself.
 autopost = false

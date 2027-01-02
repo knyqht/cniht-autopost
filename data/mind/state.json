@@ -1,0 +1,18 @@
+{
+ "at":"2027-01-02T09:23:22+00:00",
+ "broke":false,
+ "record":{
+  "leader":{
+   "brier":null,
+   "of":0,
+   "true":0
+  },
+  "misses":[],
+  "rivals":{
+   "brier":null,
+   "of":0,
+   "true":0
+  }
+ },
+ "said":"no event with two kinds of evidence"
+}

@@ -1,0 +1,2 @@
+{"id": "ban-cuba-a0064-26", "kind": "ban", "asked": "2026-12-31T18:07+00:00", "settled": "2027-01-02T03:30+00:00", "p": 0.75, "outcome": true, "brier": 0.0625, "lead_days": 1.39}
+{"id": "asked-iran-2026-12-31", "kind": "strike", "asked": "2026-12-31T18:19+00:00", "settled": "2027-01-01T23:52+00:00", "p": 0.33, "outcome": true, "brier": 0.4489, "lead_days": 1.23}

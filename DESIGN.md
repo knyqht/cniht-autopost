@@ -31,11 +31,11 @@ Everything marked *next* is designed here and not written yet. `.github/workflow
 | The owner's list of X accounts | `intel/osint/accounts.py`, `data/accounts.json` | `load`, `rotate`, `resolve` | built, list empty |
 | Rolling baseline per (source, signal_type, geo) | `intel/osint/baseline.py` | `BaselineEngine` | built |
 | 12-hour cross-family window | `intel/osint/correlate.py` | `CorrelationWindow`, `Event` | built |
-| Hypotheses | `intel/osint/hypotheses.py`, `patterns.toml` | `HypothesisEngine`, `Hypothesis` | next |
-| Verification gate, review queue | `intel/osint/gate.py` | `Gate`, `ReviewQueue` | next |
-| Brief, reel hook, beats | `intel/osint/briefs.py` | `BriefGenerator` | next |
+| Hypotheses | `intel/mind.py`, `intel/llm.py`, `patterns.py`, `patterns.toml` | `think`, `cycle`, `Client`, `fitting` | built, in shadow: nothing uses its results |
+| Verification gate | `intel/osint/gate.py` | `problems` | built for briefs of the mind; the checks of pictures and markets in section 7 are not |
+| Brief, reel hook, beats | `intel/osint/briefs.py` | `build`, `write` | internal brief built; hook and beats next |
 
-Tests: `tests/test_osint.py`, `tests/test_osint_more.py`. What was added on 2 January 2027, with every source and its terms: `data/osint/ADDITIONS.md`. By hand: `python -m intel.osint --dry-run` (fixtures, no network, no keys), `--list` (what is on, off or lacks a key, or what is wrong with the settings), `--replay DAYS` (judges and links the stored signals again, no network, nothing saved), `--unmatched` (market titles that fit no word list), `--health`, `--digest DAYS` (what changed), `--lead-times`.
+Tests: `tests/test_osint.py`, `tests/test_osint_more.py`, `tests/test_mind.py`, `tests/test_llm.py`, `tests/test_redteam.py`. What was added on 2 January 2027, with every source and its terms: `data/osint/ADDITIONS.md`. By hand: `python -m intel.osint --dry-run` (fixtures, no network, no keys), `--list` (what is on, off or lacks a key, or what is wrong with the settings), `--replay DAYS` (judges and links the stored signals again, no network, nothing saved), `--unmatched` (market titles that fit no word list), `--health`, `--digest DAYS` (what changed), `--lead-times`.
 
 ## 2. The Signal
 

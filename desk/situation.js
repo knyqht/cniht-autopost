@@ -442,6 +442,18 @@ async function forecasts(env, q) {
     score: { settled: done.length, right: done.filter(right).length, voided: all.filter(f => f.state === "voided").length }, last: all.filter(f => f.state !== "open").sort((a, b) => (time(b.settled) ?? time(b.by)) - (time(a.settled) ?? time(a.by))).slice(0, 5).map(f => ({ ...f, right: f.state === "voided" ? undefined : right(f) })) };
 }
 
+// ---- the mind: what intel/mind.py thought about linked events. Evidence and claims leave in lists of their own; a brief that was held has no words
+async function mind(env) {
+  const path = "data/mind/briefs.jsonl", [s, f] = await Promise.all([doc(env, "data/mind/state.json", d => d.at), raw(env, path, { tail: 120000 })]);
+  const all = (f.text || "").split("\n").filter(x => x.trim()).map(json), good = all.filter(b => b && typeof b === "object" && time(b.at) !== null && (Array.isArray(b.held) || Array.isArray(b.evidence) && Array.isArray(b.claims)));
+  const item = x => ({ id: x.id, kind: clean(x.kind), source: clean(x.source), day: clean(x.day), side: x.side, text: clean(x.text) || undefined });
+  const rows = good.slice(-10).reverse().map(b => b.held ? { id: b.id, at: b.at, event: b.event, held: b.held.map(clean) } : {
+    id: b.id, at: b.at, event: b.event, region: b.region, question: clean(b.question), state: b.state, judgement: clean(b.judgement), confidence: b.confidence ?? undefined, missing: b.missing, rivals: (b.rivals || []).map(clean),
+    evidence: b.evidence.filter(x => x.kind !== "claim" && !refused(x)).map(item), claims: [...b.claims, ...b.evidence.filter(x => x.kind === "claim")].filter(x => !refused(x)).map(item),
+    unread: b.unread ? Object.keys(b.unread).length : null, expects: (b.expects || []).map(e => ({ see: clean(e.see), way: e.way, by: e.by, p: e.p, chance: Number.isFinite(e.p) ? chance(e.p) : undefined })) });
+  return { files: [s.file, told(path, f, good.at(-1)?.at, { bad: all.length - good.length })], said: clean(s.d?.said) || null, record: s.d?.record ?? null, rows: f.state === "unreachable" ? null : rows };
+}
+
 // ---- the official record
 export function travel(w, now) {
   return Object.entries(plain(w?.travel)).filter(([, r]) => Array.isArray(r) && r.length).map(([slug, rows]) => {
@@ -480,7 +492,7 @@ async function watch(env) {
 }
 
 // ---- the door. The worker has checked before this that the owner is asking
-const ROUTES = { summary, alerts, events, event, signals, provenance, live, briefs, forecasts, watch, health };
+const ROUTES = { summary, alerts, events, event, signals, provenance, live, briefs, forecasts, mind, watch, health };
 const ACTS = { escalate: "alert", stub: "brief" };
 // Hands an event to .github/workflows/room.yml, which reads the event again itself. Nothing is written or sent from here, and the answer says no more than that
 async function act(request, env, path, headers, start) {

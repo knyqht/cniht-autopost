@@ -37,6 +37,17 @@ Only questions that the robot can settle from its own readings, with a chance co
 A forecast is never changed once made. It is settled by two readings in a row; if less than 60% of the news of that time was read it is void, never a "no". After every five a piece shows how good they were, also the wrong ones.
 The table of strikes grows by itself: a new strike is added when many sites report it, and closed after 30 days with what followed.
 
+Each settled forecast is also scored in `data/forecast_calibration.jsonl` (`forecast.record`); `forecast.calibration` shows whether "unlikely" comes true as seldom as the word says.
+
+## Thoughts (`mind.py`, switched by `think_a_day` in `intel.toml`)
+After each run, at most one thought a day about an event that `data/osint/digest/` links from two or more kinds of evidence. It is a shadow: no piece, alert or forecast reads it.
+- The language model proposes rivals, looks, fits and expectations, and doubts its own leader: four calls at most. The code weighs, decides and settles. The model's words are never evidence, and no number of its own is kept.
+- Every call goes through `llm.py`: checked against `desk/steps.json`, at most 4 an hour, written to `data/mind/audit/` with hashes. Without a usable answer the result is "not enough evidence".
+- `osint/patterns.toml` names explanations that are easily overlooked. They weigh nothing.
+- A brief (`osint/briefs.py`, `data/mind/briefs.jsonl`) is written only if `osint/gate.py` finds nothing. "Cannot tell them apart" and "not enough evidence" are briefs too. A held brief leaves only the rule it broke.
+- The chance of an expectation is counted from how earlier ones ended. Misses in a region go into the next thought there.
+- `python -m intel.mind "QUESTION" --at TIME` judges a stored thought again from its stored answers. The model is never asked about the past.
+
 ## Asked by the owner (`asked` in `intel.toml`, `unit.asked`)
 A country and a day there make one forecast at the next run: will the US strike that state within 14 days. Everything in it must bear on exactly that question and be the newest there is (owner, 31 December 2026):
 articles of the last hours whose titles speak of US force, talks or deadlines with that state, the carrier count, refuelling planes, official warnings. Never a picture or data made for another piece.

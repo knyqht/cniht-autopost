@@ -17,6 +17,7 @@ Every panel names its files and their age. STALE: no change for 90 minutes. NO D
 | System health | `health` | | `heartbeat.json`, `data/signals/`, `digest/` (7 days), `baseline_alerts.jsonl`, `data/intel_state.json`, GitHub's list of runs | `workflows, sources, whole, counted, shifts, broke` |
 | Briefs | `briefs`, `slide` | `slide`: `piece`, `n` | `queue/`, `data/intel_state.json`, `intel.toml` | `rows, autopost`; `slide` gives a JPEG |
 | Forecasts | `forecasts` | `country` | `data/forecasts.json` | `active, score, last` |
+| Thoughts about linked events | `mind` | | `data/mind/state.json`, `briefs.jsonl` | `said, record, rows`, each row with `evidence` and `claims` apart; a held brief has only `held` |
 | Official record | `watch` | | `data/watch.json`, `data/studies/arms.json` | `travel, flights, fleet, arms` |
 
 `POST escalate` and `POST stub`, each with `{region, from}`: 202 `{handed}` when GitHub took it, otherwise 400, 404, 409 or 503 with the reason. An unknown value is a 400, a missing sign-in a 401.

@@ -61,7 +61,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {"content-type": "text/javascript", "cache-control": "no-store"}, code.encode())
         if path == "/_situation":
             return self.reply(200, {"content-type": "text/plain; charset=utf-8", "cache-control": "no-store"}, (HERE.parent / "situation.html").read_bytes())
-        if path in ("/situation.js", "/rules.json"):
+        if path in ("/situation.js", "/rules.json", "/steps.json"):
             return self.reply(200, {"content-type": "text/javascript" if path.endswith(".js") else "application/json", "cache-control": "no-store"}, (HERE.parent / path[1:]).read_bytes())
         if path.startswith("/_readings/"):
             f = ROOT / "data" / "signals" / Path(path).name

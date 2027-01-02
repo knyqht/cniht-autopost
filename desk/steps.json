@@ -1,0 +1,8 @@
+{
+ "frame": {"type": "object", "required": ["hypotheses"], "properties": {"hypotheses": {"type": "array", "items": {"type": "object", "required": ["text"], "properties": {"text": {"type": "string"}}}}}},
+ "look": {"type": "object", "required": ["looks"], "properties": {"looks": {"type": "array", "items": {"type": "object", "required": ["tool", "word"], "properties": {"tool": {"type": "string"}, "word": {"type": "string"}}}}}},
+ "weigh": {"type": "object", "required": ["fits", "expects"], "properties": {
+  "fits": {"type": "array", "items": {"type": "object", "required": ["h", "e", "fit"], "properties": {"h": {"type": "string"}, "e": {"type": "string"}, "fit": {"type": "string", "enum": ["for", "against"]}}}},
+  "expects": {"type": "array", "items": {"type": "object", "required": ["h", "see", "way", "days"], "properties": {"h": {"type": "string"}, "see": {"type": "string"}, "way": {"type": "string", "enum": ["up", "down"]}, "days": {"type": "integer"}}}}}},
+ "doubt": {"type": "object", "required": ["wrong"], "properties": {"wrong": {"type": "array", "items": {"type": "object", "required": ["e", "why"], "properties": {"e": {"type": "string"}, "why": {"type": "string"}}}}}}
+}

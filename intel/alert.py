@@ -20,7 +20,7 @@ when = datetime.fromisoformat
 def struck(recs, now):
     """Many news sites say the US struck a state, and hardly any did in the week before."""
     if x := forecast.struck(recs, now):
-        yield {"key": f"strike-{x[0]}", "topic": x[0], "country": x[0], "sites": x[2], "make": unit.struck}
+        yield {"key": f"strike-{x[0]}", "topic": x[0], "country": x[0], "sites": x[2], "since": x[1], "make": unit.struck}
 
 
 def explosion(recs, now):
@@ -84,7 +84,7 @@ def fighting(recs, now):
             continue  # the last test keeps a story that goes on for days from coming back every day
         t = topic(c) or slug(c)
         items = [{"t": c, "u": u, "s": urlparse(u).netloc.removeprefix("www."), "n": 1, "us": False} for u in d.get("links", ())]
-        yield {"key": f"assess-{t}", "topic": t, "country": t, "groups": [{"country": t, "n": d["n"], "us": False, "first": recs[-1]["at"], "key": t, "items": items}], "make": unit.at_once}
+        yield {"key": f"assess-{t}", "topic": t, "country": t, "since": at, "groups": [{"country": t, "n": d["n"], "us": False, "first": recs[-1]["at"], "key": t, "items": items}], "make": unit.at_once}
 
 
 FINDERS = (struck, explosion, changed, gathering, lead, fighting)  # most important first

@@ -23,3 +23,8 @@ jobs:
         env:
           DVIDS_KEY: ${{ secrets.DVIDS_KEY }}
         run: python -m intel.footage
+      - name: Look for pictures of the newest event (makes, posts and saves nothing)
+        if: always()
+        env:
+          DVIDS_KEY: ${{ secrets.DVIDS_KEY }}
+        run: python -m intel.scene

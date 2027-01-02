@@ -626,7 +626,7 @@ async function reopen(m) {
 }
 
 // ---- the robot's dashboard. Everything here is what the robot wrote down in public; what it did not write down is said to be missing, never shown as zero
-const FORMAT = { outlook: "forecast", assess: "assessment", signs: "warning signs", study: "study", arms: "arms sales", fleet: "fleet", score: "scorecard", satellite: "satellite picture" };
+const FORMAT = { outlook: "forecast", assess: "assessment", signs: "warning signs", study: "study", arms: "arms sales", fleet: "fleet", score: "scorecard", satellite: "satellite picture", scene: "pictures of an event" };
 const some = (n, one, many = one + "s") => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`, big = s => s.charAt(0).toUpperCase() + s.slice(1);
 const place = s => s.split("-").map(big).join(" ");
 const SCANS = { // plain name, and what the newest look gave
@@ -655,7 +655,7 @@ function kindOf(name) { // "alert-assess-cuba-2027-01-01" in plain words
 function wordy(t, posted) { // the robot's own short names for its formats and pieces, in the diary
   for (const [n, p] of posted) if (p.first) t = t.replace(n, `"${p.first}"`);
   return t.replace(/\b(?:alert-)?[a-z]+(?:-[a-z0-9]+)*-20\d\d-\d\d-\d\d\b/g, n => `${kindOf(n).toLowerCase()} on ${place(n.replace(/^alert-/, "").replace(/-20\d\d-\d\d-\d\d$/, "").split("-").slice(1).join("-"))}`)
-    .replace(/(^|[;.:] )(outlook|assess|signs|arms|fleet|score|satellite|study)(?=:| broke)/g, (_, a, f) => a + FORMAT[f]);
+    .replace(/(^|[;.:] )(outlook|assess|signs|arms|fleet|score|satellite|scene|study)(?=:| broke)/g, (_, a, f) => a + FORMAT[f]);
 }
 function merged(looks) { // the same story from several looks is shown once
   const all = [], words = t => new Set((t.toLowerCase().match(/[a-z0-9]{4,}/g) || []).map(w => w.replace(/(ed|ing|es|s)$/, "")));

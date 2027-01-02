@@ -8,7 +8,7 @@ Each maker fills a folder with reel.mp4 and caption.txt and returns a key for th
 import re
 from datetime import datetime, timedelta, timezone
 
-from . import analyse, arms, brain, brief as B, forecast, leads, pieces as P, watch
+from . import analyse, arms, brain, brief as B, forecast, leads, pieces as P, scene, watch
 
 KINDS = {"intelligence": "INTELLIGENCE", "record": "OFFICIAL RECORD", "sensor": "OWN COUNT", "research": "RESEARCH", "case": "PAST CASES", "claim": "SAID IN PUBLIC"}
 SENT = {"tankers": "Refuelling planes gather", "carrier": "An aircraft carrier is sent", "staff": "Embassy staff leave", "airspace": "A US flight warning"}
@@ -225,14 +225,14 @@ def judged_lately(state, k, now, hours):
     return k in seen and now - when(seen[k]) < timedelta(hours=hours)
 
 
-def look(folder, k, groups, recs, w, now, think, handle, state):
-    """Gather the evidence on one lead, have it judged, and make the piece. False when it does not hold up."""
+def look(folder, k, groups, recs, w, now, think, handle, state, since=None):
+    """Gather the evidence on one lead, have it judged, and make the piece. False when it does not hold up. `since`: when fighting was first reported, if that is what it is about."""
     c = groups[0]["country"]
     ev = brain.evidence(brain.lead(groups), recs, w, now)
     a = brain.assess(ev, named(c) if c else "", now, think)
     state.setdefault("judged", {})[k] = now.isoformat(timespec="minutes")
     if a:
-        judged(folder, a, ev, c, now, handle)
+        judged(folder, a, ev, c, now, handle, seen=scene.now_(P.Size(True), handle, folder, state, c, c, since, recs, now) if since and c else ((), ()))
     return bool(a)
 
 
@@ -255,8 +255,8 @@ def asked(folder, now, state, handle, c, within=14):
     return f"asked-{c}-{now:%Y-%m-%d}", f
 
 
-def judged(folder, a, ev, c, now, handle, f=None):
-    """The pages and the caption of one assessment, or of a forecast `f` made from one."""
+def judged(folder, a, ev, c, now, handle, f=None, seen=((), ())):
+    """The pages and the caption of one assessment, or of a forecast `f` made from one. `seen`: pages with pictures of the event, and their credits."""
     S, by = P.Size(True), {x["id"]: x for x in ev}
     level, n, k = brain.confidence(a, ev)
     def credit(ids):
@@ -266,6 +266,7 @@ def judged(folder, a, ev, c, now, handle, f=None):
     if f:
         word, end = forecast.scale(f["p"]), day(f["by"], False)
         pages.append(B.gauge(S, IN, handle, "THE ESTIMATE", f["text"], word, f"It rests on {basis}.", f"It will be scored after {end}, whatever the result."))
+    pages += seen[0]
     if a["claim"]:
         said = next((by[i] for i in a["claim_ids"] if by[i]["kind"] == "claim"), by[a["claim_ids"][0]])
         pages.append(B.versus(S, IN, handle, a["claim"], f"{said['by']}, {day(said['day'])}", a["why"][0]["text"], credit(a["why"][0]["ids"])))
@@ -277,9 +278,9 @@ def judged(folder, a, ev, c, now, handle, f=None):
     sure = f"Confidence: {level}. It rests on {basis}."
     if f:
         sure = f"The estimate: {f['text']} is {word[0]}, {word[1]} to {word[2]} in 100. It is a judgement, not a certainty, and will be scored after {end}. {sure}"
-    seen = [by[i] for i in dict.fromkeys([*a["ids"], *(i for x in a["why"] for i in x["ids"])])]
+    rests = [by[i] for i in dict.fromkeys([*a["ids"], *(i for x in a["why"] for i in x["ids"])])]
     write(folder, pages, S, a["judgement"], f"{a['caption']}\n\nAnother explanation: {a['other']}\n\n{sure} Assessment of {day(now)}.",
-          [", ".join(dict.fromkeys(x["root"] for x in seen)) + ". Published or last checked: " + days(x["day"] for x in seen) + "."], c or "pentagon")
+          [", ".join(dict.fromkeys(x["root"] for x in rests)) + ". Published or last checked: " + days(x["day"] for x in rests) + ".", *seen[1]], c or "pentagon")
 
 
 def days(xs):
@@ -450,11 +451,12 @@ def struck(e, folder, now, handle, state):
     word = forecast.scale(p)
     head = f"The US has struck {named(c)}, {n} news sites report."
     base = f"{yes} of {of} earlier US strikes {'was' if yes == 1 else 'were'} answered within a week." if named(c) not in s["alone"] else f"{named(c)} hit back within a week {yes} of {of} times."
-    pages = [B.front(S, "GDELT Project", handle, "US STRIKE", head, f"{day(now)}, {now:%H:%M} UTC", figure=(str(n), "news sites say so within half an hour")), answered(S, handle, s, named(c)),
+    shown, by = scene.now_(S, handle, folder, state, c, c, e.get("since", now), recs, now)
+    pages = [B.front(S, "GDELT Project", handle, "US STRIKE", head, f"{day(now)}, {now:%H:%M} UTC", figure=(str(n), "news sites say so within half an hour")), *shown, answered(S, handle, s, named(c)),
              *([B.gauge(S, IN, handle, "THE ESTIMATE", f"{named(c)} hits back at US forces, a US base or a US partner within a week", word, base, "First estimate. It changes as days pass.")] if of >= 4 else []),
              B.markers(S, IN, handle, BACK, "WHAT TO WATCH", "What would change this estimate", WAYS), *([board(S, handle, c, w, recs, now)] if standing(c, w, recs, now)[1] else [])]
     write(folder, pages, S, head, f"First reports of {day(now)}, {now:%H:%M} UTC. Details often change in the first hours, so we give none that rest on one report.\n\nWhat past cases say: {base} " + ("" if named(c) in s["alone"] else f"{join(s['alone'])} is left out of this count, because it answered every time. ") + f"The chance is set at {word[1]} to {word[2]} in 100.\n\n"
-          "The robot reads the titles of world news day and night. It counts reports, it does not see the event itself.", ["GDELT Project, " + ", ".join(credits(forecast.alike(c, s))) + "."], c)
+          "The robot reads the titles of world news day and night. It counts reports, it does not see the event itself.", ["GDELT Project, " + ", ".join(credits(forecast.alike(c, s))) + ".", *by], c)
 
 
 def gathering(e, folder, now, handle, state):
@@ -505,11 +507,12 @@ def explosion(e, folder, now, handle, state):
     """An explosion on the earthquake list, close to a place where nuclear weapons were tested."""
     S, q, by = P.Size(True), e["quake"], "US Geological Survey"
     at, head = when(q["at"]), f"Explosion listed at {e['place']}."
-    pages = [B.front(S, by, handle, "SEISMIC RECORD", head, f"{day(at)}, {at:%H:%M} UTC", figure=(f"{q['mag']:.1f}", "magnitude, first reading")),
+    shown, more = scene.now_(S, handle, folder, state, e.get("key") or f"explosion-{at:%Y-%m-%d}", "", at, [], now, {"name": up(e["place"]), "lat": q["lat"], "lon": q["lon"]})
+    pages = [B.front(S, by, handle, "SEISMIC RECORD", head, f"{day(at)}, {at:%H:%M} UTC", figure=(f"{q['mag']:.1f}", "magnitude, first reading")), *shown,
              P.text(S, by, handle, "WHAT THE LIST SAYS", f"The US earthquake service calls this event an explosion, not an earthquake. Magnitude {q['mag']:.1f}, {q['place']}.", "Automatic listings are sometimes corrected")]
     if "Korea" in e["place"]:
         pages.append(P.bars(S, by, handle, "EARLIER TESTS THERE", "Magnitude of the six known tests", (("This event", q["mag"]), *KOREA), top=7))
-    write(folder, pages, S, head, f"The US Geological Survey lists an explosion of magnitude {q['mag']:.1f} on {day(at)} at {at:%H:%M} UTC, {q['place']}.\n\nThe list does not say what exploded or who caused it. First readings are often corrected within hours.", [by], "nuclear")
+    write(folder, pages, S, head, f"The US Geological Survey lists an explosion of magnitude {q['mag']:.1f} on {day(at)} at {at:%H:%M} UTC, {q['place']}.\n\nThe list does not say what exploded or who caused it. First readings are often corrected within hours.", [by, *more], "nuclear")
 
 
 def at_once(e, folder, now, handle, state):
@@ -522,7 +525,7 @@ def at_once(e, folder, now, handle, state):
         raise Skip("judged lately")
     recs, w = analyse.load(now), watch.load()
     more = [g for g in leads.recent(recs, now) if g["country"] == e["country"] and g["country"] and g["key"] != e["groups"][0]["key"]]
-    if not look(folder, k, [*e["groups"], *more], recs, w, now, think, handle, state):
+    if not look(folder, k, [*e["groups"], *more], recs, w, now, think, handle, state, e.get("since")):
         raise Skip("does not hold up")
 
 

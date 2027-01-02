@@ -46,10 +46,20 @@ Its chance is the language model's judgement of that evidence, in the words of U
 `outlook` a forecast with its basis · `assess` a judgement on a lead · `signs` what was seen before US strikes, as it stands around one state (at least two signs) · `study` a pattern in past cases ·
 `arms` who was offered US arms · `fleet` a carrier changed seas · `score` how good the forecasts were · `satellite` the newest clear picture of a watched place, labelled, with three dated facts (`data/places.json`).
 Carousels are only made when the owner presses `Make a post` on the desk.
-Every page must be about the event itself: no satellite picture of the place, no file footage, no stock photo of a building. No piece ends with a page about what it does not tell. The limits are in the caption only.
+Every page must be about the event itself: no file footage, no stock photo of a building. Pictures of the event are described under "Pictures of an event". No piece ends with a page about what it does not tell. The limits are in the caption only.
 In reels, longer texts are typed out letter by letter, with quiet computer typing; page changes get a soft sweep (`intel/sounds.py`). No music.
 File footage is switched off since 30 December 2026, because it never shows the event itself. The finder (`intel/footage.py`, DVIDS) is kept but no piece uses it. If the owner wants it back: only clips filmed in the
 30 days before the event by the command that covers the region, always labelled with the filming date. Never strikes, weapons being loaded, people hurt, or other people's clips.
+
+## Pictures of an event (`scene.py`, owner, 2 January 2027; this replaces "no satellite picture of the place")
+For a strike, a jump in reports of fighting, or an explosion at a test site, the robot looks for pictures of it. At most two go into the alert. What comes later makes a piece of its own (`scene-...`): it looks
+again every 6 hours, for photos and video for 7 days, for the satellite for 30 days, and makes at most one such piece a run.
+- The place is the town the reports agree on, and only when at least two different links say that something happened there. "Tehran fires missiles" is a government, not a town. No town, no satellite picture and no open photos.
+- From space: Sentinel-2, the last clear picture from before the event and a clear one from after it, each with its date. The page says it is the area named in the reports. What changed on it is never claimed.
+- Official: video the US military released about the event (DVIDS, needs the DVIDS_KEY secret). It is labelled as its own account.
+- Open: photos and video on Wikimedia Commons, only public domain, CC0 or CC BY, with author and licence on the page and in the caption. The file must name the town, say what happened, and be dated on the day of the event or later.
+- Never: files from news sites, X, Telegram, TikTok or Instagram, people hurt, protests, training, or anything that calls itself generated. The robot goes by the words of a file, it cannot see what is on it. So a piece with such files always
+goes to the owner as a zip with the list `pictures.txt`, also when autopost is on, and the caption says that date and place were not checked.
 
 ## Alerts (`alert.py`)
 Made at once, beside the normal pieces, at most 6 in 24 hours (`alerts_a_day` in `intel.toml`), one per country a day (a new strike always goes out), never the same event twice. In order of importance:

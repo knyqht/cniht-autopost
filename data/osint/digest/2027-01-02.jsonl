@@ -70,3 +70,4 @@
 {"at":"2027-01-02T19:00:40+00:00","bad":{"pentagon-tracker":"no reading: only 1 of 11 places report","ucdp":"no key: UCDP_TOKEN"}}
 {"at":"2027-01-02T19:14:33+00:00","ok":["adsb.lol"],"bad":{"pentagon-tracker":"no reading: only 1 of 11 places report","ucdp":"no key: UCDP_TOKEN"}}
 {"at":"2027-01-02T19:16:04+00:00","ok":["cboe-vix","cia-releases","digitraffic","digitraffic-ports","european-commission","faa-closures","faa-launches","uk-defence","uk-exercises","uk-foreign-office","us-exercises","war.gov-news","war.gov-releases","white-house"],"bad":{"gfw-ships":"no key: GFW_TOKEN","gfw-night-lights":"no key: GFW_TOKEN","pentagon-tracker":"no reading: only 1 of 11 places report","eia-brent":"no key: EIA_API_KEY","ucdp":"no key: UCDP_TOKEN"}}
+{"at":"2027-01-02T19:30:46+00:00","ok":["firms","ioda"],"bad":{"pentagon-tracker":"no reading: only 1 of 11 places report","ucdp":"no key: UCDP_TOKEN"},"moved":[["firms|thermal_cluster|East Africa and Red Sea",1494.0,881.0]]}

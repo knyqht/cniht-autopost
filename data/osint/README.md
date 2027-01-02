@@ -9,3 +9,6 @@ Geopolitical risk index: Dario Caldara and Matteo Iacoviello, matteoiacoviello.c
 Sanctions and contracts, as counts: US Treasury (public domain), UK Sanctions List and UK Contracts Finder (Open Government Licence v3.0), Tenders Electronic Daily of the European Union.
 Internet outages: IODA, Internet Intelligence Lab, Georgia Institute of Technology, used with permission, counted here in hours per country.
 Navigation interference: gpsjam.org, used with permission, changed here into regional shares.
+Reports of armed violence: counted from the GDELT Project, https://www.gdeltproject.org, as separate stories per region. Who did what to whom is never taken from it.
+Deaths in organised violence: Uppsala Conflict Data Program, UCDP Candidate Events Dataset, CC BY 4.0, https://ucdp.uu.se, changed here into totals per region and month. Please cite: Hegre, Croicu, Eck and Högbladh (2020), Introducing the UCDP Candidate Events Dataset, Research & Politics.
+episodes.jsonl: what happened where on which day, by kind and by state, made from the lines here and in data/signals/. Never a person, a unit, a ship or an aircraft.

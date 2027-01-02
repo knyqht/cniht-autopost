@@ -287,17 +287,17 @@ def spoken(c, recs, now):
 READ = {"military_aircraft": "Military aircraft in view", "tanker_aircraft": "Refuelling planes in view", "operator_convergence": "Countries with military aircraft in view at once", "tanker_orbit": "Refuelling planes flying in circles",
         "isr_loiter": "Surveillance planes flying in circles", "squawk_event": "Aircraft sending an emergency code", "gps_jamming": "Share of aircraft with poor satellite navigation", "vessels_moving": "Ships under way", "port_calls": "Port calls",
         "internet_outage": "Hours with an internet outage", "security_closures": "US airspace closures for security", "launch_window": "Airspace closures for rocket launches", "airspace_closure": "Airspace closures", "hazard_warnings": "Warnings to shipping",
-        "venue_busyness": "How busy places near the Pentagon are"}
-BY = {"faa": "US aviation regulator FAA", "digitraffic": "Digitraffic Finland", "ioda": "IODA, Georgia Tech", "copernicus": "Copernicus Sentinel", "earth": "Copernicus Sentinel", "firms": "NASA FIRMS", "nga": "US agency NGA", "pentagon": "pentagonpizzaalert.com"}
+        "venue_busyness": "How busy places near the Pentagon are", "conflict_reports": "Separate press reports of armed violence", "conflict_deaths": "Deaths in organised violence"}
+BY = {"faa": "US aviation regulator FAA", "digitraffic": "Digitraffic Finland", "ioda": "IODA, Georgia Tech", "copernicus": "Copernicus Sentinel", "earth": "Copernicus Sentinel", "firms": "NASA FIRMS", "nga": "US agency NGA", "pentagon": "pentagonpizzaalert.com", "gdelt": "News reports (GDELT Project)", "ucdp": "Uppsala Conflict Data Program"}
 
 
 def measured(e, where, most=8):
-    """The readings that make up one event (queue/event-.../event.json) as evidence: the strongest of each kind. Left out: what has a known doubt, what officials said, markets, and a reading whose value is not stored.
+    """The readings that make up one event (queue/event-.../event.json) as evidence: the strongest of each kind. Left out: what has a known doubt, what officials said, press reports (a count of them is a lead, not a measurement), markets, and a reading whose value is not stored.
     The grade of the event is not passed on: its words are for the owner only."""
     out, seen = [], set()
     for r in sorted(e["readings"], key=lambda r: -abs(r["z_score"])):
         k, got = (r["source"], r["signal_type"]), [s for s in r["signals"] if s.get("observed_value") is not None]
-        if not r["counted"] or r["family"] in ("claim", "market") or k in seen or not got:
+        if not r["counted"] or r["family"] in ("claim", "market", "report") or k in seen or not got:
             continue
         seen.add(k)
         at, by = datetime.fromisoformat(r["at"]).astimezone(timezone.utc), BY.get(r["source"].split("-")[0], r["source"])

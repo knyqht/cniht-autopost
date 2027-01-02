@@ -26,6 +26,7 @@ class Registry:
         d = tomllib.loads(Path(path).read_text("utf8"))
         self.collectors, self.sources, self.env, self.dry = d["collectors"], d["sources"], env, dry
         self.baselines, self.gone = d["baselines"], d.get("gone", {})
+        self.refused = d.get("refused", {})
         if wrong := self.faults():
             raise ValueError("source_registry.toml: " + "; ".join(wrong))
 
@@ -41,6 +42,8 @@ class Registry:
             if s.get("enabled"):
                 if re.search("NOT READ|NOT ALLOWED", s.get("terms", "")):
                     out.append(f"{name}: on, but its terms were not read or do not allow it")
+                if not s.get("attribution"):
+                    out.append(f"{name}: on, but without the credit its cards must show")
                 if "example.org" in s.get("url", "") or any(re.match(r"venue-", str(v.get("id", ""))) for v in s.get("venues", [])):
                     out.append(f"{name}: on, but it still holds placeholders")
         return out

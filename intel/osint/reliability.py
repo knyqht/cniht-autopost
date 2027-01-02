@@ -5,11 +5,11 @@ breaks    days in the last 30 on which its layout could not be read (a fault in 
 together  share of its unusual readings that met another kind of evidence. Shown, and used only upwards: a source that stands alone may simply be first"""
 import re
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from . import store
 
-LEAST_DAYS, LEAST_RUNS, LEAST_ODD = 14, 20, 10
+LEAST_DAYS, LEAST_RUNS, LEAST_ODD, PRIOR = 14, 20, 10, 5
 BROKE = re.compile(r"^no reading: \w*(Error|Exception)$")  # the name of a fault alone; a site that was down gives a sentence
 
 
@@ -46,6 +46,20 @@ def measure(lines, registry):
             row["why"] = "keep" if abs(row["recommended"] - now) < .03 else f"read {row['up']:.0%} of the time, {row['breaks']} days with a broken layout"
         out[s["id"]] = row
     return out
+
+
+def trust(lines, registry, now):
+    """{source: 0 to 1} for sources that did not work on some of the last 30 days. Unlike the recommendation above it is used at once, in correlate.py, and only ever downwards: a source that breaks counts less
+    until it has worked for a while, and one that works counts as the registry says. The middle of a beta distribution that begins with PRIOR good days, so one bad day is no verdict."""
+    good, bad, since = defaultdict(set), defaultdict(set), (now - timedelta(days=30)).isoformat()
+    for x in lines:
+        if x["at"] >= since:
+            for s in x.get("ok", []):
+                good[s].add(x["at"][:10])
+            for s, why in x.get("bad", {}).items():
+                if BROKE.match(why):  # a site that was down says nothing about the readings it gave
+                    bad[s].add(x["at"][:10])
+    return {s: round((PRIOR + len(good[s] - bad[s])) / (PRIOR + len(good[s] | bad[s])), 3) for s in sorted(bad) if any(r["id"] == s and r["enabled"] for r in registry.sources)}
 
 
 def update(data, lines, registry, now):

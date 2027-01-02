@@ -311,3 +311,12 @@ test("the robot is given one step at a time, in the shape of steps.json and unde
   for (let i = 6; i < 16; i++) assert.equal((await ask({ step: "look" })).status, 200);
   assert.equal((await ask({ step: "look" })).status, 429);
 });
+test("a card carries the credit its source asks for, and at most three links to articles, none that names an aircraft or ship", async () => {
+  const links = ["https://a.example/strike-on-depot", "http://b.example/not-safe", "https://c.example/?mmsi=366999999", "https://d.example/2", "https://e.example/3", "https://f.example/4"];
+  runs(run(1, [sig({ source: "gdelt", signal_type: "conflict_reports", family: "report", unit: "separate stories in 3 h", attributes: { sites: 9, kinds: { air_strike: 4 }, links } })]));
+  const [r] = (await get("signals")).body.evidence;
+  assert.match(r.credit, /GDELT Project, https:\/\/www\.gdeltproject\.org/);
+  assert.deepEqual(r.links, ["https://a.example/strike-on-depot", "https://d.example/2", "https://e.example/3"]);
+  const html = readFileSync(new URL("../situation.html", import.meta.url), "utf8");
+  assert.ok(html.split("credit(r)").length > 2 && html.includes("credit(s)"), "shown beside an event, in the feed and in the provenance box");
+});

@@ -9,7 +9,7 @@ from math import cos, hypot, radians
 from statistics import median
 from urllib.parse import urlparse
 
-from . import analyse, blocked, forecast, leads, unit, watch
+from . import analyse, blocked, calls, forecast, leads, unit, watch
 from .statement import data, force_series, slug, topic
 
 FRESH, STRONG, MANY = timedelta(hours=12), 4.0, 12  # MANY: sites that carry one lead about the Pentagon, the CIA or another US service
@@ -107,6 +107,9 @@ def find(recs, state, now, a_day):
                 about = re.compile(rf"-({re.escape(e.get('topic') or e['key'])}|{re.escape(e['key'])})-20\d\d-")
                 same = [n for n in today if about.search(n) and (f is not struck or "-strike-" in n)]  # one alert per country a day; a strike always goes out
                 if not same and state["tries"].get(name, 0) < 3:
+                    if e.get("make") is unit.at_once and calls.free(state, now) < calls.PIECE:  # it is not given up: the next run looks again
+                        print("alert waits, too few calls of the language model are free:", name)
+                        continue
                     return name, e
         except Exception as x:  # one broken reading must not hide the others
             print("alert check broke:", f.__name__, type(x).__name__, x)

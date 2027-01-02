@@ -34,6 +34,8 @@ A language model behind the desk weighs the evidence (`assess` in `desk/worker.j
 - Confidence follows a fixed rule: high from four sources and three kinds of evidence, otherwise moderate. Low never goes out.
 - The piece also gives the best other explanation and three things to watch.
 
+Of the 16 calls a day, which begin anew at 05:30 India time, four are kept for each normal piece still to come (`calls.py`, owner, 2 January 2027). Alerts that need the language model, and the mind, only get what is over; they wait and are not given up.
+
 ## Forecasts (`forecast.py`)
 Only questions that the robot can settle from its own readings, with a chance counted from past cases (`data/studies/strikes.json`), in the words US intelligence uses for chances, and a last day.
 A forecast is never changed once made. It is settled by two readings in a row; if less than 60% of the news of that time was read it is void, never a "no". After every five a piece shows how good they were, also the wrong ones.

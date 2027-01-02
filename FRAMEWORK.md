@@ -217,7 +217,7 @@ if (path === "assess" && method === "POST" && !owner) {
 | Ledger of incidents (`data/incidents.jsonl`) | built and tested with invented incidents, empty: UCDP fills it once it is on. Until then every base rate is "unknown" |
 | Leaving the shadow | the rule stands in `SHADOW.md`. It is the owner's decision and has not been made |
 | `WEIGHT`, `MARGIN` | set by judgement, not measured |
-| Limit | a thought costs 4 calls, and an assessment 2 to 6, out of 16 a day. `think_a_day = 1` leaves 12 to the pieces |
+| Limit | a thought costs 4 calls, and an assessment 2 to 6, out of 16 a day. `intel/calls.py` keeps 4 for each normal piece still to come that day; alerts that need the model, and the mind, get what is over |
 
 **Known fault, still open.** The US strikes on Iran never made a strike alert. `forecast.struck` wants 30% of the news of the four days before to have been read, and news reading had only begun on 31 December (coverage was 21 to 23%). Replaying the stored readings, with the last one repeated for two more days, still gives nothing: the 3-site count of 1 January then passes for an earlier strike. So this strike will stay missing from `strikes.json` unless it is added by hand.
 

@@ -18,7 +18,25 @@ GH = "https://api.github.com"
 
 
 class PublishError(RuntimeError):
-    pass
+    """`code`: what Instagram answered, as numbers only. Its own words may quote the key or the account, and logs of this repo are public."""
+    def __init__(self, text="", code=""):
+        super().__init__(text)
+        self.code = code
+
+
+MEANS = {190: "the key IG_ACCESS_TOKEN is no longer valid", 10: "a permission is missing", 100: "the account, the post or a field is not known to this key",
+         1: "a fault at Instagram", 2: "a fault at Instagram", **dict.fromkeys((4, 17, 32, 613), "too many requests"), **dict.fromkeys(range(200, 300), "a permission is missing")}
+
+
+def numbers(status, error):
+    """The status and codes of a refused call, with what the code stands for."""
+    got = {k: error[k] for k in ("code", "error_subcode") if isinstance(error, dict) and type(error.get(k)) is int}
+    return ", ".join([f"status {status}", *(f"{k.removeprefix('error_')} {v}" for k, v in got.items())]) + (f" ({MEANS[got['code']]})" if got.get("code") in MEANS else "")
+
+
+def reason(e):
+    """What went wrong, safe for a public log."""
+    return f"{type(e).__name__}, {e.code}" if isinstance(e, PublishError) and e.code else type(e).__name__
 
 
 class Instagram:
@@ -33,7 +51,7 @@ class Instagram:
         r = requests.request(method, f"{self.base}/{path}", params=params, timeout=60)
         data = r.json() if r.content else {}
         if r.status_code >= 400 or "error" in data:
-            raise PublishError(f"{method} {path}: {data.get('error', r.text)}")
+            raise PublishError(f"{method} {path}: {data.get('error', r.text)}", numbers(r.status_code, data.get("error")))
         return data
 
     def _wait(self, cid, timeout=600):

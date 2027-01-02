@@ -36,9 +36,9 @@ def texts():
     out = []
     for n in nodes:
         x0, y0, x1, y1 = map(int, re.findall(r"-?\d+", n.get("bounds")))
-        for t in (n.get("text"), n.get("content-desc")):
+        for t in (n.get("text"), n.get("content-desc"), "a field to type in" if n.get("class", "").endswith("EditText") else ""):
             if t and x1 > x0 and y1 > y0:
-                out.append((t, (x0 + x1) // 2, (y0 + y1) // 2))
+                out.append((t.strip(), (x0 + x1) // 2, (y0 + y1) // 2))
     return out
 
 
@@ -56,11 +56,16 @@ def find(what, wait=40):
         time.sleep(1)
 
 
-def tap(what, wait=40, last=False):
-    hit = find(what, wait)
-    if last:  # a tab has the same word as a headline: the lowest one is the tab
-        hit = max((t for t in texts() if re.search(what, t[0])), key=lambda t: t[2])
-    sh(f"input tap {hit[1]} {hit[2]}")
+def tap(what, wait=40):
+    _, x, y = find(what, wait)
+    sh(f"input tap {x} {y}")
+    time.sleep(1.5)
+
+
+def tab(name):
+    """One of the five tabs, by its place: an old WebView tells a screen reader of the bar, but not of the buttons in it."""
+    _, x, y = find("^Screens$")
+    sh(f"input tap {2 * x * (2 * ['Now', 'Watchlist', 'Forecasts', 'Reels', 'Settings'].index(name) + 1) // 10} {y}")
     time.sleep(1.5)
 
 
@@ -105,8 +110,8 @@ def main():
         tap("^Allow$")
     check("Turn on notifications" not in str(texts()), "notifications are on")
 
-    tap("^Watchlist$", last=True)
-    tap("Find a country")
+    tab("Watchlist")
+    tap("a field to type in")
     sh("input text iran")
     tap("^Iran")
     find("News sites that report armed force here")
@@ -118,13 +123,13 @@ def main():
     find("You watch")
     shot("4-watchlist")
 
-    tap("^Forecasts$", last=True)
+    tab("Forecasts")
     find("These are estimates, not facts")
     shot("5-forecasts")
-    tap("^Settings$", last=True)
+    tab("Settings")
     find("Morning briefing")
     shot("6-settings")
-    tap("^Reels$", last=True)
+    tab("Reels")
     tap("^Save to gallery$")
     until(lambda: "Copy caption" in str(texts()), "a reel was fetched")
     shot("7-reels")

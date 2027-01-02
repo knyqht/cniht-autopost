@@ -255,10 +255,14 @@
   {
    "at": "2027-01-02T14:55:11+00:00",
    "text": "Handed over satellite-suez-2027-01-02"
+  },
+  {
+   "at": "2027-01-02T17:50:40+00:00",
+   "text": "Read the official lists: nothing changed"
   }
  ],
  "ahead": {
-  "at": "2027-01-02T16:56:10+00:00",
+  "at": "2027-01-02T17:50:40+00:00",
   "timezone": "Asia/Kolkata",
   "post_at": [
    "07:30",
@@ -281,5 +285,10 @@
    "satellite"
   ],
   "asked": []
+ },
+ "calls": {
+  "day": "2027-01-02",
+  "made": 0,
+  "kept": 0
  }
 }

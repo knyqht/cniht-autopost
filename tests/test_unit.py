@@ -43,7 +43,9 @@ class Find(unittest.TestCase):
     def test_who_hit_whom(self):
         for t, want in (("US strikes Cuban drone sites in Havana", "us>cuba"), ("Iran fires missiles at US base in Qatar", "iran>us"), ("Iran retaliates with missile barrage on US bases in Iraq", "iran>us"),
                         ("US could strike Cuba within days", None), ("Trump threatens to strike Cuba", None), ("Israel strikes Iran as US watches", None), ("Rockets hit US troops in Iraq", None),
-                        ("US launches trade talks with China", None), ("Cuban missile crisis anniversary: how the US attacked Cuba", None)):
+                        ("US launches trade talks with China", None), ("Cuban missile crisis anniversary: how the US attacked Cuba", None),
+                        ("Trump announces joint strikes with Israel against Iran, renewing conflict", "us>iran"), ("Trump announces joint strikes with Israel", None), ("US launches strikes alongside its ally Israel", None),
+                        ("US strikes Israel", "us>israel"), ("US launches new strikes in war with Iran", "us>iran")):
             got = leads.deeds([(f"s{i}.com", t, "u") for i in range(3)])
             self.assertEqual(list(got), [want] if want else [], t)
         self.assertEqual(leads.deeds([("a.com", "US strikes Cuba", "u")] * 9), {})  # one site is one voice

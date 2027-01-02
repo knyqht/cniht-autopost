@@ -147,12 +147,16 @@ def rules(called):
     return hit, back
 
 
+PARTNER = re.compile(rf"(?<!\bwar )(?<!\bconflict )\b(with|alongside|joined by|backed by) (the |its |ally )*({'|'.join(p for p, _ in STATES.values())})\b", re.I)
+
+
 def deeds(rows, least=3):
     """{"us>cuba": 12, "iran>us": 5}: how many separate sites say in a title that this happened, without a "may", a "warns" or a "plans"."""
     seen = defaultdict(set)
     for site, t, _ in rows:
         if MAYBE.search(t):
             continue
+        ours = PARTNER.sub(" ", t)  # "strikes with Israel against Iran": Israel strikes too, it is not the one hit
         for c in STATES:
             if not names(c).search(t):
                 continue
@@ -160,7 +164,7 @@ def deeds(rows, least=3):
             alone = lambda m: m and states(m[0]) == [c]  # no other state between the two, or that one is the one acting or being hit
             if alone(back.search(t)):
                 seen[f"{c}>us"].add(site)
-            elif alone(hit.search(t)) and not AIMED.search(t) and re.search(r"\b(US|United States|Americans?|Pentagon|Trump|Hegseth)\b", t):  # not the word "us"
+            elif alone(hit.search(ours)) and not AIMED.search(t) and re.search(r"\b(US|United States|Americans?|Pentagon|Trump|Hegseth)\b", t):  # not the word "us"
                 seen[f"us>{c}"].add(site)
     return {k: len(v) for k, v in sorted(seen.items(), key=lambda x: -len(x[1])) if len(v) >= least}
 

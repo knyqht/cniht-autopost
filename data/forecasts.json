@@ -38,20 +38,6 @@
   "settled": "2027-01-01T23:52+00:00",
   "how": "Reported by several news sites in two readings"
  },
- "back-israel-2027-01-02-7": {
-  "kind": "back",
-  "case": "israel-2027-01-02",
-  "country": "israel",
-  "p": 0.11,
-  "yes": 0,
-  "of": 7,
-  "held": 0,
-  "within": 7,
-  "by": "2027-01-09T23:59:00+00:00",
-  "text": "Israel hits back at US forces, a US base or a US partner by 9 January 2027",
-  "asked": "2027-01-02T02:32+00:00",
-  "outcome": null
- },
  "ban-cuba-a0001-27": {
   "kind": "ban",
   "country": "cuba",

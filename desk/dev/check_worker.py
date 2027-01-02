@@ -21,7 +21,7 @@ new = lambda: secrets.token_hex(16)
 order = lambda state="reserve", kind="", key=None: {"json": {"key": key or base64.b64encode(secrets.token_bytes(32)).decode(), "state": state, "kind": kind}}
 for name, who in {"no sign-in": {"x-test-as": "nobody"}, "an address not on the list": {"x-test-as": "stranger@example.test"}, "a sign-in without an address": {"x-test-as": ""},
                   "a wrong robot key": {"x-robot-key": "guess"}, "an empty robot key": {"x-robot-key": ""}, "a robot key without the sign-in": ROBOT | {"x-test-as": "nobody"}}.items():
-    ask(403, f"{name} is refused", "GET", "items", who)
+    ask(401, f"{name} is refused", "GET", "items", who)
 r, j, j2 = new(), new(), new()
 wakes = lambda: requests.get(URL.replace("/api/", "/_wake"), timeout=30).json()["n"]
 refuse = lambda yes: requests.put(URL.replace("/api/", "/_wake"), data=b"refuse" if yes else b"", timeout=30)
@@ -48,7 +48,7 @@ if ask(200, "its file is still whole", "GET", f"items/{r}/in/0/0").content != b"
     bad.append("the reserve's file changed")
 ask(404, "the robot cannot use the finder", "POST", "find", ROBOT, json={"idea": "x", "reserve": []})
 ask(404, "the robot cannot have pictures looked at", "POST", "look", ROBOT, json={"image": "AAAA"})
-ask(403, "a stranger cannot use the finder", "POST", "find", {"x-test-as": "stranger@example.test"}, json={"idea": "x", "reserve": []})
+ask(401, "a stranger cannot use the finder", "POST", "find", {"x-test-as": "stranger@example.test"}, json={"idea": "x", "reserve": []})
 ask(403, "another website cannot use the finder", "POST", "find", headers={"sec-fetch-site": "cross-site"}, json={"idea": "x", "reserve": []})
 ask(400, "an address in place of a picture is refused", "POST", "look", json={"image": "https://example.test/x.jpg"})
 ask(413, "a reserve that is too long to read is refused", "POST", "find", json={"idea": "x", "reserve": ["x" * 400000]})
@@ -116,7 +116,7 @@ for i, f in ((r, "in"), (j, "out")):
     ask(404, "the files are gone", "GET", f"items/{i}/{f}/0/0")
 weigh = lambda want, what, last="x", who=ROBOT, **k: ask(want, what, "POST", "assess", who, json={"messages": [{"role": "user", "content": last}]} | k)
 weigh(404, "the page cannot ask for an assessment", who=OWNER)
-weigh(403, "a stranger cannot ask for one", who={"x-test-as": "stranger@example.test"})
+weigh(401, "a stranger cannot ask for one", who={"x-test-as": "stranger@example.test"})
 weigh(413, "evidence that is too long is refused", "x" * 60000)
 for last, model in (("x", "gpt-oss"), ("object", "gpt-oss"), ("silent", "gemma")):
     if model not in json.loads(weigh(200, f"the robot gets an assessment: {last}", last).json()["text"])["judgement"]:
@@ -129,7 +129,9 @@ got = ask(200, "the page gets the dashboard", "GET", "robot").json()
 if not all(got[k] for k in ("signals", "state", "watch", "forecasts", "runs")) or got["calls"] != 16 or "never passed on" in json.dumps(got):
     bad.append("the dashboard is incomplete")
 ask(404, "the robot has no dashboard", "GET", "robot", ROBOT)
-ask(403, "a stranger cannot see the dashboard", "GET", "robot", {"x-test-as": "stranger@example.test"})
+ask(404, "the robot has no situation room", "GET", "situation/summary", ROBOT)
+ask(401, "a stranger has none either", "GET", "situation/summary", {"x-test-as": "stranger@example.test"})
+ask(401, "a stranger cannot see the dashboard", "GET", "robot", {"x-test-as": "stranger@example.test"})
 weigh(429, "no more than sixteen a day")
 ask(404, "odd addresses lead nowhere", "GET", "items/../../m:x")
 print("all good" if not bad else f"FAILED: {bad}")

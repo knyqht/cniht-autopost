@@ -3,6 +3,8 @@
 // A reserve stays until the owner wipes it. Everything else carries an end date, after which Cloudflare removes it by itself.
 import PAGE from "./index.html";
 import FONT from "../intel/fonts/ChakraPetch-Bold.ttf";
+import SITUATION from "./situation.html";
+import { situation } from "./situation.js";
 
 const DAY = 86400, HOUR = 3600;
 const KEEP = { reserve: 0, job: 2 * DAY, failed: 2 * DAY, ready: 3 * DAY }; // the longest anything may stay; 0 is until it is wiped
@@ -34,6 +36,7 @@ const DATA = "https://raw.githubusercontent.com/knyqht/cniht-autopost/main/data/
 const RUNS = "https://api.github.com/repos/knyqht/cniht-autopost/actions/workflows/intel.yml/runs?per_page=12";
 const ROBOT = "https://api.github.com/repos/knyqht/cniht-autopost/actions/workflows/desk.yml/dispatches";
 const COLLECT = "https://api.github.com/repos/knyqht/cniht-autopost/actions/workflows/osint.yml/dispatches";
+const EVENTS = "https://api.github.com/repos/knyqht/cniht-autopost/actions/workflows/room.yml/dispatches";
 const SAFE = {
   "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": "DENY",
   "strict-transport-security": "max-age=31536000", "x-robots-tag": "noindex", "permissions-policy": "camera=(), microphone=(), geolocation=()",
@@ -120,11 +123,17 @@ async function weigh(env, messages, name, properties) {
   return write(env, messages, name, properties);
 }
 
+// The end of a growing file. GitHub refuses an end longer than the file (416), as in the first days of a month: then all of it.
+async function end(url, size, more) {
+  const r = await fetch(url, { headers: { range: `bytes=-${size}`, "accept-encoding": "identity" }, ...more });
+  return r.status === 416 ? fetch(url, more) : r;
+}
+
 // The robot's newest public reading, for the check on the page.
 async function latest(env) {
   const d = new Date(), names = [0, 1].map(back => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - back, 1)).toISOString().slice(0, 7));
   for (const n of names) {
-    const r = await fetch(`${env.READINGS || READINGS}${n}.jsonl`, { headers: { range: "bytes=-120000", "accept-encoding": "identity" } });
+    const r = await end(`${env.READINGS || READINGS}${n}.jsonl`, 120000);
     if (!r.ok) continue;
     const line = (await r.text()).trimEnd().split("\n").pop();
     try {
@@ -139,8 +148,8 @@ async function latest(env) {
 // What the robot has written down in public, for the dashboard. The page reads it itself: here it is only passed on. What could not be fetched is null, never empty.
 async function robot(env) {
   const get = async (url, headers = {}) => { try { const r = await fetch(url, { headers, signal: AbortSignal.timeout(8000) }); return r.ok ? await r.text() : null; } catch { return null; } };
-  const file = (name, headers) => get((env.DATA || DATA) + name, headers), d = new Date();
-  const month = back => file(`signals/${new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - back, 1)).toISOString().slice(0, 7)}.jsonl`, { range: "bytes=-300000", "accept-encoding": "identity" });
+  const file = name => get((env.DATA || DATA) + name), d = new Date();
+  const month = async back => { try { const r = await end(`${env.DATA || DATA}signals/${new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - back, 1)).toISOString().slice(0, 7)}.jsonl`, 300000, { signal: AbortSignal.timeout(8000) }); return r.ok ? await r.text() : null; } catch { return null; } };
   const lately = async () => { // the page shows 24 hours, which reach into the month before only on the first two days
     const both = (await Promise.all(d.getUTCDate() < 3 ? [month(1), month(0)] : [month(0)])).filter(x => x !== null);
     return both.length ? both.join("\n") : null;
@@ -155,10 +164,10 @@ async function robot(env) {
 }
 
 // Starts the robot at once. It is told nothing about the item, because its log is public. If this fails, the timer in desk.yml still finds the job.
-async function wake(env, url = env.ROBOT || ROBOT) {
+async function wake(env, url = env.ROBOT || ROBOT, inputs) { // inputs: only for room.yml, and only what data/osint/ shows in public already
   if (!env.WAKE_TOKEN) return false;
   try {
-    const r = await fetch(url, { method: "POST", signal: AbortSignal.timeout(8000), body: JSON.stringify({ ref: "main" }),
+    const r = await fetch(url, { method: "POST", signal: AbortSignal.timeout(8000), body: JSON.stringify({ ref: "main", inputs }),
       headers: { authorization: `Bearer ${env.WAKE_TOKEN}`, accept: "application/vnd.github+json", "content-type": "application/json", "user-agent": "desk", "x-github-api-version": "2022-11-28" } });
     return r.ok;
   } catch { return false; }
@@ -170,6 +179,7 @@ async function api(request, env, role, path) {
   if (method !== "GET" && !["same-origin", null].includes(request.headers.get("sec-fetch-site"))) stop(403, "Not from this page.");
   if (path === "latest" && method === "GET") return json(await latest(env));
   if (path === "robot" && method === "GET" && owner) return json(await robot(env));
+  if (path.startsWith("situation/") && owner) return situation(request, env, path.slice(10), SAFE, inputs => wake(env, env.EVENTS || EVENTS, inputs)); // see situation.js
   if (path === "items" && method === "GET") {
     return json((await names(env, "m:")).map(k => ({ id: k.name.slice(2), ...k.metadata })).filter(m => alive(m) && (owner || m.state === "job")).sort((a, b) => b.made - a.made));
   }
@@ -283,14 +293,15 @@ export default {
   async fetch(request, env, ctx) {
     try {
       const role = await who(request, env, ctx);
-      if (!role) return new Response("Not signed in.", { status: 403, headers: SAFE });
       const { pathname } = new URL(request.url);
+      if (!role) return new Response("Not signed in.", { status: pathname.startsWith("/api/") ? 401 : 403, headers: SAFE });
       if (pathname.startsWith("/api/")) return await api(request, env, role, pathname.slice(5));
       if (pathname === "/font" && request.method === "GET") return new Response(FONT, { headers: { ...SAFE, "content-type": "font/ttf" } });
-      if (pathname !== "/" || request.method !== "GET") return new Response("Not found.", { status: 404, headers: SAFE });
+      const page = { "/": PAGE, "/situation": SITUATION }[pathname];
+      if (!page || request.method !== "GET") return new Response("Not found.", { status: 404, headers: SAFE });
       const nonce = b64(crypto.getRandomValues(new Uint8Array(16)));
-      return new Response(PAGE.replaceAll("__NONCE__", nonce), { headers: { ...SAFE, "content-type": "text/html; charset=utf-8", "content-security-policy":
-        `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src blob:; font-src 'self'; media-src blob:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'` } });
+      return new Response(page.replaceAll("__NONCE__", nonce), { headers: { ...SAFE, "content-type": "text/html; charset=utf-8", "content-security-policy":
+        `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src blob:${pathname === "/" ? "" : " 'self'"}; font-src 'self'; media-src blob:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'` } });
     } catch (e) {
       return json({ error: e.status ? e.message : "The store did not answer. It may be full for today; try again later." }, e.status || 503);
     }

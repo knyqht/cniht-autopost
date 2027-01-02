@@ -57,7 +57,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/_worker.js":
             code = (HERE.parent / "worker.js").read_text("utf8").replace('import PAGE from "./index.html";', 'const PAGE = await (await fetch("/_page")).text();')
             code = code.replace('import FONT from "../intel/fonts/ChakraPetch-Bold.ttf";', 'const FONT = await (await fetch("/_font")).arrayBuffer();')
+            code = code.replace('import SITUATION from "./situation.html";', 'const SITUATION = await (await fetch("/_situation")).text();')
             return self.reply(200, {"content-type": "text/javascript", "cache-control": "no-store"}, code.encode())
+        if path == "/_situation":
+            return self.reply(200, {"content-type": "text/plain; charset=utf-8", "cache-control": "no-store"}, (HERE.parent / "situation.html").read_bytes())
+        if path in ("/situation.js", "/rules.json"):
+            return self.reply(200, {"content-type": "text/javascript" if path.endswith(".js") else "application/json", "cache-control": "no-store"}, (HERE.parent / path[1:]).read_bytes())
         if path.startswith("/_readings/"):
             f = ROOT / "data" / "signals" / Path(path).name
             return self.reply(200, {}, f.read_bytes()) if f.exists() else self.reply(404, {}, b"")

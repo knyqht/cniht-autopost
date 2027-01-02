@@ -1,6 +1,6 @@
 {
- "at":"2027-01-02T19:45:40+00:00",
- "seconds":0.8,
+ "at":"2027-01-02T19:59:24+00:00",
+ "seconds":0.2,
  "sources":{
   "adsb.lol":{
    "kinds":{
@@ -144,7 +144,7 @@
    "status":"ok: 0 signals"
   },
   "pentagon-tracker":{
-   "failed":46,
+   "failed":47,
    "kinds":{},
    "ok":null,
    "since":"2027-01-01T06:00:44+00:00",

@@ -1,17 +1,17 @@
 {
- "at":"2027-01-02T07:30:42+00:00",
- "seconds":4.9,
+ "at":"2027-01-02T07:45:48+00:00",
+ "seconds":2.1,
  "sources":{
   "adsb.lol":{
    "kinds":{
-    "military_aircraft":"2027-01-02T07:15:44+00:00",
-    "operator_convergence":"2027-01-02T07:15:44+00:00",
-    "squawk_event":"2027-01-02T07:15:44+00:00",
-    "tanker_aircraft":"2027-01-02T07:15:44+00:00"
+    "military_aircraft":"2027-01-02T07:45:48+00:00",
+    "operator_convergence":"2027-01-02T07:45:48+00:00",
+    "squawk_event":"2027-01-02T07:45:48+00:00",
+    "tanker_aircraft":"2027-01-02T07:45:48+00:00"
    },
-   "ok":"2027-01-02T07:15:44+00:00",
+   "ok":"2027-01-02T07:45:48+00:00",
    "since":"2027-01-01T06:00:44+00:00",
-   "status":"ok: 44 signals"
+   "status":"ok: 43 signals"
   },
   "cia-releases":{
    "kinds":{},
@@ -109,9 +109,9 @@
   },
   "ioda":{
    "kinds":{
-    "internet_outage":"2027-01-02T07:00:37+00:00"
+    "internet_outage":"2027-01-02T07:45:48+00:00"
    },
-   "ok":"2027-01-02T07:00:37+00:00",
+   "ok":"2027-01-02T07:45:48+00:00",
    "since":"2027-01-02T05:08:19+00:00",
    "status":"ok: 16 signals"
   },

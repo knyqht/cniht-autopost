@@ -108,6 +108,12 @@
    "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/study-back-13.zip",
    "kind": "reel",
    "first": "After a US strike, Iran hits back. Most other states do not."
+  },
+  "satellite-suez-2027-01-02": {
+   "at": "2027-01-02T14:55:11+00:00",
+   "zip": "https://github.com/knyqht/cniht-autopost/releases/download/posts/satellite-suez-2027-01-02.zip",
+   "kind": "reel",
+   "first": "Suez Canal, seen from space on 2 January 2027."
   }
  },
  "tries": {
@@ -119,7 +125,7 @@
   "alert-assess-cuba-2027-01-02": 3,
   "alert-assess-iran-2027-01-02": 3
  },
- "last_day": "2027-01-02 13:30",
+ "last_day": "2027-01-02 19:30",
  "last_report": "",
  "judged": {
   "iran": "2027-01-02T01:25+00:00",
@@ -237,10 +243,22 @@
   {
    "at": "2027-01-02T10:57:01+00:00",
    "text": "Read the official lists: nothing changed"
+  },
+  {
+   "at": "2027-01-02T13:59:06+00:00",
+   "text": "Read the official lists: nothing changed"
+  },
+  {
+   "at": "2027-01-02T14:55:11+00:00",
+   "text": "Passed over first: outlook: no new forecast; assess broke: RuntimeError; signs: no state with new signs; fleet: no carrier changed seas; score: too few settled forecasts; arms: an arms piece went out lately; study: no new study"
+  },
+  {
+   "at": "2027-01-02T14:55:11+00:00",
+   "text": "Handed over satellite-suez-2027-01-02"
   }
  ],
  "ahead": {
-  "at": "2027-01-02T11:52:12+00:00",
+  "at": "2027-01-02T16:56:10+00:00",
   "timezone": "Asia/Kolkata",
   "post_at": [
    "07:30",
@@ -248,7 +266,7 @@
    "19:30"
   ],
   "alerts_a_day": 6,
-  "live": false,
+  "live": true,
   "due": null,
   "queue": [],
   "ordered": [],

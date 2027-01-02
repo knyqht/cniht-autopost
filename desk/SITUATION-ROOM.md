@@ -1,5 +1,5 @@
 # The situation room
-`/situation` on the desk: what the robot collects, links, alerts on and makes. It reads what the robot wrote down in public and writes nothing. Two buttons start a workflow on GitHub. Status 2 January 2027: phases 0 to 5 are built, not deployed.
+`/situation` on the desk: what the robot collects, links, alerts on and makes. It reads what the robot wrote down in public and writes nothing. Two buttons start a workflow on GitHub. Status 2 January 2027: phases 0 to 5 are built and deployed (17:01 UTC). Steps 3 and 4 under "To deploy" are still open.
 It is a page of its own because the desk's tab holds opened media and wipes itself after 30 idle minutes.
 
 ## Two views

@@ -209,10 +209,10 @@ if (path === "assess" && method === "POST" && !owner) {
 | | State |
 |---|---|
 | Collecting, baselines, linking, assessments, forecasts, alerts, desk | running |
-| Situation room | built; its own notes say not deployed yet |
+| Situation room | deployed on 2 January 2027; its two buttons have not been tried on the real page yet |
 | Events from `osint/` | none yet. Collecting began on 1 January and a normal needs 14 earlier days, so the first can come around 15 January |
 | Forecast record | 2 settled, Brier 0.26, about a coin toss. Two cases say nothing either way |
-| `mind.py` | tested with scripted models and with forged, silent and gullible ones (`tests/test_redteam.py`). **No real model has run it**, so how well it thinks is unknown. It needs the new `desk/worker.js` deployed; until then it says "the desk does not know the steps yet" |
+| `mind.py` | tested with scripted models and with forged, silent and gullible ones (`tests/test_redteam.py`). **No real model has run it**, so how well it thinks is unknown. The `desk/worker.js` it needs was deployed on 2 January 2027 |
 | Press reports of violence (`conflict_reports`) | built and read once live, but off: GDELT took its terms page down on or before 2 January 2027. Both switch themselves on: GDELT at `terms_confirmed`, UCDP at its key `UCDP_TOKEN` |
 | Ledger of incidents (`data/incidents.jsonl`) | built and tested with invented incidents, empty: UCDP fills it once it is on. Until then every base rate is "unknown" |
 | Leaving the shadow | the rule stands in `SHADOW.md`. It is the owner's decision and has not been made |
@@ -225,7 +225,7 @@ if (path === "assess" && method === "POST" && !owner) {
 
 ## 8. The way forward, in order
 
-1. **Connect.** Done in code. Left: deploy the worker (`cd desk && npx wrangler deploy`).
+1. **Connect.** Done: the worker was deployed on 2 January 2027.
 2. **Shadow.** Running with `intel.yml` from the first linked event on, around 15 January.
 3. **Guard.** Before a strike alert or an assessment goes out, think about it first: unless the thought `leads`, hold it back. This is the step that would have stopped the Israel piece.
 4. **Learn.** After about 20 settled expectations of leaders and of rivals, compare them in `reflect()`. If leaders do not come true clearly more often, change the prompts or weights and begin again.

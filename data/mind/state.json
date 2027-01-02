@@ -1,17 +1,26 @@
 {
- "at":"2027-01-02T10:20:15+00:00",
+ "at":"2027-01-02T10:57:03+00:00",
  "broke":false,
  "record":{
+  "buckets":{},
   "leader":{
    "brier":null,
    "of":0,
    "true":0
   },
   "misses":[],
+  "owner":[],
   "rivals":{
    "brier":null,
    "of":0,
    "true":0
+  },
+  "shadow":{
+   "brier":null,
+   "brier_of_base_rate":null,
+   "cycles":0,
+   "gate_failures":{},
+   "scored":0
   }
  },
  "said":"no event with two kinds of evidence"

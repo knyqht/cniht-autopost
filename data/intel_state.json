@@ -233,10 +233,14 @@
   {
    "at": "2027-01-02T08:29:11+00:00",
    "text": "Handed over study-back-13"
+  },
+  {
+   "at": "2027-01-02T10:57:01+00:00",
+   "text": "Read the official lists: nothing changed"
   }
  ],
  "ahead": {
-  "at": "2027-01-02T10:20:14+00:00",
+  "at": "2027-01-02T10:57:01+00:00",
   "timezone": "Asia/Kolkata",
   "post_at": [
    "07:30",
@@ -244,7 +248,7 @@
    "19:30"
   ],
   "alerts_a_day": 6,
-  "live": true,
+  "live": false,
   "due": null,
   "queue": [],
   "ordered": [],

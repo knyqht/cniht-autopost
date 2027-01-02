@@ -35,7 +35,7 @@ class Case(unittest.TestCase):
     def answer(self, method, url, headers=None, **k):
         """The network."""
         self.calls.append(url)
-        r = mock.Mock(status_code=403 if self.down else 200, headers={}, content=b"")
+        r = mock.Mock(status_code=self.down or 200, headers={}, content=b"")
         if "gdeltproject.org/gdeltv2/lastupdate" in url:
             r.content = f"1 x http://data.gdeltproject.org/gdeltv2/{datetime.now(timezone.utc):%Y%m%d%H%M%S}{'.translation' if 'translation' in url else ''}.export.CSV.zip".encode()
         elif url.endswith(".zip"):
@@ -78,7 +78,7 @@ class Everything(Case):
                 self.assertEqual(ledger.file(self.dir).exists(), token, "its incidents reach the ledger by themselves")
                 # the same with sites that refuse, from the beginning
                 self.setUp()
-                self.down, reg = True, self.registry(flag, token)
+                self.down, reg = 503, self.registry(flag, token)  # an answer that other calls do repeat
                 beat = self.run_(reg)
                 self.assertEqual({k: (x["ok"], x["failed"]) for k, x in beat.items()}, {k: (None, 1) for k in want})
                 for k in want:

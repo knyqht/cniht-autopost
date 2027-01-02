@@ -46,7 +46,8 @@ class Writing(Folder):
                              ({"actors": ["us", "Invented Person"]}, "actor"), ({"actors": ["Forces of Invented Person"]}, "actor"), ({"actors": None}, "actor"), ({"by": "iraq"}, "actor"), ({"commander": "x"}, "no place here"),
                              ({"type": "scandal"}, "unknown"), ({"region": "Atlantis"}, "unknown"), ({"verification": "sure"}, "unknown"), ({"sources": [src | {"verified": False}]}, "no verified source"),
                              ({"sources": [src | {"source": "war.gov-news"}]}, "claim"), ({"location_geo": "a house in an invented street"}, "place"), ({"location_geo": [26.5, 560]}, "position"),
-                             ({"location_geo": [26.5, 56.2], "date": "2027-01-08"}, "too new"), ({"notes": "seen from USS Invented"}, "ship"), ({"first_signal_ts": "yesterday"}, "first signal")):
+                             ({"location_geo": [26.5, 56.2], "date": "2027-01-08"}, "too new"), ({"notes": "seen from USS Invented"}, "ship"), ({"first_signal_ts": "yesterday"}, "first signal"),
+                             ({"sources": [src | {"ids": [{"mmsi": 1}]}]}, "no place here"), ({"location_geo": {"lat": 1}}, "place"), ({"region": ["Europe"]}, "unknown")):
             with self.assertRaisesRegex(ValueError, want, msg=change) as e:
                 ledger.verify_incident(good | change)
             self.assertNotIn("Invented", str(e.exception), "the log is public")

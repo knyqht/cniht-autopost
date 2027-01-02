@@ -90,7 +90,7 @@ def faults(r, geo=None, claims=None):
     day, at = _day(r.get("date")), _time(r.get("settled_at"))
     if not day or not at or day > at.astimezone(timezone.utc).date():
         out.append("its day is no day, or lies in the future")
-    if r.get("region") not in geo.regions or r.get("type") not in incidents.KINDS or r.get("verification") not in (*SURE, "unconfirmed"):
+    if any(not isinstance(r.get(k), str) or r[k] not in known for k, known in (("region", geo.regions), ("type", incidents.KINDS), ("verification", (*SURE, "unconfirmed")))):
         out.append("an unknown region, type or verification")
     who = r.get("actors")
     if not isinstance(who, list) or any(not isinstance(a, str) or a not in ACTORS for a in who) or r.get("by") is not None and r["by"] not in who:
@@ -106,7 +106,7 @@ def faults(r, geo=None, claims=None):
     if isinstance(where, (list, tuple)):
         if len(where) != 2 or not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in where) or not (abs(where[0]) <= 90 and abs(where[1]) <= 180) or day and at and at.date() - day < OLD:
             out.append("a position that is none, or too new to be kept")
-    elif where is not None and where not in NATIONS:
+    elif where is not None and (not isinstance(where, str) or where not in NATIONS):
         out.append("a place that is no state")
     if r.get("first_signal_ts") is not None and not _time(r["first_signal_ts"]):
         out.append("its first signal has no time")

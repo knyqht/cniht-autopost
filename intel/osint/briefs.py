@@ -3,6 +3,7 @@
 "cannot tell them apart" and "not enough evidence" are briefs like any other: they say what was looked at and what would be needed. A brief that fails the gate is held: only its name and the broken rules are kept."""
 import json
 
+from .. import forecast
 from . import gate
 
 NONE = {"cannot tell them apart": "The evidence does not tell the explanations apart.", "not enough evidence": "There is not enough evidence to prefer one explanation."}  # the code's own words
@@ -18,9 +19,10 @@ def build(t, unread):
     side = {e: fit for h, e, fit in t["fits"] if h == t["leader"]} if leads else {}
     row = lambda x: {"id": x["id"], "kind": x["kind"], "source": x["root"], "day": x["day"]} | ({"text": x["text"]} if x["kind"] in gate.OWN else {})
     return {"id": t["id"], "at": t["at"], "event": t.get("event"), "region": t.get("region"), "question": t["question"], "state": t["state"], "judgement": t["answer"] if leads else NONE[t["state"]],
-            "confidence": t["level"] if leads else None, "evidence": [row(x) | ({"side": side[x["id"]]} if x["id"] in side else {}) for x in t["evidence"] if gate.solid(x)],
+            "confidence": t["level"] if leads else None, "basis": gate.basis(t["level"], [x for x in t["evidence"] if side.get(x["id"]) == "for" and gate.solid(x)]) if leads else None,
+            "evidence": [row(x) | ({"side": side[x["id"]]} if x["id"] in side else {}) for x in t["evidence"] if gate.solid(x)],
             "claims": [row(x) for x in t["evidence"] if x["kind"] == "claim"], "rivals": [h["text"] for h in t["hypotheses"] if not leads or h["id"] != t["leader"]], "unread": unread,
-            "expects": [{k: x[k] for k in ("see", "way", "by", "p")} for x in t["expects"] if not leads or x["h"] == t["leader"]]} | ({"missing": t["missing"]} if "missing" in t else {})
+            "expects": [{k: x[k] for k in ("see", "way", "by", "p")} | {"word": forecast.scale(x["p"])[0]} for x in t["expects"] if not leads or x["h"] == t["leader"]]} | ({"missing": t["missing"]} if "missing" in t else {})
 
 
 def write(b, ev, unread, file):

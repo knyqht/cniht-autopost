@@ -13,6 +13,7 @@ from ..collect import REGIONS
 from .signal import Geo
 
 HERE = Path(__file__).parent
+GATE = "when terms_confirmed"  # as `enabled` of a source: it is on from the first run after the owner has quoted the terms in terms_note and set terms_confirmed = true
 
 
 def km(a, b, c, d):
@@ -26,8 +27,17 @@ class Registry:
         d = tomllib.loads(Path(path).read_text("utf8"))
         self.collectors, self.sources, self.env, self.dry = d["collectors"], d["sources"], env, dry
         self.baselines, self.gone = d["baselines"], d.get("gone", {})
+        self.refused = d.get("refused", {})
         if wrong := self.faults():
             raise ValueError("source_registry.toml: " + "; ".join(wrong))
+        for s in self.sources:
+            if s["enabled"] == GATE:
+                own = self.entry(s)
+                s |= {"gate": GATE, "enabled": own["terms_confirmed"]} | ({"terms": "confirmed by the owner, see terms_note"} if own["terms_confirmed"] else {})
+
+    def entry(self, s):
+        """The entry whose terms hold for this source: its own, or the one named by `terms_of`."""
+        return next((x for x in self.sources if x.get("id") == s.get("terms_of")), s)
 
     def faults(self):
         """Everything wrong with the sources at once, in words."""
@@ -38,9 +48,23 @@ class Registry:
                 out.append(f"{name}: unknown collector")
             if not 0 < s.get("reliability", 0) <= 1 or not s.get("terms"):
                 out.append(f"{name}: reliability or terms missing")
-            if s.get("enabled"):
+            if (sure := s.get("terms_confirmed", False)) not in (True, False) or not isinstance(s.get("terms_note", ""), str):
+                out.append(f"{name}: terms_confirmed is true or false, and terms_note is text")
+            elif sure and not s.get("terms_note", "").strip():
+                out.append(f"{name}: terms_confirmed is true, but terms_note does not quote the clause that was read")
+            if s.get("enabled") == GATE:
+                own = self.entry(s)
+                if not isinstance(own.get("terms_confirmed"), bool):
+                    out.append(f"{name}: it waits for terms_confirmed, which is not there")
+                elif own["terms_confirmed"] and "NOT ALLOWED" in s.get("terms", ""):
+                    out.append(f"{name}: confirmed, but its terms do not allow it")
+                elif own["terms_confirmed"] and not s.get("attribution"):
+                    out.append(f"{name}: on without the credit its terms ask for")
+            elif s.get("enabled"):
                 if re.search("NOT READ|NOT ALLOWED", s.get("terms", "")):
                     out.append(f"{name}: on, but its terms were not read or do not allow it")
+                if not s.get("attribution"):
+                    out.append(f"{name}: on, but without the credit its cards must show")
                 if "example.org" in s.get("url", "") or any(re.match(r"venue-", str(v.get("id", ""))) for v in s.get("venues", [])):
                     out.append(f"{name}: on, but it still holds placeholders")
         return out

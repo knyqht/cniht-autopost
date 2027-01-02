@@ -21,7 +21,7 @@ from datetime import datetime, timedelta, timezone
 from statistics import median
 
 from . import analyse, brain, collect, forecast, leads, llm, room, watch
-from .osint import briefs, digest, gate, patterns, store
+from .osint import briefs, digest, episodes, gate, ledger, patterns, store
 from .osint.baseline import LONGEST, BaselineEngine
 from .osint.config import PriorityGeo, Registry
 from .osint.correlate import DOUBTFUL, FAMILIES
@@ -33,6 +33,7 @@ WEIGHT = {"record": .9, "intelligence": .8, "sensor": .8, "research": .5, "case"
 LETTER = brain.LETTER | {"lead": "L", "memory": "M"}
 MARGIN, LOOKS, WANTS, MOST = .75, 1, 4, 40  # lead over the second that is enough; rounds of looking; tools a round; items a thought may hold
 EMPTY = "not enough evidence"
+LEAST_STARTS = 14  # earlier days an expectation's base rate is counted from
 NULL = {"id": "H0", "text": "Nothing of the kind happened: titles were misread, a source has a fault, or it is an exercise or routine."}
 
 
@@ -41,8 +42,9 @@ NULL = {"id": "H0", "text": "Nothing of the kind happened: titles were misread, 
 class World:
     """Everything the mind can see. `now` may lie in the past: then only what was stored before it is shown, so that old nights can be thought through again."""
 
-    def __init__(self, now=None, live=False, file=None):
+    def __init__(self, now=None, live=False, file=None, osint=None):
         self.now, self.live, self.file = now or datetime.now(timezone.utc), live, file or FILE
+        self.table, self.ledger = episodes.load(osint or store.DATA), ledger.load(ledger.file(osint or store.DATA), self.now)
         self.recs, self.geo, self.rules = analyse.load(self.now), PriorityGeo(), Registry().baselines
         self.signals = [s for s in store.load(since=self.now - timedelta(days=LONGEST + 1)) if s.timestamp <= self.now]
         self.engine = BaselineEngine(self.signals, self.rules)
@@ -71,7 +73,7 @@ class World:
 
     def readings(self, region):
         """The strongest newest reading of each kind in one region. Without a known normal it weighs a quarter: a number alone does not say whether it is unusual.
-        One with a known doubt is shown and weighs nothing, as in osint/correlate.py. Markets are left out: a price must never find its way into words."""
+        Press reports are a lead, whatever their number: many sites can repeat one mistake. One with a known doubt is shown and weighs nothing, as in osint/correlate.py. Markets are left out: a price must never find its way into words."""
         best = {}
         for s in self.signals:
             if self.now - s.timestamp <= timedelta(hours=12) and self.geo.home(s.geo) == region and s.family != "market" and (s.signal_type in self.rules or not s.is_evidence):
@@ -84,7 +86,7 @@ class World:
             normal = f"{abs(s.z_score):.1f} spreads {'above' if s.z_score > 0 else 'below'} what is usual ({s.baseline_value:g})" if s.z_score is not None else "what is usual is not known yet"
             what = brain.READ.get(kind, kind.replace("_", " ").capitalize())
             doubt = f" Known doubt: {', '.join(s.flags).replace('_', ' ')}." if s.flags else ""
-            out.append(self.item("sensor" if s.is_evidence else "claim", brain.BY.get(src.split("-")[0], src), f"{s.timestamp:%Y-%m-%d}", f"{what}, {s.geo.region}, {s.timestamp:%H:%M} UTC: {s.observed_value:.4g} {s.unit}; {normal}.{doubt}",
+            out.append(self.item("lead" if s.family == "report" else "sensor" if s.is_evidence else "claim", brain.BY.get(src.split("-")[0], src), f"{s.timestamp:%Y-%m-%d}", f"{what}, {s.geo.region}, {s.timestamp:%H:%M} UTC: {s.observed_value:.4g} {s.unit}; {normal}.{doubt}",
                                  weight=s.confidence * (1 if s.z_score is not None else .25) * (0 if DOUBTFUL & set(s.flags) else 1)))
         return out[:10]
 
@@ -106,6 +108,18 @@ class World:
         return [self.item("memory", "Earlier thought", t["at"][:10], f"{t['question']} Answer: {t['answer'] or t['state']}. Expectations that came true: {sum(e.get('outcome') is True for e in t['expects'])} of {sum(e.get('outcome') is not None for e in t['expects'])} settled.")
                 for t in thoughts(self.file, self.now) if leads.names(c).search(t["question"] + " " + t["answer"])][-3:]
 
+    def episodes(self, region):
+        """Earlier episodes in a region, those with the strongest link first, and how deadly an ordinary month there is. Background for the question: weighs nothing."""
+        name = lambda c: "the US" if c == "us" else c.replace("-", " ").title()
+        out = []
+        for e in episodes.prior(self.table, region, self.now):
+            what, who = e["kind"].replace("_", " ").capitalize(), f", {name(e['actor'])} against {name(e['target'])}" if e["actor"] else ""
+            out.append(self.item("memory", "Earlier episodes", e["last"], f"{what}{who}, {region}: on {e['days']} day{'s' * (e['days'] > 1)}, last on {e['last']}."))
+        if last := max((s for s in self.signals if s.signal_type == "conflict_deaths" and s.geo.region == region), key=lambda s: s.timestamp, default=None):
+            usual = last.attributes.get("middle_month")
+            out.append(self.item("memory", brain.BY["ucdp"], f"{last.timestamp:%Y-%m-%d}", f"{last.observed_value:g} deaths in organised violence in {region} in {last.timestamp:%B %Y}{f'; the middle month of those before had {usual:g}' if usual is not None else ''}."))
+        return out
+
     def busy(self, region, most=2):
         """The states of a region that the titles of the last 12 hours speak of most as striking or struck: where to look first."""
         n = Counter()
@@ -118,7 +132,7 @@ class World:
                             n[c] = max(n[c], v)
         return [c for c, _ in n.most_common(most)]
 
-    TOOLS = {"news": "state", "readings": "region", "records": "state", "articles": "state", "studies": "state", "memory": "state"}
+    TOOLS = {"news": "state", "readings": "region", "records": "state", "articles": "state", "studies": "state", "memory": "state", "episodes": "region"}
 
     def allowed(self, tool, word):
         return word in {"state": leads.STATES, "region": set(self.geo.regions)}.get(self.TOOLS.get(tool), ())
@@ -127,15 +141,31 @@ class World:
         return getattr(self, tool)(word) if self.allowed(tool, word) else []
 
     # --- observables: things the code can read again later, so an expectation can be settled without anybody's opinion
-    def observe(self, see, since, until):
-        """Every stored value of an observable in a time. "news:us>iran" counts sites; "signal:tanker_aircraft:Middle East" is a reading. None if there is no such thing."""
+    def series(self, see):
+        """Every stored (time, value) of an observable. "news:us>iran" counts sites; "signal:tanker_aircraft:Middle East" is a reading. None if there is no such thing."""
         kind, _, rest = see.partition(":")
         if kind == "news" and (m := re.fullmatch(r"us>([a-z-]+)|([a-z-]+)>us", rest)) and (m[1] or m[2]) in leads.STATES:
-            return [d["data"]["deeds"].get(rest, 0) for r in self.recs if since < datetime.fromisoformat(r["at"]) <= until and (d := r["signals"].get("leads", {})).get("status") == "ok"]
+            return [(datetime.fromisoformat(r["at"]), d["data"]["deeds"].get(rest, 0)) for r in self.recs if (d := r["signals"].get("leads", {})).get("status") == "ok"]
         what, _, region = rest.partition(":")
         if kind == "signal" and what in self.rules and region in self.geo.regions:
-            return [s.observed_value for s in self.signals if s.signal_type == what and s.geo.region == region and since < s.timestamp <= until]
+            return [(s.timestamp, s.observed_value) for s in self.signals if s.signal_type == what and s.geo.region == region]
         return None
+
+    def observe(self, see, since, until):
+        """The values of an observable in a time."""
+        got = self.series(see)
+        return None if got is None else [v for t, v in got if since < t <= until]
+
+    def usual(self, see, way, days):
+        """How often the same reading moved the same way in the same number of days before now, whatever anybody thought: the base rate an expectation is scored against (SHADOW.md). None without LEAST_STARTS
+        earlier days from which that can be told, so it is unknown in the first weeks. The same rule as in `settle`."""
+        got, hits = self.series(see) or [], []
+        for back in range(days, LONGEST):
+            start = self.now - timedelta(days=back)
+            then, after = [v for t, v in got if start - timedelta(hours=12) < t <= start], [v for t, v in got if start < t <= start + timedelta(days=days)]
+            if then and len(after) >= 4 * days:
+                hits.append((median(after) - median(then)) * (1 if way == "up" else -1) >= self.step(see))
+        return round(forecast.rate(sum(hits), len(hits)), 2) if len(hits) >= LEAST_STARTS else None
 
     def step(self, see):
         """The smallest change that means something."""
@@ -144,7 +174,7 @@ class World:
 
 # ---------------------------------------------------------------- 2. the model: four small jobs, each with a fixed shape
 
-FRAME = """You frame a question for an intelligence desk. The input is JSON: "question", "today", "evidence" (first items), "lessons" (where earlier expectations failed) and "known" (explanations that are often overlooked; use one only if it fits, they are no evidence).
+FRAME = """You frame a question for an intelligence desk. The input is JSON: "question", "today", "evidence" (first items), "lessons" (where earlier expectations failed, and answers the owner marked as wrong or not useful) and "known" (explanations that are often overlooked; use one only if it fits, they are no evidence).
 Give 2 to 4 rival answers that cannot all be true. "text": one plain statement of at most 25 words, saying who did what to whom, without judging words such as huge or suspicious and without a question mark. Include the most ordinary answer and the one most people would overlook.
 Watch who acts and who is hit: "the US and A strike B" means that B was hit, not A. Give no number for how likely anything is."""
 LOOK = """You decide where to look next. The input is JSON: "question", "hypotheses", "evidence" so far and "tools" with the words each accepts.
@@ -238,11 +268,12 @@ def think(question, model, world, start=(), lessons=None, region=None, about=())
     slim = lambda: [{k: x[k] for k in ("id", "kind", "by", "day", "text")} for x in ev]
     whole = lambda hyps, end, fits=(), expects=(): {"id": name(world.now, question), "at": world.now.isoformat(timespec="minutes"), "question": question, "region": region,
         "answer": next(h["text"] for h in hyps if h["id"] == end["leader"]) if end["state"] == "leads" else "", **end,
-        "hypotheses": hyps, "fits": list(fits), "expects": list(expects), "looked": [f"{t}:{w}" for t, w in done], "patterns": [p["id"] for p in about], "evidence": ev}
+        "hypotheses": hyps, "fits": list(fits), "expects": list(expects), "looked": [f"{t}:{w}" for t, w in done], "patterns": [p["id"] for p in about],
+        "base_rates": {p["id"]: p.get("base_rate", {}).get(region, "unknown") for p in about}, "evidence": ev}
     nothing = lambda step: {"state": EMPTY, "leader": "H0", "level": "low", "score": {}, "support": [], "sources": [], "missing": step}
     look(start)
     record = reflect(world.file, region, world.now) if lessons is None else lessons
-    hyps = rivals(ask(model, "frame", {"question": question, "today": f"{world.now:%Y-%m-%d}", "evidence": slim(), "lessons": record["misses"], "known": [t for p in about for t in p["rivals"]]}))
+    hyps = rivals(ask(model, "frame", {"question": question, "today": f"{world.now:%Y-%m-%d}", "evidence": slim(), "lessons": record["misses"] + record.get("owner", []), "known": [t for p in about for t in p["rivals"]]}))
     if not hyps:  # one answer alone is no thinking
         return whole([NULL], nothing("frame"))
     words = {t: sorted(leads.STATES if of == "state" else world.geo.regions) for t, of in world.TOOLS.items() if world.live or t not in ("articles", "studies")}
@@ -265,9 +296,21 @@ def think(question, model, world, start=(), lessons=None, region=None, about=())
         then = world.observe(x["see"], world.now - timedelta(hours=12), world.now) if x["see"] in seen else None
         if x["h"] in said and then:  # an expectation nobody can settle is no expectation
             past, days = record.get("leader" if end["state"] == "leads" and x["h"] == end["leader"] else "rivals", {}), min(14, max(1, x["days"]))
+            raw = forecast.rate(past.get("true", 0), past.get("of", 0))
             keep.append(x | {"days": days, "by": (world.now + timedelta(days=days)).isoformat(timespec="minutes"), "then": median(then), "step": world.step(x["see"]),
-                             "p": round(forecast.rate(past.get("true", 0), past.get("of", 0)), 2)})  # the chance is counted from how earlier expectations of this sort ended, never asked of the model
+                             "base": world.usual(x["see"], x["way"], days), "p_raw": round(raw, 2), "p": round(corrected(raw, record.get("buckets", {}).get(x["see"])), 2)})  # the chance is counted from how earlier expectations of this sort ended, never asked of the model
     return whole(hyps, end, fits, keep)
+
+
+ENOUGH = 20  # settled expectations about one reading in one region before its own record may correct a chance
+
+
+def corrected(p, bucket):
+    """A counted chance, corrected by how chances for the same reading in the same region turned out: times the share that came true, by the share that was expected. It adjusts the number and is never one of its own:
+    without ENOUGH settled ones nothing changes. Both numbers are kept with the thought. It has nothing to do with the confidence of an answer, which stays a fixed rule (brain.confidence)."""
+    if not bucket or bucket["of"] < ENOUGH or not bucket["said"]:
+        return p
+    return min(.95, max(.05, p * forecast.rate(bucket["true"], bucket["of"]) / (bucket["said"] / bucket["of"])))
 
 
 def replay(at, question, file=None, audit=None):
@@ -328,19 +371,33 @@ def settle(world, file=None):
 def reflect(file=None, region=None, before=None):
     """What the past teaches. Counted by code from settled outcomes, so the mind cannot flatter itself. `leader`: how often expectations of the answer came true; `rivals`: those of the others, each with its
     Brier score (0 perfect, 0.25 a coin toss). If the two are not clearly apart after some 20 each, the thinking does not work and must be changed.
-    `misses`: what the next thought is told. With a region, only the misses there."""
+    `buckets`: for each reading and region how many came true and the sum of the chances given before any correction (see `corrected`).
+    `misses` and `owner`: what the next thought is told, where expectations failed and which answers the owner marked as wrong or not useful. With a region, only those there.
+    `shadow`: the numbers SHADOW.md asks for, and no more than that. Whether they are enough is for the owner to say."""
     tally, misses = {"leader": [0, 0, 0.0, 0], "rivals": [0, 0, 0.0, 0]}, []
+    buckets = defaultdict(lambda: {"true": 0, "of": 0, "said": 0.0})
+    folder = (file or FILE).parent
+    words, owner, whole, both = gate.marks(folder, before), [], 0, []
     for t in thoughts(file, before):
+        whole += "missing" not in t
+        if (m := words.get(t["id"])) and m["mark"] != "useful" and region in (None, t.get("region")):
+            owner.append(f"{t['at'][:10]}: the owner marked the answer \"{t['answer'] or t['state']}\" as {m['mark']}{': ' + m['why'] if m.get('why') else ''}.")
         for e in t["expects"]:
             if isinstance(e.get("outcome"), bool):
                 mine = t["state"] == "leads" and e["h"] == t["leader"]
+                if mine and e.get("base") is not None and "p" in e:
+                    both.append(((e["p"] - e["outcome"]) ** 2, (e["base"] - e["outcome"]) ** 2))
                 row = tally["leader" if mine else "rivals"]
                 row[0], row[1] = row[0] + e["outcome"], row[1] + 1
                 if "p" in e:
+                    b = buckets[e["see"]]
+                    b["true"], b["of"], b["said"] = b["true"] + e["outcome"], b["of"] + 1, round(b["said"] + e.get("p_raw", e["p"]), 2)
                     row[2], row[3] = row[2] + (e["p"] - e["outcome"]) ** 2, row[3] + 1
                 if mine and not e["outcome"] and region in (None, t.get("region")):
                     misses.append(f"{t['at'][:10]}: \"{t['answer']}\" expected {e['see']} to go {e['way']} within {e['days']} days. It did not.")
-    return {**{k: {"true": a, "of": n, "brier": round(b / m, 3) if m else None} for k, (a, n, b, m) in tally.items()}, "misses": misses[-5:]}
+    return {**{k: {"true": a, "of": n, "brier": round(b / m, 3) if m else None} for k, (a, n, b, m) in tally.items()}, "buckets": dict(buckets), "misses": misses[-5:], "owner": owner[-5:],
+            "shadow": {"cycles": whole, "scored": len(both), "brier": round(sum(a for a, _ in both) / len(both), 3) if both else None, "brier_of_base_rate": round(sum(b for _, b in both) / len(both), 3) if both else None,
+                       "gate_failures": dict(Counter(x["by"] for x in gate.history(folder, before)))}}
 
 
 # ---------------------------------------------------------------- 5. the hourly loop, and by hand
@@ -359,7 +416,7 @@ def linked(world, folder=store.DATA):
 def cycle(door, a_day, now=None, folder=FOLDER, osint=store.DATA):
     """One run: settle what is due, then at most one thought, only about an event of two or more kinds of evidence, only when all its calls fit into the budget. Returns what happened, in words."""
     file = folder / "thoughts.jsonl"
-    world = World(now, file=file)
+    world = World(now, file=file, osint=osint)
     settled = settle(world, file)
     said = f"{len(settled)} expectations settled; " if settled else ""
     line, events = linked(world, osint)
@@ -378,8 +435,8 @@ def cycle(door, a_day, now=None, folder=FOLDER, osint=store.DATA):
     client = llm.Client(door, name(world.now, question), a_day, folder / "audit", lambda: world.now)
     if client.left() < llm.THOUGHT:
         return said + "the calls of this hour or day are used up"
-    about = patterns.fitting(patterns.load(), region, set(event["f"]) - {"claim"})
-    looks = [("readings", region)] + [(t, c) for c in world.busy(region) for t in dict.fromkeys(["news", "records", "memory", *(t for p in about for t in p["look"])]) if world.TOOLS[t] == "state"]
+    about = patterns.fitting(patterns.load(known=world.ledger), region, set(event["f"]) - {"claim"})
+    looks = [("readings", region), ("episodes", region)] + [(t, c) for c in world.busy(region) for t in dict.fromkeys(["news", "records", "memory", *(t for p in about for t in p["look"])]) if world.TOOLS[t] == "state"]
     t = think(question, client, world, looks, None, region, about) | {"event": room.name(region, event["from"]), "first": event["from"]}
     keep(t, file)
     b = briefs.build(t, line.get("bad", {}))

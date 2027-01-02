@@ -1,0 +1,1 @@
+1 a http://data.gdeltproject.org/gdeltv2/20270101114500.translation.export.CSV.zip

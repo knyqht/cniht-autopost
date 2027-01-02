@@ -1,7 +1,8 @@
 """What the system learns from its own readings, after every saved run. Code only: no site is read and no language model asked. A fault here is told and never costs the readings."""
+import json
 from datetime import timedelta
 
-from . import anomaly, contamination, digest, lead_time, precursors, reliability, shadow, store
+from . import anomaly, contamination, digest, episodes, lead_time, precursors, reliability, shadow, store
 
 SIGNALS, STRIKES = store.ROOT / "data" / "signals", store.ROOT / "data" / "studies" / "strikes.json"
 
@@ -21,10 +22,15 @@ def after(data, report, judged, past, events, window, registry, left):
     line, mem2 = digest.compare(mem, now, judged, report.status, events, window, registry.baselines)
     every = {s["id"]: registry.collectors[s["collector"]]["every_minutes"] for s in registry.sources if s["enabled"]}
     line["missing"] = shadow.update(data, line, [*past, *judged], now, report.status, every, window.geo)
+    if report.unverified:
+        line["unverified"] = report.unverified
     line["shifts"] = [x for x in left.get("shifts", []) if x not in mem.get("shifts", [])]
     if left:
         lines = [*digest.read(data, now, 60), line]
         mem2["suspects"] = anomaly.suspects(lines)
+        mem2["trust"] = reliability.trust(lines, registry, now)
+        if new := episodes.update(data, [*past, *judged], titles(now), lines, now):
+            said.append(f"episodes: {len(new)} new")
         line["suspect"] = sorted(set(mem2["suspects"]) - set(mem.get("suspects", {})))
         events_ = [*lead_time.strikes(STRIKES), *lead_time.gaps(lines), *explosion(window.geo, now)]
         if new := lead_time.update(data, events_, lines, now):
@@ -38,6 +44,11 @@ def after(data, report, judged, past, events, window, registry, left):
     digest.write(data, now, line, mem2 | left)
     said += [f"{e['r']}: {e['grade']}" for e in line["events"] if e.get("up") and e["grade"] != "watch"]
     return said
+
+
+def titles(now):
+    """The live robot's readings of this month and the last: they hold who the news titles say struck whom."""
+    return [json.loads(x) for p in sorted(SIGNALS.glob("2*.jsonl"))[-2:] for x in p.read_text("utf8").splitlines() if x.strip()] if SIGNALS.exists() else []
 
 
 def explosion(geo, now):

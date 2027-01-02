@@ -179,11 +179,12 @@ const round = (n, d = 4) => n === null || n === undefined ? undefined : Number(n
 async function row(x) {
   const { s } = x, a = plain(s.attributes), malformed = refused(a), flags = Array.isArray(s.flags) ? s.flags : [], claim = s.family === "claim", price = a.role === "prior_shift";
   if (malformed) console.warn("malformed signal: identities in attributes of", s.source, s.signal_type); // names the kind, never the value
+  const { credit } = RULES.sources[s.source] || {}, links = !malformed && Array.isArray(a.links) ? a.links.filter(x => typeof x === "string" && /^https:\/\//.test(x) && !NAMED.test(x)).slice(0, 3) : [];
   const link = !malformed && spoken(a.title) && /^https:\/\//.test(a.link || "") ? a.link : undefined;
   return {
     id: x.id, at: iso(x.at).slice(0, 19) + "Z", badge: claim ? "CLAIM" : "EVIDENCE", family: s.family, type: s.signal_type, region: s.geo[0], ...(price ? { role: "prior_shift" } : { value: round(s.observed_value) }), unit: price ? undefined : s.unit,
     base: price ? undefined : round(x.base), z: x.z ?? undefined, how: x.how, days: x.days, conf: s.confidence, source: s.source, host: host(x.proofs[0][0]), hash: (await hash(x)).slice(0, 10), // the whole one is 64 long; ten find it again
-    flags: flags.length ? flags : undefined, doubtful: flags.some(f => DOUBTFUL.has(f)) || undefined, malformed: malformed || undefined,
+    credit: credit || undefined, links: links.length ? links : undefined, flags: flags.length ? flags : undefined, doubtful: flags.some(f => DOUBTFUL.has(f)) || undefined, malformed: malformed || undefined,
     ...(claim && !malformed ? { by: clean(a.claim_provenance), title: clean(a.title) || undefined, link } : {}),
   };
 }
@@ -380,7 +381,7 @@ export function sources(heart, lines, now) {
   const said = s => clean(String(s).replace(/^no reading: /, "")), rank = { failing: 0, "not tried yet": 1, unknown: 1, healthy: 2, disabled: 3 };
   return { whole, rows: [...new Set([...Object.keys(RULES.sources), ...Object.keys(plain(heart?.sources))])].map(id => {
     const r = RULES.sources[id], h = heart?.sources?.[id], t = tried[id], fine = String(h?.status).startsWith("ok"), old = h && now - (time(h.ok) ?? time(h.since) ?? 0) > UNREAD;
-    const state = r && !r.enabled ? "disabled" : !heart ? "unknown" : !h ? "not tried yet" : fine && !old ? "healthy" : "failing", bad = t?.last && { at: t.last.at, why: said(t.last.why) };
+    const state = r && (!r.enabled || r.gated && heart && !h) ? "disabled" : !heart ? "unknown" : !h ? "not tried yet" : fine && !old ? "healthy" : "failing", bad = t?.last && { at: t.last.at, why: said(t.last.why) };
     return { source: id, collector: r?.collector ?? null, host: r?.host ?? "", state, ok: h?.ok ?? null, bad: h && !fine && !bad ? { at: null, why: said(h.status) } : bad, old: state === "failing" && fine || undefined,
       up: t ? t.ok / (t.ok + t.bad) : null, read: t?.ok ?? 0, tries: t ? t.ok + t.bad : 0, reliability: r?.reliability ?? null, every: r?.every ?? null };
   }).sort((a, b) => rank[a.state] - rank[b.state] || (a.source < b.source ? -1 : 1)) };
@@ -494,15 +495,16 @@ async function watch(env) {
 
 // ---- the door. The worker has checked before this that the owner is asking
 const ROUTES = { summary, alerts, events, event, signals, provenance, live, briefs, forecasts, mind, watch, health };
-const ACTS = { escalate: "alert", stub: "brief", mark: "mark" }, MARKS = ["useful", "not useful", "wrong"]; // as in intel/room.py
+const ACTS = { escalate: "alert", stub: "brief", mark: "mark" }, MARKS = ["useful", "not useful", "wrong"], WRONG = ["it mixes up who did what", "it is about something older", "its sources do not say it", "it takes a claim for a finding", "another explanation was right"]; // as in intel/room.py
 // Hands an event to .github/workflows/room.yml, which reads the event again itself. Nothing is written or sent from here, and the answer says no more than that
 async function act(request, env, path, headers, start) {
   const want = plain(json((await request.text()).slice(0, 1000))), from = time(want.from), done = () => new Response(JSON.stringify({ handed: iso(Date.now()) }), { status: 202, headers: { ...headers, "content-type": "application/json" } });
-  if (path === "mark") { // the owner's word on a thought. It changes no weight and no answer
+  if (path === "mark") { // the owner's word on a thought. It changes no weight and no answer; the next thoughts about that region are told
     if (!MARKS.includes(want.mark)) stop(400, "Which mark is missing.");
+    if (want.why && (want.mark !== "wrong" || !WRONG.includes(want.why))) stop(400, "There is no such reason.");
     const { rows } = await mind(env);
     if (!rows?.some(r => !r.held && r.id === want.thought)) stop(rows ? 404 : 503, rows ? "There is no brief of this thought. Nothing was handed over." : "NO DATA: GitHub did not answer. Nothing was handed over.");
-    if (!await start({ action: "mark", thought: want.thought, mark: want.mark })) stop(503, "GitHub did not take it. Nothing was handed over.");
+    if (!await start({ action: "mark", thought: want.thought, mark: want.mark, ...(want.why ? { why: want.why } : {}) })) stop(503, "GitHub did not take it. Nothing was handed over.");
     return done();
   }
   if (typeof want.region !== "string" || from === null || from < Date.now() - 9 * DAY || from > Date.now()) stop(400, "Which event is missing.");

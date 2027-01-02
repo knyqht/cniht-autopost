@@ -3,17 +3,23 @@
 A forecast is a question the robot can settle from its own readings, a chance counted from past cases, and a last day. Once made it is never changed.
 back  a state the US has struck hits back at US forces, bases, ships or a partner's territory (past cases: data/studies/strikes.json)
 ban   a US flight ban that ends soon is renewed (past cases: the earlier notices for that state in data/watch.json)
+
+The ledger of incidents (osint/ledger.py) is asked first. An incident there that fits without a doubt settles a forecast. One that may fit never does: then the forecast waits for the owner (`waits`), who answers
+through .github/workflows/room.yml, and after WAIT without an answer it is void.
 """
 import json
 import re
 from datetime import datetime, timedelta, timezone
 
 from .collect import ROOT
-from .leads import QUARTER
+from .leads import QUARTER, STATES
 
 FILE = ROOT / "data" / "forecasts.json"
 STRIKES = ROOT / "data" / "studies" / "strikes.json"
 WORDS = ((5, "almost no chance"), (20, "very unlikely"), (45, "unlikely"), (55, "roughly even"), (80, "likely"), (95, "very likely"), (99, "almost certain"))
+ANSWERS = ROOT / "data" / "forecast_answers.jsonl"
+WAIT = timedelta(days=14)
+FORCE = ("air_strike", "bombing", "naval_incident", "ground_fighting", "force_not_specified", "mass_killing", "weapon_of_mass_destruction")  # kinds of incident in which somebody is hit
 MIN_SITES, NEW_SITES = 3, 8  # sites that say it in a title: enough to settle a question; enough to call a strike new
 when = datetime.fromisoformat
 
@@ -135,14 +141,46 @@ def plan(book, w, now, s=None):
     return new
 
 
-def settle(book, recs, w, now):
-    """Compare every open question with what the readings say. Without enough readings it is void, never a "no". Returns the ids settled now."""
-    done = []
+def recorded(f, known):
+    """What the ledger holds about a question on force between the US and a state: (the incident that settles it or None, those that may fit). It must be confirmed, on a day wholly inside the time of the question, and the
+    record must say who struck; for a US strike it must also lie in that state. What is unconfirmed fits nothing. Everything else between the two in that region and time may fit."""
+    us = f["kind"] == "strike"
+    striker, region, first, last = "us" if us else f["country"], STATES.get(f["country"], (None, None))[1], when(f["asked"]), when(f["by"])
+    near = [r for r in known if {"us", f["country"]} <= set(r["actors"]) and r["region"] == region and r["type"] in FORCE and r["verification"] in ("confirmed", "likely")
+            and f"{first:%Y-%m-%d}" <= r["date"] <= f"{last:%Y-%m-%d}" and r.get("by", striker) == striker]
+    whole = lambda d: f"{first:%Y-%m-%d}" < d and (d < f"{last:%Y-%m-%d}" or f"{last:%H:%M}" == "23:59")
+    sure = [r for r in near if r["verification"] == "confirmed" and r.get("by") == striker and whole(r["date"]) and (not us or r["location_geo"] == f["country"])]
+    return min(sure, key=lambda r: r["date"], default=None), near
+
+
+def answers():
+    """{forecast: the owner's last answer}."""
+    return {r["forecast"]: r["answer"] for r in map(json.loads, ANSWERS.read_text("utf8").splitlines())} if ANSWERS.exists() else {}
+
+
+def waiting(book):
+    """The questions that wait for the owner."""
+    return [i for i, f in book.items() if f.get("waits") and f["outcome"] is None and not f.get("void")]
+
+
+def settle(book, recs, w, now, known=(), said=None):
+    """Compare every open question with what the ledger and the readings say. Without enough readings it is void, never a "no". Returns the ids settled now. `known`: the incidents of the ledger; `said`: the owner's answers."""
+    done, said = [], said or {}
     for i, f in book.items():
         if f["outcome"] is not None or f.get("void"):
             continue
         by, asked = when(f["by"]), when(f["asked"])
-        if f["kind"] == "back":
+        fits, near = recorded(f, known) if f["kind"] in ("back", "strike") else (None, [])
+        what = f"us>{f['country']}" if f["kind"] == "strike" else f"{f['country']}>us"
+        if fits:
+            f |= {"outcome": True, "settled": f"{fits['date']}T12:00+00:00", "how": f"In the ledger of incidents: {fits['id']}"}
+        elif (near or f.get("waits")) and now > by + timedelta(hours=6) and not happened(recs, what, asked, by):  # the news did not say so, and the record leaves it open: no "no" is made of that
+            f.setdefault("waits", {"since": now.isoformat(timespec="minutes"), "for": [r["id"] for r in near][:5]})
+            if (word := said.get(i)) in ("yes", "no"):
+                f |= {"outcome": word == "yes", "settled": by.isoformat(), "how": "Settled by the owner from the record"}
+            elif word or now - when(f["waits"]["since"]) > WAIT:
+                f |= {"void": "nobody could say whether it was this"}
+        elif f["kind"] == "back":
             if at := happened(recs, f"{f['country']}>us", asked, min(now, by)):
                 f |= {"outcome": True, "settled": at.isoformat(timespec="minutes"), "how": "Reported by several news sites in two readings"}
             elif now > by + timedelta(hours=6):

@@ -9,6 +9,7 @@
   "thermal",
   "cyber",
   "ground",
+  "report",
   "claim"
  ],
  "identities": [
@@ -45,6 +46,7 @@
  "doubtful": [
   "actor_unknown",
   "coverage_drop",
+  "few_separate_reports",
   "fire_or_flare_possible",
   "gap_is_not_proof_of_switching_off",
   "machine_translated",
@@ -54,6 +56,7 @@
   "single_provider_outage_possible",
   "small_boats_need_not_send",
   "speckle_or_wind_possible",
+  "unverified",
   "zero_may_be_no_coverage"
  ],
  "statements": [
@@ -97,6 +100,7 @@
   "airspace_closure": false,
   "commodity_price": true,
   "sovereign_cds": false,
+  "conflict_reports": false,
   "sanction_designation": false,
   "procurement_award": false,
   "exercise_announcement": false,
@@ -268,6 +272,7 @@
    "family": "air",
    "host": "api.adsb.lol",
    "enabled": true,
+   "credit": "adsb.lol, Open Database License (ODbL) 1.0",
    "reliability": 0.85,
    "every": 30
   },
@@ -276,6 +281,7 @@
    "family": "air",
    "host": "opensky-network.org",
    "enabled": false,
+   "credit": "",
    "reliability": 0.8,
    "every": 30
   },
@@ -284,6 +290,7 @@
    "family": "sea",
    "host": "meri.digitraffic.fi",
    "enabled": true,
+   "credit": "Source: Fintraffic / digitraffic.fi, license CC 4.0 BY",
    "reliability": 0.9,
    "every": 60
   },
@@ -292,6 +299,7 @@
    "family": "sea",
    "host": "meri.digitraffic.fi",
    "enabled": true,
+   "credit": "Source: Fintraffic / digitraffic.fi, license CC 4.0 BY",
    "reliability": 0.9,
    "every": 60
   },
@@ -300,6 +308,7 @@
    "family": "proximity",
    "host": "pentagonpizzaalert.com",
    "enabled": true,
+   "credit": "pentagonpizzaalert.com",
    "reliability": 0.5,
    "every": 30
   },
@@ -308,6 +317,7 @@
    "family": "proximity",
    "host": "besttime.app",
    "enabled": false,
+   "credit": "",
    "reliability": 0.7,
    "every": 30
   },
@@ -316,6 +326,7 @@
    "family": "market",
    "host": "gamma-api.polymarket.com",
    "enabled": false,
+   "credit": "",
    "reliability": 0.6,
    "every": 60
   },
@@ -324,6 +335,7 @@
    "family": "market",
    "host": "external-api-read.kalshi.com",
    "enabled": false,
+   "credit": "",
    "reliability": 0.6,
    "every": 60
   },
@@ -332,6 +344,7 @@
    "family": "market",
    "host": "data.alpaca.markets",
    "enabled": false,
+   "credit": "",
    "reliability": 0.7,
    "every": 360
   },
@@ -340,6 +353,7 @@
    "family": "market",
    "host": "data.alpaca.markets",
    "enabled": false,
+   "credit": "",
    "reliability": 0.6,
    "every": 360
   },
@@ -348,6 +362,7 @@
    "family": "market",
    "host": "cdn.cboe.com",
    "enabled": true,
+   "credit": "Ratio worked out from Cboe's daily VIX and VIX3M closes, for non-commercial analysis",
    "reliability": 0.9,
    "every": 360
   },
@@ -356,6 +371,7 @@
    "family": "imagery",
    "host": "stac.dataspace.copernicus.eu",
    "enabled": true,
+   "credit": "Contains modified Copernicus Sentinel data",
    "reliability": 0.95,
    "every": 720
   },
@@ -364,6 +380,7 @@
    "family": "imagery",
    "host": "earth-search.aws.element84.com",
    "enabled": true,
+   "credit": "Contains modified Copernicus Sentinel data",
    "reliability": 0.9,
    "every": 720
   },
@@ -372,6 +389,7 @@
    "family": "imagery",
    "host": "earth-search.aws.element84.com",
    "enabled": true,
+   "credit": "Landsat, U.S. Geological Survey",
    "reliability": 0.9,
    "every": 720
   },
@@ -380,6 +398,7 @@
    "family": "claim",
    "host": "www.war.gov",
    "enabled": true,
+   "credit": "US Department of War, public domain",
    "reliability": 0.95,
    "every": 60
   },
@@ -388,6 +407,7 @@
    "family": "claim",
    "host": "www.war.gov",
    "enabled": true,
+   "credit": "US Department of War, public domain",
    "reliability": 0.95,
    "every": 60
   },
@@ -396,6 +416,7 @@
    "family": "claim",
    "host": "www.whitehouse.gov",
    "enabled": true,
+   "credit": "The White House, public domain",
    "reliability": 0.95,
    "every": 60
   },
@@ -404,6 +425,7 @@
    "family": "claim",
    "host": "www.state.gov",
    "enabled": true,
+   "credit": "US State Department, public domain",
    "reliability": 0.95,
    "every": 60
   },
@@ -412,6 +434,7 @@
    "family": "claim",
    "host": "www.gov.uk",
    "enabled": true,
+   "credit": "Contains public sector information licensed under the Open Government Licence v3.0",
    "reliability": 0.95,
    "every": 60
   },
@@ -420,6 +443,7 @@
    "family": "claim",
    "host": "www.gov.uk",
    "enabled": true,
+   "credit": "Contains public sector information licensed under the Open Government Licence v3.0",
    "reliability": 0.95,
    "every": 60
   },
@@ -428,6 +452,7 @@
    "family": "claim",
    "host": "ec.europa.eu",
    "enabled": true,
+   "credit": "European Commission, CC BY 4.0",
    "reliability": 0.95,
    "every": 60
   },
@@ -436,6 +461,7 @@
    "family": "claim",
    "host": "www.cia.gov",
    "enabled": true,
+   "credit": "CIA, public domain",
    "reliability": 0.95,
    "every": 60
   },
@@ -444,6 +470,7 @@
    "family": "notice",
    "host": "tfr.faa.gov",
    "enabled": true,
+   "credit": "US Federal Aviation Administration, public domain",
    "reliability": 0.9,
    "every": 60
   },
@@ -452,6 +479,7 @@
    "family": "notice",
    "host": "tfr.faa.gov",
    "enabled": true,
+   "credit": "US Federal Aviation Administration, public domain",
    "reliability": 0.85,
    "every": 60
   },
@@ -460,6 +488,7 @@
    "family": "notice",
    "host": "msi.nga.mil",
    "enabled": false,
+   "credit": "",
    "reliability": 0.9,
    "every": 60
   },
@@ -468,6 +497,7 @@
    "family": "notice",
    "host": "example.org",
    "enabled": false,
+   "credit": "",
    "reliability": 0.4,
    "every": 60
   },
@@ -476,6 +506,7 @@
    "family": "thermal",
    "host": "firms.modaps.eosdis.nasa.gov",
    "enabled": true,
+   "credit": "NASA FIRMS, part of NASA's Earth Science Data and Information System (ESDIS)",
    "reliability": 0.85,
    "every": 180
   },
@@ -484,6 +515,7 @@
    "family": "imagery",
    "host": "earth-search.aws.element84.com",
    "enabled": true,
+   "credit": "Contains modified Copernicus Sentinel data",
    "reliability": 0.85,
    "every": 720
   },
@@ -492,6 +524,7 @@
    "family": "imagery",
    "host": "earth-search.aws.element84.com",
    "enabled": true,
+   "credit": "Contains modified Copernicus Sentinel data",
    "reliability": 0.8,
    "every": 720
   },
@@ -500,6 +533,7 @@
    "family": "sea",
    "host": "gateway.api.globalfishingwatch.org",
    "enabled": true,
+   "credit": "Powered by Global Fishing Watch, globalfishingwatch.org, CC BY-NC 4.0, changed",
    "reliability": 0.75,
    "every": 60
   },
@@ -508,6 +542,7 @@
    "family": "sea",
    "host": "gateway.api.globalfishingwatch.org",
    "enabled": true,
+   "credit": "Powered by Global Fishing Watch, globalfishingwatch.org, CC BY-NC 4.0, changed",
    "reliability": 0.65,
    "every": 60
   },
@@ -516,6 +551,7 @@
    "family": "cyber",
    "host": "api.ioda.inetintel.cc.gatech.edu",
    "enabled": true,
+   "credit": "IODA, Internet Intelligence Lab, Georgia Institute of Technology",
    "reliability": 0.8,
    "every": 60
   },
@@ -524,6 +560,7 @@
    "family": "cyber",
    "host": "eurepoc.eu",
    "enabled": false,
+   "credit": "",
    "reliability": 0.8,
    "every": 60
   },
@@ -532,6 +569,7 @@
    "family": "air",
    "host": "gpsjam.org",
    "enabled": true,
+   "credit": "gpsjam.org",
    "reliability": 0.7,
    "every": 720
   },
@@ -540,6 +578,7 @@
    "family": "ground",
    "host": "data.unhcr.org",
    "enabled": true,
+   "credit": "UNHCR Operational Data Portal, CC BY 4.0",
    "reliability": 0.8,
    "every": 1440
   },
@@ -548,6 +587,7 @@
    "family": "claim",
    "host": "sanctionslistservice.ofac.treas.gov",
    "enabled": true,
+   "credit": "US Treasury, OFAC, public domain",
    "reliability": 0.95,
    "every": 1440
   },
@@ -556,6 +596,7 @@
    "family": "claim",
    "host": "sanctionslist.fcdo.gov.uk",
    "enabled": true,
+   "credit": "Contains public sector information licensed under the Open Government Licence v3.0",
    "reliability": 0.95,
    "every": 1440
   },
@@ -564,6 +605,7 @@
    "family": "claim",
    "host": "webgate.ec.europa.eu",
    "enabled": false,
+   "credit": "",
    "reliability": 0.95,
    "every": 1440
   },
@@ -572,6 +614,7 @@
    "family": "claim",
    "host": "www.contractsfinder.service.gov.uk",
    "enabled": true,
+   "credit": "Contains public sector information licensed under the Open Government Licence v3.0",
    "reliability": 0.9,
    "every": 1440
   },
@@ -580,6 +623,7 @@
    "family": "claim",
    "host": "api.ted.europa.eu",
    "enabled": true,
+   "credit": "Tenders Electronic Daily, European Union",
    "reliability": 0.9,
    "every": 1440
   },
@@ -588,6 +632,7 @@
    "family": "claim",
    "host": "www.war.gov",
    "enabled": false,
+   "credit": "",
    "reliability": 0.9,
    "every": 1440
   },
@@ -596,6 +641,7 @@
    "family": "claim",
    "host": "www.matteoiacoviello.com",
    "enabled": true,
+   "credit": "Dario Caldara and Matteo Iacoviello, matteoiacoviello.com/gpr.htm, CC BY",
    "reliability": 0.8,
    "every": 1440
   },
@@ -604,6 +650,7 @@
    "family": "claim",
    "host": "www.war.gov",
    "enabled": true,
+   "credit": "US Department of War, public domain",
    "reliability": 0.95,
    "every": 60
   },
@@ -612,6 +659,7 @@
    "family": "claim",
    "host": "www.gov.uk",
    "enabled": true,
+   "credit": "Contains public sector information licensed under the Open Government Licence v3.0",
    "reliability": 0.95,
    "every": 60
   },
@@ -620,6 +668,7 @@
    "family": "claim",
    "host": "www.nato.int",
    "enabled": false,
+   "credit": "",
    "reliability": 0.95,
    "every": 60
   },
@@ -628,6 +677,7 @@
    "family": "notice",
    "host": "www.ead.eurocontrol.int",
    "enabled": false,
+   "credit": "",
    "reliability": 0.85,
    "every": 60
   },
@@ -636,6 +686,7 @@
    "family": "notice",
    "host": "pibs.nats.co.uk",
    "enabled": false,
+   "credit": "",
    "reliability": 0.85,
    "every": 60
   },
@@ -644,6 +695,7 @@
    "family": "notice",
    "host": "aim-india.aai.aero",
    "enabled": false,
+   "credit": "",
    "reliability": 0.85,
    "every": 60
   },
@@ -652,6 +704,7 @@
    "family": "notice",
    "host": "aisjapan.mlit.go.jp",
    "enabled": false,
+   "credit": "",
    "reliability": 0.85,
    "every": 60
   },
@@ -660,6 +713,7 @@
    "family": "notice",
    "host": "ais.caa.gov.tw",
    "enabled": false,
+   "credit": "",
    "reliability": 0.85,
    "every": 60
   },
@@ -668,6 +722,7 @@
    "family": "market",
    "host": "api.eia.gov",
    "enabled": true,
+   "credit": "U.S. Energy Information Administration",
    "reliability": 0.85,
    "every": 360
   },
@@ -676,6 +731,7 @@
    "family": "market",
    "host": "example.org",
    "enabled": false,
+   "credit": "",
    "reliability": 0.8,
    "every": 360
   },
@@ -684,7 +740,38 @@
    "family": "claim",
    "host": "t.me",
    "enabled": false,
+   "credit": "",
    "reliability": 0.3,
+   "every": 60
+  },
+  "gdelt": {
+   "collector": "conflict_reports",
+   "family": "report",
+   "host": "data.gdeltproject.org",
+   "enabled": true,
+   "gated": true,
+   "credit": "GDELT Project, https://www.gdeltproject.org/",
+   "reliability": 0.5,
+   "every": 60
+  },
+  "gdelt-translated": {
+   "collector": "conflict_reports",
+   "family": "report",
+   "host": "data.gdeltproject.org",
+   "enabled": true,
+   "gated": true,
+   "credit": "GDELT Project, https://www.gdeltproject.org/",
+   "reliability": 0.35,
+   "every": 60
+  },
+  "ucdp": {
+   "collector": "conflict_reports",
+   "family": "report",
+   "host": "ucdpapi.pcr.uu.se",
+   "enabled": true,
+   "gated": true,
+   "credit": "UCDP Candidate Events Dataset, Uppsala University, CC BY 4.0, https://ucdp.uu.se (Hegre, Croicu, Eck and Högbladh 2020)",
+   "reliability": 0.85,
    "every": 60
   }
  },

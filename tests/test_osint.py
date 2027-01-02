@@ -171,7 +171,8 @@ class Settings(unittest.TestCase):
         self.assertEqual(self.broken(), "")
         self.assertRegex(self.broken(enabled=True), "terms were not read.*placeholders")
         self.assertRegex(self.broken(enabled=True, terms="paid plan, read"), "placeholders")
-        self.assertEqual(self.broken(enabled=True, terms="paid plan, read", venues=[{"id": "ven_51"}]), "")
+        self.assertIn("without the credit", self.broken(enabled=True, terms="paid plan, read", venues=[{"id": "ven_51"}]))
+        self.assertEqual(self.broken(enabled=True, terms="paid plan, read", attribution="BestTime", venues=[{"id": "ven_51"}]), "")
         self.assertRegex(self.broken(id="opensky", collector="x"), "2 sources share the id opensky; opensky: unknown collector")
 
     def test_the_list_explains_a_broken_file(self):
@@ -188,7 +189,7 @@ class Settings(unittest.TestCase):
             self.assertTrue(callable(getattr(ALL[s["collector"]], ALL[s["collector"]].kinds[s["kind"]])), s["id"])
 
     def test_a_new_source_needs_no_code(self):
-        new = '\n[[sources]]\nid = "car-park"\ncollector = "proximity_activity"\nkind = "json_number"\nenabled = true\nurl = "https://api.adsb.lol/v2/mil"\npath = "ac.0.lat"\nsignal_type = "parking_occupancy"\nplace = "pentagon"\ntimezone = "America/New_York"\nterms = "test"\nreliability = 0.5\n'
+        new = '\n[[sources]]\nid = "car-park"\ncollector = "proximity_activity"\nkind = "json_number"\nenabled = true\nurl = "https://api.adsb.lol/v2/mil"\npath = "ac.0.lat"\nsignal_type = "parking_occupancy"\nplace = "pentagon"\ntimezone = "America/New_York"\nterms = "test"\nattribution = "test"\nreliability = 0.5\n'
         with tempfile.TemporaryDirectory() as t:
             p = Path(t) / "r.toml"
             p.write_text((HERE / "source_registry.toml").read_text("utf8") + new, "utf8")

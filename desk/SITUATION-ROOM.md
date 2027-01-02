@@ -22,7 +22,7 @@ Every panel names its files and their age. STALE: no change for 90 minutes. NO D
 
 `POST escalate` and `POST stub`, each with `{region, from}`: 202 `{handed}` when GitHub took it, otherwise 400, 404, 409 or 503 with the reason. An unknown value is a 400, a missing sign-in a 401.
 
-`POST mark` with `{thought, mark}`, the mark one of `useful`, `not useful`, `wrong`: the same answers. `room.yml` adds it to `data/mind/marks.jsonl`, which is public like the briefs; the last mark counts. It writes no diary line and changes no weight.
+`POST mark` with `{thought, mark, why}`, the mark one of `useful`, `not useful`, `wrong`, and `why` only with `wrong`, one of five fixed reasons or left out: the same answers. `room.yml` adds it to `data/mind/marks.jsonl`, which is public like the briefs; the last mark counts. It writes no diary line and changes no weight.
 
 - **Claims stand below a line**, whatever the order. Counts of news titles are claims too.
 - **z-score**: shown when the signal brought its own or the digest listed it as far from normal. Otherwise LEARNING (no normal yet), NOT COMPARED (no rule for this kind) or Z NOT STORED.

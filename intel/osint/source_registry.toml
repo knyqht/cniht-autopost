@@ -1,7 +1,13 @@
 # Every source the collectors read. A new source of a known `kind` needs only an entry here; a new kind needs a reader in intel/osint/collectors/.
 # enabled = true only when the terms were read and allow this use. The use is non-commercial, for the owner's own analysis (owner, 2 January 2027).
-# analysis_only = true: the licence bars commercial use, so its readings are never handed to a piece (intel/room.py). Keys are named here and live in the environment, never in this file.
+# analysis_only = true: the licence bars commercial use, so its readings are never handed to a piece (intel/room.py).
+# enabled = "when terms_confirmed": on from the first run after the owner quoted the terms in terms_note and set terms_confirmed = true.
+# Every source may carry both; terms_confirmed = true with an empty terms_note is refused, and then nothing is read until it is mended. terms_of: the source whose two lines hold for this one too.
+# probe, probe_has: a source that switches itself on is first asked once at this address, and the reply must hold this text. Keys are named here and live in the environment, never in this file.
 # reliability: how far a complete reading of this source is trusted, 0 to 1. Set by judgement; to be corrected against results.
+# attribution: the credit shown on every card that rests on the source (desk/situation.js). A source cannot be on without one.
+# latency_hours: how long after the fact a reading can normally still come; 3 when left out. An older one is marked `unverified` (verify.py).
+# terms_note: the clause itself, word for word, with the page and the day it was read.
 
 [collectors.adsb_military]
 enabled = true
@@ -138,10 +144,26 @@ MMR = "Myanmar"
 enabled = true
 every_minutes = 60
 
+[collectors.conflict_reports]
+enabled = true
+every_minutes = 60
+
 # Sources that no longer exist or cannot be had, so that nobody looks for them again. Shown by --list
 [gone]
 aisstream = "closed on 31 December 2026"
 aishub = "only for those who run their own ship receiver"
+
+# Looked at and not built, with the reason. cniht may be used commercially, so a licence for non-commercial use only is a no. Shown by --list
+[refused]
+liveuamap = "PAID: its interface (a.liveuamap.com/api) needs a subscription and LIVEUAMAP_API_KEY. Reading the site by machine instead is never done"
+acled = "NOT ALLOWED here: 'Commercial entities may not access or use the Content and/or Platforms without first obtaining a corporate license from the Licensor.' acleddata.com/eula 1.2, last updated 1 November 2026, read 2 January 2027. 7.1 also forbids it as 'training data, embeddings, or knowledge-base input for any model or system' without written consent"
+adsb-fi = "NOT ALLOWED: 'adsb.fi open data is for personal, non-commercial use only.' github.com/adsbfi/opendata, read 2 January 2027"
+airplanes-live = "NOT ALLOWED as far as known: its guide is headed Non-Commercial Use (seen through a search engine only). adsb.lol is used instead"
+reliefweb = "NOT READ: needs a name approved beforehand, and most texts belong to partners. It adds no reading of its own"
+isw = "NOT READ: terms page could not be opened. Maps and texts are its own work, so a fact may be cited by hand and nothing is collected"
+deepstatemap = "NOT READ: terms page could not be opened. One side's map, so a claim at most"
+conflictzone-io = "NOT READ: terms page could not be opened. It collects from others and would be no independent source"
+unosat = "NOT READ: terms page could not be opened. Single maps without a feed; Sentinel pictures are read directly"
 
 # What is compared with its own past, and the smallest spread that makes sense: a move below three times this is never unusual.
 # both = true: a fall matters too. any_hour = true: the hour of day makes no difference. A type that is not listed can never raise an event.
@@ -183,6 +205,8 @@ dark_vessel_density = { floor = 3.0, any_hour = true }
 airspace_closure = { floor = 2.0, any_hour = true }
 commodity_price = { floor = 1.0, both = true, any_hour = true }
 sovereign_cds = { floor = 2.0, any_hour = true }
+# Press reports: all sources of the family `report` are one kind of evidence. conflict_deaths is not listed, because it comes weeks late and must never raise an event
+conflict_reports = { floor = 3.0 }
 # Claims: compared with their past for the digest, but by rule they never raise an event
 sanction_designation = { floor = 2.0, any_hour = true }
 procurement_award = { floor = 3.0, any_hour = true }
@@ -198,6 +222,7 @@ kind = "adsblol"
 enabled = true
 url = "https://api.adsb.lol/v2/mil"
 terms = "ODbL 1.0"
+attribution = "adsb.lol, Open Database License (ODbL) 1.0"
 reliability = 0.85
 
 [[sources]]
@@ -220,6 +245,7 @@ enabled = true
 url = "https://meri.digitraffic.fi/api/ais/v1/"
 regions = ["Gulf of Finland", "Northern Baltic"]
 terms = "CC BY 4.0, Fintraffic"
+attribution = "Source: Fintraffic / digitraffic.fi, license CC 4.0 BY"
 reliability = 0.9
 
 [[sources]]
@@ -229,6 +255,7 @@ kind = "digitraffic_ports"
 enabled = true
 url = "https://meri.digitraffic.fi/api/port-call/v1/port-calls"
 terms = "CC BY 4.0, Fintraffic"
+attribution = "Source: Fintraffic / digitraffic.fi, license CC 4.0 BY"
 reliability = 0.9
 ports = [{ code = "FIHEL", name = "Port of Helsinki", lat = 60.155, lon = 24.955 }, { code = "FIHMN", name = "Port of Hamina", lat = 60.535, lon = 27.17 }, { code = "FISKV", name = "Port of Skoldvik", lat = 60.305, lon = 25.55 }]
 
@@ -242,6 +269,7 @@ url = "https://pentagonpizzaalert.com/"
 place = "pentagon"
 timezone = "America/New_York"
 terms = "allows automated readers"
+attribution = "pentagonpizzaalert.com"
 reliability = 0.5
 
 [[sources]]
@@ -295,6 +323,7 @@ basket = ["ITA", "XAR", "LMT", "RTX", "NOC", "GD", "LHX", "HII"]
 benchmark = "SPY"
 terms = "account needed; NOT READ"
 reliability = 0.7
+latency_hours = 100
 
 [[sources]]
 id = "defense-options"
@@ -316,7 +345,9 @@ analysis_only = true
 url = "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
 far_url = "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX3M_History.csv"
 terms = "personal, non-commercial use only (read 1 January 2027); the owner states non-commercial use for own analysis (2 January 2027)"
+attribution = "Ratio worked out from Cboe's daily VIX and VIX3M closes, for non-commercial analysis"
 reliability = 0.9
+latency_hours = 100
 
 # ---- satellites
 [[sources]]
@@ -327,6 +358,8 @@ enabled = true
 url = "https://stac.dataspace.copernicus.eu/v1/search"
 collection = "sentinel-2-l2a"
 terms = "free and open, credit Copernicus"
+attribution = "Contains modified Copernicus Sentinel data"
+latency_hours = 2160
 reliability = 0.95
 
 [[sources]]
@@ -338,6 +371,8 @@ url = "https://earth-search.aws.element84.com/v1/search"
 collection = "sentinel-2-l2a"
 pixels = true
 terms = "free and open, credit Copernicus"
+attribution = "Contains modified Copernicus Sentinel data"
+latency_hours = 2160
 reliability = 0.9
 
 [[sources]]
@@ -348,7 +383,9 @@ enabled = true
 url = "https://earth-search.aws.element84.com/v1/search"
 collection = "landsat-c2-l2"
 terms = "US public domain, credit USGS"
+attribution = "Landsat, U.S. Geological Survey"
 reliability = 0.9
+latency_hours = 400
 
 # ---- official statements: claims, never evidence
 [[sources]]
@@ -359,6 +396,8 @@ enabled = true
 url = "https://www.war.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=9&Site=945&max=10"
 entity = "US Department of War"
 terms = "US public domain"
+attribution = "US Department of War, public domain"
+latency_hours = 72
 reliability = 0.95  # that the statement was made, not that it is true
 
 [[sources]]
@@ -369,6 +408,8 @@ enabled = true
 url = "https://www.war.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=1&Site=945&max=10"
 entity = "US Department of War"
 terms = "US public domain"
+attribution = "US Department of War, public domain"
+latency_hours = 72
 reliability = 0.95
 
 [[sources]]
@@ -379,6 +420,8 @@ enabled = true
 url = "https://www.whitehouse.gov/news/feed/"
 entity = "The White House"
 terms = "US public domain"
+attribution = "The White House, public domain"
+latency_hours = 72
 reliability = 0.95
 
 [[sources]]
@@ -389,6 +432,8 @@ enabled = true
 url = "https://www.state.gov/rss-feed/press-releases/feed/"
 entity = "US State Department"
 terms = "US public domain"
+attribution = "US State Department, public domain"
+latency_hours = 72
 reliability = 0.95
 
 [[sources]]
@@ -399,6 +444,8 @@ enabled = true
 url = "https://www.gov.uk/government/organisations/foreign-commonwealth-development-office.atom"
 entity = "UK Foreign Office"
 terms = "Open Government Licence 3.0"
+attribution = "Contains public sector information licensed under the Open Government Licence v3.0"
+latency_hours = 72
 reliability = 0.95
 
 [[sources]]
@@ -409,6 +456,8 @@ enabled = true
 url = "https://www.gov.uk/government/organisations/ministry-of-defence.atom"
 entity = "UK Ministry of Defence"
 terms = "Open Government Licence 3.0"
+attribution = "Contains public sector information licensed under the Open Government Licence v3.0"
+latency_hours = 72
 reliability = 0.95
 
 [[sources]]
@@ -419,6 +468,8 @@ enabled = true
 url = "https://ec.europa.eu/commission/presscorner/api/rss?language=en"
 entity = "European Commission"
 terms = "CC BY 4.0"
+attribution = "European Commission, CC BY 4.0"
+latency_hours = 72
 reliability = 0.95
 
 # The CIA has no feed, only this page; its rules allow automated readers. A handful of releases a year. NSA's feed is empty, DIA's answers with nothing and the
@@ -432,6 +483,8 @@ url = "https://www.cia.gov/stories/press-releases-and-statements/"
 entity = "CIA"
 words = ["intelligence", "declassif\\w*", "assess\\w*", "covert", "espionage"]  # instead of the words for armed force: what the agency says it found
 terms = "US public domain"
+attribution = "CIA, public domain"
+latency_hours = 72
 reliability = 0.95
 
 # ---- notices and local news
@@ -442,6 +495,7 @@ kind = "faa_tfr"
 enabled = true
 url = "https://tfr.faa.gov/tfrapi/getTfrList"
 terms = "US public domain"
+attribution = "US Federal Aviation Administration, public domain"
 reliability = 0.9
 
 [[sources]]
@@ -451,6 +505,7 @@ kind = "notam_launch"
 enabled = true
 url = "https://tfr.faa.gov/tfrapi/getTfrList"
 terms = "US public domain"
+attribution = "US Federal Aviation Administration, public domain"
 reliability = 0.85
 sites = [{ name = "Cape Canaveral", words = "canaveral|kennedy|titusville|merritt island", lat = 28.49, lon = -80.58 }, { name = "Vandenberg", words = "vandenberg|lompoc", lat = 34.74, lon = -120.57 }, { name = "Wallops Island", words = "wallops|chincoteague", lat = 37.94, lon = -75.47 }, { name = "Starbase", words = "boca chica|brownsville|starbase", lat = 25.997, lon = -97.156 }, { name = "Kodiak", words = "kodiak|narrow cape", lat = 57.44, lon = -152.34 }]
 
@@ -483,6 +538,8 @@ kind = "firms_thermal"
 enabled = true
 url = "https://firms.modaps.eosdis.nasa.gov/data/active_fire/noaa-20-viirs-c2/csv/J1_VIIRS_C2_Global_24h.csv"
 terms = "NASA open data, shared without restriction; credit NASA FIRMS"
+attribution = "NASA FIRMS, part of NASA's Earth Science Data and Information System (ESDIS)"
+latency_hours = 30
 reliability = 0.85
 
 # ---- radar and rail yards from space
@@ -493,6 +550,8 @@ kind = "stac_sar"
 enabled = true
 url = "https://earth-search.aws.element84.com/v1/collections/sentinel-1-grd/items"
 terms = "free and open, credit Copernicus"
+attribution = "Contains modified Copernicus Sentinel data"
+latency_hours = 2160
 reliability = 0.85
 
 [[sources]]
@@ -504,6 +563,8 @@ url = "https://earth-search.aws.element84.com/v1/search"
 collection = "sentinel-2-l2a"
 pixels = true
 terms = "free and open, credit Copernicus"
+attribution = "Contains modified Copernicus Sentinel data"
+latency_hours = 2160
 reliability = 0.8
 yards = [{ id = "malaszewicze", name = "Malaszewicze rail yard", lat = 52.029, lon = 23.53, "radius_km" = 1.5, region = "Eastern Europe" }, { id = "bataysk", name = "Bataysk rail yard", lat = 47.141, lon = 39.757, "radius_km" = 1.5, region = "Eastern Europe" }, { id = "dzhankoi", name = "Dzhankoi rail yard", lat = 45.707, lon = 34.387, "radius_km" = 1.5, region = "Eastern Europe" }, { id = "zabaikalsk", name = "Zabaikalsk rail yard", lat = 49.651, lon = 117.324, "radius_km" = 1.5, region = "Taiwan and East Asia" }]
 
@@ -520,7 +581,9 @@ presence = "public-global-presence:latest"
 gaps = "public-global-gaps-events:latest"
 areas = [{ name = "Strait of Hormuz", box = [25.0, 55.0, 27.5, 57.5] }, { name = "Bab el-Mandeb", box = [11.5, 42.0, 14.5, 44.5] }, { name = "Taiwan Strait", box = [22.5, 117.5, 26.0, 121.0] }, { name = "Caribbean Sea", box = [10.5, -76.0, 18.0, -62.0] }, { name = "Eastern Mediterranean", box = [31.0, 29.0, 37.0, 36.0] }]
 terms = "CC BY-NC 4.0, non-commercial use with the credit Powered by Global Fishing Watch; the owner states non-commercial use for own analysis (2 January 2027)"
+attribution = "Powered by Global Fishing Watch, globalfishingwatch.org, CC BY-NC 4.0, changed"
 reliability = 0.75
+latency_hours = 168
 
 [[sources]]
 id = "gfw-night-lights"
@@ -533,7 +596,9 @@ secrets = ["GFW_TOKEN"]
 detections = "public-global-viirs-presence:latest"
 areas = [{ name = "Strait of Hormuz", box = [25.0, 55.0, 27.5, 57.5] }, { name = "Bab el-Mandeb", box = [11.5, 42.0, 14.5, 44.5] }, { name = "Taiwan Strait", box = [22.5, 117.5, 26.0, 121.0] }, { name = "Caribbean Sea", box = [10.5, -76.0, 18.0, -62.0] }, { name = "Eastern Mediterranean", box = [31.0, 29.0, 37.0, 36.0] }]
 terms = "CC BY-NC 4.0, non-commercial use with the credit Powered by Global Fishing Watch; the owner states non-commercial use for own analysis (2 January 2027)"
+attribution = "Powered by Global Fishing Watch, globalfishingwatch.org, CC BY-NC 4.0, changed"
 reliability = 0.65
+latency_hours = 168
 
 # ---- the internet, measured from outside
 [[sources]]
@@ -544,6 +609,7 @@ enabled = true
 url = "https://api.ioda.inetintel.cc.gatech.edu/v2/"
 countries = { IR = ["Iran", 32.4, 53.7], IQ = ["Iraq", 33.2, 43.7], IL = ["Israel", 31.5, 34.9], PS = ["Palestine", 31.9, 35.2], LB = ["Lebanon", 33.9, 35.9], SY = ["Syria", 34.8, 39.0], YE = ["Yemen", 15.6, 48.0], SD = ["Sudan", 15.5, 30.2], UA = ["Ukraine", 49.0, 31.4], RU = ["Russia", 55.7, 37.6], TW = ["Taiwan", 23.7, 121.0], KP = ["North Korea", 40.3, 127.4], VE = ["Venezuela", 7.1, -66.2], CU = ["Cuba", 21.5, -79.0], PK = ["Pakistan", 30.4, 69.3], AF = ["Afghanistan", 33.8, 66.0] }
 terms = "used with permission of Georgia Tech (IODA), as told by the owner on 2 January 2027"
+attribution = "IODA, Internet Intelligence Lab, Georgia Institute of Technology"
 reliability = 0.8
 
 [[sources]]
@@ -564,6 +630,8 @@ kind = "gpsjam"
 enabled = true
 url = "https://gpsjam.org/data/"
 terms = "used with permission of the maker of gpsjam.org, as told by the owner on 2 January 2027"
+attribution = "gpsjam.org"
+latency_hours = 72
 reliability = 0.7
 
 # ---- people on the move. widget, situation and group are the numbers on the page of each situation, data.unhcr.org/en/situations/...
@@ -575,6 +643,8 @@ enabled = true
 url = "https://data.unhcr.org/population/"
 borders = [{ name = "Borders of Sudan", widget = 677407, situation = 63, group = "5550", lat = 13.5, lon = 22.5 }, { name = "Borders of Afghanistan", widget = 706377, situation = 32, group = "5717,5718,5720", lat = 34.1, lon = 71.1 }]
 terms = "CC BY 4.0, UNHCR Operational Data Portal"
+attribution = "UNHCR Operational Data Portal, CC BY 4.0"
+latency_hours = 1464
 reliability = 0.8
 
 # ---- sanctions, arms contracts and newspapers: claims, never evidence. Counts only, no names
@@ -587,6 +657,7 @@ url = "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/export
 entity = "US Treasury, OFAC"
 least_entries = 10000
 terms = "US public domain"
+attribution = "US Treasury, OFAC, public domain"
 reliability = 0.95
 
 [[sources]]
@@ -598,6 +669,7 @@ url = "https://sanctionslist.fcdo.gov.uk/docs/UK-Sanctions-List.csv"
 entity = "UK Foreign Office"
 least_entries = 3000
 terms = "Open Government Licence 3.0"
+attribution = "Contains public sector information licensed under the Open Government Licence v3.0"
 reliability = 0.95
 
 [[sources]]
@@ -620,6 +692,7 @@ url = "https://www.contractsfinder.service.gov.uk/Published/Notices/OCDS/Search"
 entity = "UK Contracts Finder"
 region = "United Kingdom"
 terms = "Open Government Licence 3.0"
+attribution = "Contains public sector information licensed under the Open Government Licence v3.0"
 reliability = 0.9
 
 [[sources]]
@@ -631,6 +704,7 @@ url = "https://api.ted.europa.eu/v3/notices/search"
 entity = "EU Tenders Electronic Daily"
 region = "European Union"
 terms = "notices may be reused freely, also commercially (ted.europa.eu/en/legal-notice)"
+attribution = "Tenders Electronic Daily, European Union"
 reliability = 0.9
 
 [[sources]]
@@ -652,6 +726,8 @@ enabled = true
 url = "https://www.matteoiacoviello.com/gpr_files/data_gpr_daily_recent.xls"
 entity = "Caldara and Iacoviello, from ten newspapers"
 terms = "CC BY, Dario Caldara and Matteo Iacoviello"
+attribution = "Dario Caldara and Matteo Iacoviello, matteoiacoviello.com/gpr.htm, CC BY"
+latency_hours = 336
 reliability = 0.8
 
 # ---- announced exercises: claims, never evidence
@@ -663,6 +739,8 @@ enabled = true
 url = "https://www.war.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=1&Site=945&max=50"
 entity = "US Department of War"
 terms = "US public domain"
+attribution = "US Department of War, public domain"
+latency_hours = 360
 reliability = 0.95
 
 [[sources]]
@@ -673,6 +751,8 @@ enabled = true
 url = "https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=ministry-of-defence&keywords=exercise"
 entity = "UK Ministry of Defence"
 terms = "Open Government Licence 3.0"
+attribution = "Contains public sector information licensed under the Open Government Licence v3.0"
+latency_hours = 360
 reliability = 0.95
 
 [[sources]]
@@ -684,6 +764,7 @@ url = "https://www.nato.int/rss/exercises.xml"
 entity = "NATO"
 terms = "NOT READ: the terms page was not found"
 reliability = 0.95
+latency_hours = 400
 
 # ---- foreign notices to pilots. No address that gives them to a program was confirmed; those below are the offices' own sites
 [[sources]]
@@ -756,7 +837,9 @@ url = "https://api.eia.gov/v2/petroleum/pri/spt/data/"
 series = "RBRTE"
 secrets = ["EIA_API_KEY"]
 terms = "US public domain, credit EIA; API terms seen as quoted by a search engine (2 January 2027)"
+attribution = "U.S. Energy Information Administration"
 reliability = 0.85
+latency_hours = 200
 
 [[sources]]
 id = "sovereign-cds"
@@ -767,6 +850,7 @@ url = "https://example.org/cds"
 secrets = ["CDS_API_KEY"]
 terms = "NOT READ: needs a contract"
 reliability = 0.8
+latency_hours = 100
 
 # ---- Telegram: claims, never evidence
 [[sources]]
@@ -779,3 +863,55 @@ secrets = ["TELEGRAM_API_ID", "TELEGRAM_API_HASH", "TELEGRAM_SESSION"]
 channels = [{ channel = "example_channel", region = "Middle East", language = "fa", keywords = ["انفجار", "حمله"] }]
 terms = "NOT ALLOWED: no collecting of content for use with language models (read 2 January 2027)"
 reliability = 0.3
+
+# ---- reports of armed violence. Counts of separate stories per region. Who did it to whom is never read from them (collectors/reports.py)
+[[sources]]
+id = "gdelt"
+collector = "conflict_reports"
+kind = "gdelt_events"
+# TO SWITCH ON, two lines and nothing else: paste the sentence of GDELT's reply that allows the use between the ''' of terms_note, and write terms_confirmed = true. The next run does the rest, for gdelt-translated too.
+terms_confirmed = false
+terms_note = ''''''
+# Why it waits: search engines quote the old page www.gdeltproject.org/about.html: free for "any academic, commercial, or governmental use of any kind without fee", with a citation and a link. On 2 January 2027
+# that page was gone: every address of www.gdeltproject.org leads to blog.gdeltproject.org/data-tools, which holds no terms. terms.py looks once a week whether it is back. Ask at blog.gdeltproject.org/get-in-touch
+terms_url = "https://www.gdeltproject.org/about.html"
+enabled = "when terms_confirmed"
+probe = "https://data.gdeltproject.org/gdeltv2/lastupdate.txt"
+probe_has = ".export.CSV.zip"
+url = "https://data.gdeltproject.org/gdeltv2/"
+newest = "lastupdate.txt"
+terms = "NOT READ at its source"
+attribution = "GDELT Project, https://www.gdeltproject.org/"
+reliability = 0.5  # a machine reads the press and is often wrong about what happened and where
+
+[[sources]]
+id = "gdelt-translated"
+collector = "conflict_reports"
+kind = "gdelt_events"
+enabled = "when terms_confirmed"
+terms_of = "gdelt"
+probe = "https://data.gdeltproject.org/gdeltv2/lastupdate-translation.txt"
+probe_has = ".export.CSV.zip"
+url = "https://data.gdeltproject.org/gdeltv2/"
+newest = "lastupdate-translation.txt"
+tail = ".translation"
+terms = "NOT READ at its source"
+attribution = "GDELT Project, https://www.gdeltproject.org/"
+reliability = 0.35  # the same machine, after a machine translation from 65 languages: always marked machine_translated, so it is shown and never counted
+
+[[sources]]
+id = "ucdp"
+collector = "conflict_reports"
+kind = "ucdp_deaths"
+enabled = true  # off until the secret UCDP_TOKEN is there, then on from the next run
+probe = "https://ucdpapi.pcr.uu.se/api/gedevents/26.1?pagesize=1"  # any version works forever, so this one need not be the newest
+probe_has = '"Result"'
+url = "https://ucdpapi.pcr.uu.se/api/gedevents/"
+header = "x-ucdp-access-token"
+secrets = ["UCDP_TOKEN"]
+floor = 25.0
+terms = "CC BY 4.0"
+terms_note = "'All datasets are free of charge and licensed under CC BY 4.0 - you are free to use and redistribute them provided you cite the relevant publications listed with each dataset.' ucdp.uu.se/downloads, read 2 January 2027. The key is free, by e-mail to the address on ucdp.uu.se/apidocs; 5,000 requests a day."
+attribution = "UCDP Candidate Events Dataset, Uppsala University, CC BY 4.0, https://ucdp.uu.se (Hegre, Croicu, Eck and Högbladh 2020)"
+latency_hours = 2160
+reliability = 0.85

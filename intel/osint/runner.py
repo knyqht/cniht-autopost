@@ -23,7 +23,10 @@ class Report:
     status: dict = field(default_factory=dict)  # collector -> {source: "ok: 9 signals", "off", "no reading: why"}
     log: list = field(default_factory=list)
     unmatched: dict = field(default_factory=dict)  # collector -> market titles that fit no word list
+    incidents: list = field(default_factory=list)  # rows for the ledger, and the (source, month) they make complete
+    covered: list = field(default_factory=list)
     seconds: float = 0.0
+    unverified: dict = field(default_factory=dict)  # source -> {why: how many of its signals cannot stand as they are}, see verify.py
 
 
 class Memory(State):
@@ -66,6 +69,8 @@ def run(only=None, dry=False, now=None, registry=None, geo=None, state=None, col
             got = c.run(Context(now, dry, registry, geo, state, fetcher(name, c.version, limiter, log, now, dry)))
             if left := getattr(c, "unmatched", None):
                 rep.unmatched[name] = sorted(set(left))
+            rep.incidents += getattr(c, "events", [])
+            rep.covered += getattr(c, "complete", [])
             return name, *got, log
         except Exception as e:  # a fault in the collector itself
             return name, [], {"*": f"no reading: {type(e).__name__}"}, log

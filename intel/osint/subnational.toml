@@ -1,0 +1,99 @@
+# Sub-national forecast targets. Keys are "sn:<slug>". `region` must be a region that exists in
+# collect.REGIONS or in priority_geo.toml: a district never replaces it. `names` are the words reports use.
+# A district is a forecast target only; no collector counts into it.
+
+[district."sn:hormuz"]
+name = "Strait of Hormuz"
+region = "Middle East"
+box = [26.0, 55.5, 27.5, 57.0]
+names = "(?i)\\bhormuz\\b"
+
+[district."sn:khuzestan"]
+name = "Khuzestan coast"
+region = "Middle East"
+box = [29.5, 47.5, 31.0, 49.5]
+names = "(?i)\\b(khuzestan|ahvaz|bushehr|mahshahr)\\b"
+
+[district."sn:natanz"]
+name = "Isfahan / Natanz"
+region = "Middle East"
+box = [33.0, 51.0, 34.4, 52.4]
+names = "(?i)\\b(natanz|isfahan|fordow|qom)\\b"
+
+[district."sn:tehran"]
+name = "Tehran"
+region = "Middle East"
+box = [35.3, 50.9, 36.0, 51.8]
+names = "(?i)\\btehran\\b"
+
+[district."sn:telaviv"]
+name = "Tel Aviv"
+region = "Middle East"
+box = [31.8, 34.5, 32.3, 35.0]
+names = "(?i)\\b(tel aviv|jaffa)\\b"
+
+[district."sn:babalmandeb"]
+name = "Bab el-Mandeb"
+region = "East Africa and Red Sea"
+box = [12.0, 42.8, 13.5, 44.0]
+names = "(?i)\\b(bab el-?mandeb|bab al-?mandab)\\b"
+
+[district."sn:donetsk"]
+name = "Donetsk oblast"
+region = "Eastern Europe"
+box = [47.0, 36.5, 49.2, 39.2]
+names = "(?i)\\bdonetsk\\b"
+
+[district."sn:kharkiv"]
+name = "Kharkiv oblast"
+region = "Eastern Europe"
+box = [48.6, 35.0, 50.4, 38.0]
+names = "(?i)\\bkharkiv( oblast)?\\b"
+
+[district."sn:kherson"]
+name = "Kherson oblast"
+region = "Eastern Europe"
+box = [45.9, 31.8, 47.6, 34.2]
+names = "(?i)\\bkherson\\b"
+
+[district."sn:pentagon"]
+name = "The Pentagon"
+region = "Washington DC"
+box = [38.86, -77.07, 38.89, -77.03]
+names = "(?i)\\bpentagon\\b"
+
+[district."sn:whitehouse"]
+name = "The White House"
+region = "Washington DC"
+box = [38.89, -77.05, 38.91, -77.02]
+names = "(?i)\\bwhite house\\b"
+
+[district."sn:capitol"]
+name = "The Capitol"
+region = "Washington DC"
+box = [38.88, -77.02, 38.90, -76.99]
+names = "(?i)\\bcapitol\\b"
+
+[district."sn:langley"]
+name = "Langley"
+region = "Washington DC"
+box = [38.94, -77.17, 38.96, -77.12]
+names = "(?i)\\blangley\\b"
+
+[district."sn:fortmeade"]
+name = "Fort Meade"
+region = "Washington DC"
+box = [39.09, -76.79, 39.12, -76.74]
+names = "(?i)\\bfort meade\\b"
+
+[district."sn:whitehall"]
+name = "Whitehall"
+region = "Northern Europe"
+box = [51.49, -0.14, 51.52, -0.11]
+names = "(?i)\\bwhitehall\\b"
+
+[district."sn:vauxhall"]
+name = "Vauxhall Cross"
+region = "Northern Europe"
+box = [51.48, -0.14, 51.50, -0.11]
+names = "(?i)\\b(vauxhall|mi6)\\b"

@@ -246,3 +246,16 @@ test("the page's own words: no question, no banned word, no emoji, nothing that 
   }
   assert.ok(!/@keyframes|animation:(?!none)/.test(page));
 });
+test("the desk's Robot view and its newest reading also get a month that is still shorter than the end asked for", async () => {
+  const line = (at, pad = "") => JSON.stringify({ at, pad, signals: { official: { status: "ok", data: { action: "hold" } } } }) + "\n", on = { ...env, READINGS: env.DATA + "signals/", RUNS: env.DATA + "runs.json", STORE: { get: async () => null } };
+  const ask = async p => (await call(on, "/api/" + p)).json(), file = `data/signals/${month}.jsonl`;
+  assert.deepEqual([(await ask("robot")).signals, (await ask("latest")).at], [null, null]);
+  put(file, line(ago(2)) + line(ago(1)));
+  assert.ok((await ask("robot")).signals.includes(ago(1))); assert.ok(log.some(x => x[0] === 416));
+  assert.deepEqual(await ask("latest"), { at: ago(1), official: "hold", force: null });
+  put(file, line(ago(2), "x".repeat(4e5)) + line(ago(1)));
+  log.length = 0;
+  const long = (await ask("robot")).signals;
+  assert.equal(long.trimEnd().split("\n").pop(), line(ago(1)).trim()); assert.ok(long.length <= 300002); assert.ok(log.some(x => x[0] === 206));
+  assert.equal((await ask("latest")).at, ago(1));
+});

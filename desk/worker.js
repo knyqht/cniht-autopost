@@ -123,11 +123,17 @@ async function weigh(env, messages, name, properties) {
   return write(env, messages, name, properties);
 }
 
+// The end of a growing file. GitHub refuses an end longer than the file (416), as in the first days of a month: then all of it.
+async function end(url, size, more) {
+  const r = await fetch(url, { headers: { range: `bytes=-${size}`, "accept-encoding": "identity" }, ...more });
+  return r.status === 416 ? fetch(url, more) : r;
+}
+
 // The robot's newest public reading, for the check on the page.
 async function latest(env) {
   const d = new Date(), names = [0, 1].map(back => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - back, 1)).toISOString().slice(0, 7));
   for (const n of names) {
-    const r = await fetch(`${env.READINGS || READINGS}${n}.jsonl`, { headers: { range: "bytes=-120000", "accept-encoding": "identity" } });
+    const r = await end(`${env.READINGS || READINGS}${n}.jsonl`, 120000);
     if (!r.ok) continue;
     const line = (await r.text()).trimEnd().split("\n").pop();
     try {
@@ -142,8 +148,8 @@ async function latest(env) {
 // What the robot has written down in public, for the dashboard. The page reads it itself: here it is only passed on. What could not be fetched is null, never empty.
 async function robot(env) {
   const get = async (url, headers = {}) => { try { const r = await fetch(url, { headers, signal: AbortSignal.timeout(8000) }); return r.ok ? await r.text() : null; } catch { return null; } };
-  const file = (name, headers) => get((env.DATA || DATA) + name, headers), d = new Date();
-  const month = back => file(`signals/${new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - back, 1)).toISOString().slice(0, 7)}.jsonl`, { range: "bytes=-300000", "accept-encoding": "identity" });
+  const file = name => get((env.DATA || DATA) + name), d = new Date();
+  const month = async back => { try { const r = await end(`${env.DATA || DATA}signals/${new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - back, 1)).toISOString().slice(0, 7)}.jsonl`, 300000, { signal: AbortSignal.timeout(8000) }); return r.ok ? await r.text() : null; } catch { return null; } };
   const lately = async () => { // the page shows 24 hours, which reach into the month before only on the first two days
     const both = (await Promise.all(d.getUTCDate() < 3 ? [month(1), month(0)] : [month(0)])).filter(x => x !== null);
     return both.length ? both.join("\n") : null;

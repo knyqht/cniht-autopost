@@ -19,3 +19,4 @@
 {"at":"2027-01-02T08:30:41+00:00","bad":{"pentagon-tracker":"no reading: only 0 of 11 places report"}}
 {"at":"2027-01-02T08:45:40+00:00","ok":["adsb.lol","ioda"],"bad":{"pentagon-tracker":"no reading: only 0 of 11 places report"}}
 {"at":"2027-01-02T09:00:41+00:00","bad":{"pentagon-tracker":"no reading: only 0 of 11 places report"}}
+{"at":"2027-01-02T09:12:13+00:00","ok":["adsb.lol","cia-releases","digitraffic","digitraffic-ports","european-commission","faa-closures","faa-launches","uk-defence","uk-exercises","uk-foreign-office","us-exercises","war.gov-news","war.gov-releases","white-house"],"bad":{"pentagon-tracker":"no reading: only 0 of 11 places report"},"new":["adsb.lol|squawk_event|Northern Europe"]}

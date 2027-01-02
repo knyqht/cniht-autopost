@@ -8,7 +8,7 @@ Each maker fills a folder with reel.mp4 and caption.txt and returns a key for th
 import re
 from datetime import datetime, timedelta, timezone
 
-from . import analyse, arms, brain, brief as B, forecast, leads, pieces as P, scene, watch
+from . import analyse, arms, blocked, brain, brief as B, forecast, leads, pieces as P, scene, watch
 
 KINDS = {"intelligence": "INTELLIGENCE", "record": "OFFICIAL RECORD", "sensor": "OWN COUNT", "research": "RESEARCH", "case": "PAST CASES", "claim": "SAID IN PUBLIC"}
 SENT = {"tankers": "Refuelling planes gather", "carrier": "An aircraft carrier is sent", "staff": "Embassy staff leave", "airspace": "A US flight warning"}
@@ -238,6 +238,8 @@ def look(folder, k, groups, recs, w, now, think, handle, state, since=None):
 
 def ordered(folder, e, now, state, handle):
     """An event the owner pressed "Brief this event" for in the situation room (queue/event-.../event.json): an assessment of its readings, with what is reported from that region, under the same checks as any other."""
+    if e["region"] in blocked.REGIONS:
+        raise Skip("the robot makes nothing about this region")
     think = brain.desk()
     if not think:
         raise Skip("the language model is not connected")
@@ -263,6 +265,8 @@ def ordered(folder, e, now, state, handle):
 def asked(folder, now, state, handle, c, within=14):
     """A forecast the owner asked for: will the US use force against this state by the last day. It rests only on what was reported or read now
     and bears on that question. Returns (its name, the forecast to keep for scoring)."""
+    if blocked.state(c):
+        raise Skip("the robot makes nothing about this state")
     think = brain.desk()
     if not think:
         raise Skip("the language model is not connected")

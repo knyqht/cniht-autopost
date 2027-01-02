@@ -20,7 +20,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from statistics import median
 
-from . import analyse, brain, collect, forecast, leads, llm, room, watch
+from . import analyse, blocked, brain, collect, forecast, leads, llm, room, watch
 from .osint import briefs, digest, episodes, gate, ledger, patterns, store
 from .osint.baseline import LONGEST, BaselineEngine
 from .osint.config import PriorityGeo, Registry
@@ -410,7 +410,7 @@ def linked(world, folder=store.DATA):
     line = next((x for x in reversed(digest.read(folder, world.now, 1)) if datetime.fromisoformat(x["at"]) <= world.now), None)
     if not line or world.now - datetime.fromisoformat(line["at"]) > STALE:
         return None, []
-    return line, sorted((e for e in line.get("events", []) if len(set(e["f"]) - {"claim"}) >= FAMILIES and e["r"] in world.geo.regions), key=lambda e: -e["score"])
+    return line, sorted((e for e in line.get("events", []) if len(set(e["f"]) - {"claim"}) >= FAMILIES and e["r"] in world.geo.regions and e["r"] not in blocked.REGIONS), key=lambda e: -e["score"])
 
 
 def cycle(door, a_day, now=None, folder=FOLDER, osint=store.DATA):

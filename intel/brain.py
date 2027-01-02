@@ -24,7 +24,7 @@ from urllib.robotparser import RobotFileParser
 
 import requests
 
-from . import arms, check, collect, forecast, leads, watch
+from . import arms, blocked, check, collect, forecast, leads, watch
 from .collect import get, plain
 
 RESEARCH = {
@@ -407,6 +407,8 @@ def slips(ev, state):
         if hit := re.search(rf"\b({check.BANNED})\b", s, re.I):
             word = hit[0].lower()
             out.append((f"do not use the words '{word}'", SAY.get(word, "say it another way")))
+        if hit := blocked.named(s):  # check.py would hold the whole piece for it
+            out.append((f"do not name {hit}", "leave it out"))
         if sign := re.search(r"[^\n\x20-\x7e\u00a0-\u017f\u2013\u2014\u2018\u2019\u201c\u201d\u2026\u20ac]", s):
             out.append(("Latin letters only", f"without the sign {sign[0]}"))
         p = flat(s)

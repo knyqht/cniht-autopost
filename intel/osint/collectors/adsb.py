@@ -3,6 +3,7 @@ Only counts leave this file. Single aircraft are remembered in .osint_state/ alo
 import tomllib
 from collections import Counter
 
+from ... import blocked
 from ...collect import ROLES
 from ..config import HERE, km
 from .base import Collector, NoReading
@@ -19,6 +20,9 @@ NATIONS = tomllib.loads((HERE / "national_blocks.toml").read_text("utf8"))["nati
 class AdsbMilitary(Collector):
     name, version, family = "adsb_military", "1.0", "air"
     kinds = {"adsblol": "adsblol", "opensky": "opensky"}
+
+    def areas(self):
+        return [(k, v) for k, v in self.ctx.geo.regions.items() if k not in blocked.REGIONS]
 
     def operator(self, code, only_military):
         """The country whose military address block holds this code, or None. In a feed that holds only military aircraft the country's whole block will do."""
@@ -42,7 +46,7 @@ class AdsbMilitary(Collector):
     def emergencies(self, src, fresh, proofs):
         """Aircraft sending an emergency code, per region, with the code and the kind of aircraft, never which one. One alone is usually a technical fault."""
         out = []
-        for name, (s, w, n, e) in self.ctx.geo.regions.items():
+        for name, (s, w, n, e) in self.areas():
             here = [a for a in fresh if s <= a["lat"] <= n and w <= a["lon"] <= e]
             if not here:
                 continue  # nobody heard: nothing can be said
@@ -80,7 +84,7 @@ class AdsbMilitary(Collector):
         if not old or now - old["at"] > BREAK:
             return []  # without a recent earlier look nothing can be said about staying
         out, before = [], {c: k for c, k in old["tracks"].items() if k["held"]}
-        for region, (s, w, n, e) in self.ctx.geo.regions.items():
+        for region, (s, w, n, e) in self.areas():
             inside = lambda la, lo: s <= la <= n and w <= lo <= e
             for role, (types, _, _, kind) in STAYS.items():
                 if not any(t in types and inside(la, lo) for _, t, la, lo in rows) and not any(k["role"] == role and inside(*k["pts"][-1][1:]) for k in before.values()):
@@ -110,7 +114,7 @@ class AdsbMilitary(Collector):
         if not rows:
             raise NoReading("empty feed")
         out = []
-        for name, (s, w, n, e) in self.ctx.geo.regions.items():
+        for name, (s, w, n, e) in self.areas():
             here = [(who, t) for who, t, la, lo in rows if s <= la <= n and w <= lo <= e]
             by, geo = Counter(who for who, _ in here if who), self.ctx.geo.region(name)
             # nothing heard can also mean nobody is listening there

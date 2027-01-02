@@ -9,7 +9,7 @@ from math import cos, hypot, radians
 from statistics import median
 from urllib.parse import urlparse
 
-from . import analyse, forecast, leads, unit, watch
+from . import analyse, blocked, forecast, leads, unit, watch
 from .statement import data, force_series, slug, topic
 
 FRESH, STRONG, MANY = timedelta(hours=12), 4.0, 12  # MANY: sites that carry one lead about the Pentagon, the CIA or another US service
@@ -101,6 +101,8 @@ def find(recs, state, now, a_day):
     for f in FINDERS:
         try:
             for e in f(recs, now):
+                if blocked.event(e):
+                    continue
                 name = f"alert-{e['key']}-{now:%Y-%m-%d}"
                 about = re.compile(rf"-({re.escape(e.get('topic') or e['key'])}|{re.escape(e['key'])})-20\d\d-")
                 same = [n for n in today if about.search(n) and (f is not struck or "-strike-" in n)]  # one alert per country a day; a strike always goes out

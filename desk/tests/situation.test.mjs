@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { call, files } from "../dev/room.mjs";
-import { chance, clean, fleet, flights, forget, home, refused, travel, weight } from "../situation.js";
+import { chance, clean, fleet, flights, folder, forget, home, refused, sources, travel, weight } from "../situation.js";
 
 const root = mkdtempSync(join(tmpdir(), "room-")), { server, env, log } = await files(root);
 after(() => { server.close(); rmSync(root, { recursive: true }); });
@@ -20,15 +20,21 @@ const claim = o => sig({ source: "war.gov-news", signal_type: "official_claim", 
 const run = (h, signals, more = {}) => ({ at: ago(h), proofs: [proof(SHA), proof(SHB, "https://www.war.gov/feed")], signals, failed: [], status: {}, ...more });
 const get = async (path, init) => { const r = await call(env, "/api/situation/" + path, init); return { status: r.status, head: r.headers, text: await r.text().then(t => t), get body() { return JSON.parse(this.text); } }; };
 beforeEach(() => { rmSync(root, { recursive: true }); mkdirSync(root); forget(); log.length = 0; });
-const ALL = ["summary", "alerts", "events", "signals", "live", "briefs", "forecasts", "watch"];
+const ALL = ["summary", "alerts", "events", "signals", "live", "briefs", "forecasts", "watch", "health"];
+const START = ago(6).slice(0, 13) + ":00+00:00", END = new Date(Date.parse(START) + 12 * 36e5).toISOString(), happened = (r, grade, f = { air: "adsb.lol", sea: "x", notice: "faa" }) => ({ r, from: START, to: END, grade, score: 9.5, f, claims: 1 });
+const post = (path, body, { on = { ...env, WAKE_TOKEN: "test-wake" }, ...init } = {}) => call(on, "/api/situation/" + path, { method: "POST", body: JSON.stringify(body), ...init }), started = () => log.filter(x => x[0] === "POST").map(x => x[3]);
 
 test("nobody without the desk's own sign-in gets an answer", async () => {
-  for (const p of [...ALL, "event", "slide"]) for (const as of ["nobody", "stranger@example.test"]) assert.equal((await get(p, { as })).status, 401, p);
+  for (const p of [...ALL, "event", "slide", "provenance", "escalate", "stub"]) for (const as of ["nobody", "stranger@example.test"]) assert.equal((await get(p, { as })).status, 401, p);
   assert.equal((await get("summary", { headers: { "x-robot-key": "test-robot" } })).status, 404, "the robot's key opens no room");
   assert.equal((await call(env, "/situation", { as: "nobody" })).status, 403);
   assert.equal((await call(env, "/situation")).status, 200);
 });
-test("it only reads", async () => { for (const method of ["POST", "PUT", "DELETE"]) assert.equal((await get("signals", { method })).status, 405); });
+test("it only reads, and the two things that can be set off take a POST from this page and no other", async () => {
+  for (const method of ["POST", "PUT", "DELETE"]) for (const p of [...ALL, "provenance", "event"]) assert.equal((await get(p, { method })).status, 405);
+  for (const p of ["escalate", "stub"]) { for (const method of ["GET", "PUT", "DELETE"]) assert.equal((await get(p, { method })).status, 405); assert.equal((await get(p, { method: "POST", body: "{}", headers: { "sec-fetch-site": "cross-site" } })).status, 403); assert.equal((await post(p, {}, { as: "nobody" })).status, 401); }
+  assert.deepEqual(started(), []);
+});
 test("without any file every panel names what is missing and nothing is zero", async () => {
   for (const p of ALL) { const r = await get(p); assert.equal(r.status, 200, p); assert.ok(r.body.files.some(f => f.state === "missing"), p); }
   const { signals, escalated, alerts } = (await get("summary")).body;
@@ -102,6 +108,70 @@ test("events: grade 3 and 4 in the rail, the rest counted below it, readings and
 test("an event from before there were grades goes by its two kinds of evidence", async () => {
   digest({ at: ago(1), events: [{ r: "Middle East", from: ago(6), to: ago(-6), score: 3, f: { air: "a", sea: "b" } }, { r: "South Asia", from: ago(6), to: ago(-6), score: 3, f: { air: "a" } }] });
   assert.deepEqual((await get("events")).body.rows.map(x => x.region), ["Middle East"]);
+});
+test("provenance: the right payload, source, collector and time, under the id of every row", async () => {
+  const fetched = ago(1), at = ago(1);
+  runs({ at, proofs: [["https://api.adsb.lol/v2/mil", fetched, "adsb_military", "1.0", SHA, 18404], ["https://meri.digitraffic.fi/x", fetched, "ais_vessels", "2.1", SHB, 77]], failed: [], status: {}, signals: [sig(), sig({ source: "digitraffic", signal_type: "vessels_moving", family: "sea", p: [1], flags: ["at_least"], attributes: { tankers: 4 } }), sig({ signal_type: "operator_convergence", p: [1, 0] })] });
+  const rows = (await get("signals?sort=type")).body.evidence, of = async t => (await get("provenance?id=" + encodeURIComponent(rows.find(r => r.type === t).id))).body;
+  const a = await of("vessels_moving"); assert.deepEqual(a.payloads, [{ url: "https://meri.digitraffic.fi/x", host: "meri.digitraffic.fi", fetched, collector: "ais_vessels", version: "2.1", sha256: SHB, bytes: 77 }]);
+  assert.deepEqual([a.hash, a.joined, a.fixture, a.flags, a.attributes, a.signal.source, a.run], [SHB, false, false, ["at_least"], { tankers: 4 }, "digitraffic", at]);
+  const both = await of("operator_convergence"); assert.equal(both.payloads.length, 2); assert.ok(both.joined); assert.ok(both.hash.startsWith(rows.find(r => r.type === "operator_convergence").hash)); assert.ok(![SHA, SHB].includes(both.hash));
+  assert.equal((await get("provenance?id=" + encodeURIComponent(at + "~9"))).body.signal, null);
+  for (const id of ["", "x", "2020-01-01T00:00:00+00:00~0", at + "~", "../x~1"]) assert.equal((await get("provenance?id=" + encodeURIComponent(id))).status, 400, id);
+});
+test("provenance holds no identity and no market price", async () => {
+  const said = console.warn; console.warn = () => {};
+  runs({ at: ago(1), proofs: [["https://api.example/v2/hex/ae01ce", ago(1), "c", "1", SHA, 1]], failed: [], status: {}, signals: [sig({ attributes: { loops: [{ hex: "ae01ce" }] } }), claim({ attributes: { claim_provenance: "US Navy", title: "USS Gerald Ford leaves port", link: "https://www.war.gov/uss-gerald-ford" } }),
+    sig({ source: "venue", signal_type: "price_velocity", family: "market", observed_value: .42, z_score: 4, baseline_value: .1, attributes: { role: "prior_shift", price: .77, market: "x" } })] });
+  const b = (await get("signals")).body, all = await Promise.all([...b.evidence, ...b.claims].map(r => get("provenance?id=" + encodeURIComponent(r.id)))); console.warn = said;
+  assert.equal(all.length, 3); for (const r of all) { assert.ok(!/ae01ce|Gerald|uss-|0\.42|0\.77|0\.1\b/i.test(r.text), r.text); assert.equal(r.body.payloads[0].url, null); assert.equal(r.body.payloads[0].sha256, SHA); }
+  assert.ok(all.some(r => r.body.attributes === null && r.body.signal.malformed));
+});
+test("an event goes to the workflow by name only, from grade 3, and the answer does not say it was sent", async () => {
+  digest({ at: ago(1), events: [happened("Middle East", "probable"), happened("South Asia", "alert")] });
+  const r = await post("escalate", { region: "Middle East", from: START, action: "brief; rm -rf /" }), body = await r.text();
+  assert.equal(r.status, 202); assert.deepEqual(Object.keys(JSON.parse(body)), ["handed"]); assert.deepEqual(started(), [{ ref: "main", inputs: { action: "alert", region: "Middle East", from: START } }]); assert.ok(!body.includes("test-wake"));
+  log.length = 0;
+  assert.deepEqual([(await post("escalate", { region: "South Asia", from: START })).status, (await post("escalate", { region: "$(id)", from: START })).status, (await post("escalate", { region: "Middle East", from: ago(3) })).status, (await post("escalate", { region: ["Middle East"], from: START })).status, (await post("escalate", "x")).status], [409, 404, 404, 400, 400]);
+  assert.equal((await post("escalate", { region: "Middle East", from: START }, { on: env })).status, 503, "without the token nothing starts, and it says so");
+  assert.deepEqual(started(), []);
+});
+test("a folder for an event only where there is none, and the event says what there is", async () => {
+  const name = folder("Middle East", START), other = folder("South Asia", START), zip = "https://github.com/knyqht/cniht-autopost/releases/download/posts/e.zip";
+  assert.equal(folder("Taiwan and East Asia", "2027-01-02T06:00+00:00"), "event-taiwan-and-east-asia-2027-01-02-0600");
+  digest({ at: ago(1), events: [happened("Middle East", "probable"), happened("South Asia", "probable"), happened("Northern Europe", "probable")] });
+  put("queue/01-x/caption.txt", "x"); put(`queue/${name}/event.json`, { region: "Middle East", from: START, grade: 3, made: ago(.5) }); put(`queue/${name}/caption-to-write.txt`, "x");
+  put("data/intel_state.json", { posted: { [other]: { at: ago(.5), zip, first: "x" } }, log: [{ at: ago(.6), text: `Situation room: ${name} sent to the phone, grade 3 of 4` }] });
+  const rows = Object.fromEntries((await get("events")).body.rows.map(r => [r.region, r.brief]));
+  assert.deepEqual([rows["Middle East"].state, rows["Middle East"].said.text, rows["South Asia"].state, rows["South Asia"].zip, rows["Northern Europe"].state], ["stub", "sent to the phone, grade 3 of 4", "piece", zip, "none"]);
+  assert.deepEqual([(await post("stub", { region: "Middle East", from: START })).status, (await post("stub", { region: "South Asia", from: START })).status, (await post("stub", { region: "Northern Europe", from: START })).status], [409, 409, 202]);
+  assert.equal(started()[0].inputs.action, "brief");
+  const card = (await get("briefs")).body.rows.find(r => r.name === name); assert.deepEqual([card.tag, card.headline], ["stub", `Event without a piece: Middle East, from ${START}, grade 3 of 4`]);
+});
+test("health: runs, heartbeat, sources, moved normals and faults", async () => {
+  const r = (h, conclusion) => ({ run_started_at: ago(h), status: "completed", conclusion, html_url: "https://github.com/x/actions/runs/1" });
+  put("runs/osint.json", Array.from({ length: 30 }, (_, i) => r(i * .75, i === 3 ? "failure" : "success"))); put("runs/intel.json", Array.from({ length: 19 }, (_, i) => r(i, "success")));
+  put("data/osint/heartbeat.json", { at: ago(.1), sources: { "adsb.lol": { ok: ago(.1), since: ago(90), status: "ok: 3 signals" }, "pentagon-tracker": { ok: null, since: ago(90), status: "no reading: only 0 of 11 places report" }, ioda: { ok: ago(40), since: ago(90), status: "ok: 1 signals" } } });
+  digest({ at: ago(30), ok: ["adsb.lol"], bad: { "pentagon-tracker": "no reading: a" } }, { at: ago(3), bad: { "adsb.lol": "no reading: HTTP 429", "pentagon-tracker": "no reading: b" } }, { at: ago(2), ok: ["adsb.lol", "ioda"], bad: { "*": "no reading: KeyError" } }, { at: ago(1), ok: ["adsb.lol"] });
+  put("data/osint/baseline_alerts.jsonl", [ago(50), ago(900)].map(at => JSON.stringify({ at, source: "ioda", signal_type: "internet_outage", region: "Iran", last_14_days: 12, last_60_days: 1, spreads_apart: 9 })).join("\n") + "\nbroken\n");
+  put("data/intel_state.json", { posted: {}, log: [{ at: ago(30), text: "x broke: old" }, ...Array.from({ length: 23 }, (_, i) => ({ at: ago(20 - i / 2), text: `assess broke: ${i}` })), { at: ago(1), text: "Read the official lists: nothing changed" }] });
+  put(`data/signals/${ago(.5).slice(0, 7)}.jsonl`, JSON.stringify({ at: ago(.5), signals: { aircraft: { status: "ok", source: "s", data: {} }, ships: { status: "error", error: "x" } } }) + "\n");
+  const b = (await get("health")).body, w = Object.fromEntries(b.workflows.map(x => [x.name, x])), s = Object.fromEntries(b.sources.map(x => [x.source, x]));
+  assert.deepEqual([w.osint.runs, w.osint.few, w.intel.runs, w.intel.few, w.desk.runs, w.desk.ok, w.desk.bad], [30, false, 19, true, null, null, null]);
+  assert.equal(w.osint.bad.at, ago(2.25)); assert.equal(w.intel.bad, "never"); assert.equal(w.osint.newest.state, "success");
+  assert.deepEqual([w.osint.beat.ok, w.osint.beat.failed, w.intel.beat.instead, w.intel.beat.ok, w.intel.beat.failed, w.desk.beat.none], [2, 1, true, 1, 1, "private"]);
+  assert.deepEqual([s["adsb.lol"].state, s["adsb.lol"].up, s["adsb.lol"].tries, s["adsb.lol"].bad], ["healthy", .75, 4, { at: ago(3), why: "HTTP 429" }]);
+  assert.deepEqual([s["pentagon-tracker"].state, s["pentagon-tracker"].up, s["pentagon-tracker"].ok, s["pentagon-tracker"].reliability], ["failing", 0, null, .5]); assert.ok(s.ioda.old && s.ioda.state === "failing"); assert.deepEqual([s.firms.state, s.firms.up, s.polymarket.state], ["not tried yet", null, "disabled"]); assert.equal(b.whole, 1);
+  const order = b.sources.map(x => ({ failing: 0, "not tried yet": 1, healthy: 2, disabled: 3 })[x.state]); assert.deepEqual(order, order.toSorted());
+  assert.deepEqual(b.shifts.map(x => [x.type, x.late, x.long]), [["internet_outage", 12, 1]]); assert.equal(b.files[3].bad, 1);
+  assert.deepEqual([b.broke.rows.length, b.broke.more, b.broke.rows[0].text], [20, 3, "assess broke: 22"]);
+  log.length = 0; await get("health"); assert.deepEqual(log, [], "a second look within the time asks GitHub nothing");
+});
+test("health without files: nothing is zero, a missing list is not an empty one", async () => {
+  const b = (await get("health")).body;
+  assert.deepEqual([b.shifts, b.broke, b.counted.since, b.workflows.map(w => w.runs)], [null, null, null, [null, null, null]]); assert.ok(b.sources.every(s => s.up === null && ["unknown", "disabled"].includes(s.state)));
+  put("data/osint/baseline_alerts.jsonl", ""); forget(); assert.deepEqual((await get("health")).body.shifts, []);
+  assert.equal(sources(null, [], NOW).rows[0].state, "unknown");
 });
 test("alerts of the last day, with the piece or the reason there is none", async () => {
   const d = ago(0).slice(0, 10), zip = "https://github.com/knyqht/cniht-autopost/releases/download/posts/a.zip";

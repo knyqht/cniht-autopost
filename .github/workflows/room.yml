@@ -1,0 +1,95 @@
+# What the owner sets off in the situation room (desk/situation.js): a phone alert about an event, or a folder in queue/ with its data. It posts nothing and asks no language model.
+name: room
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "alert: to the phone. brief: a folder in queue/"
+        type: choice
+        options: [alert, brief]
+        required: true
+      region:
+        description: "Region of the event, as in data/osint/digest/"
+        required: true
+      from:
+        description: "Its start, as in data/osint/digest/"
+        required: true
+
+permissions: {}
+
+env:   # never typed straight into a script: it would run as a command
+  ACTION: ${{ inputs.action }}
+  REGION: ${{ inputs.region }}
+  FROM: ${{ inputs.from }}
+
+jobs:
+  alert:   # waits for nothing and installs nothing
+    if: inputs.action == 'alert'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      said: ${{ steps.do.outputs.said }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - id: do
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: python3 -m intel.room alert
+
+  brief:
+    if: inputs.action == 'brief'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      said: ${{ steps.save.outputs.said }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          ref: main
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.lock
+      - run: pip install -q --require-hashes -r requirements.lock
+      - id: do
+        run: python -m intel.room brief
+      - id: save
+        env:
+          NAME: ${{ steps.do.outputs.name }}
+          SAID: ${{ steps.do.outputs.said }}
+        run: |
+          git config user.name "autopost-bot"
+          git config user.email "autopost-bot@users.noreply.github.com"
+          git add "queue/$NAME"
+          git commit -q -m "event folder [skip ci]"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && echo "said=$SAID" >> "$GITHUB_OUTPUT" && exit 0; sleep 5; done; exit 1
+
+  diary:   # also when the job before it failed: then the diary says so
+    needs: [alert, brief]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:   # never beside intel.yml, which writes the same file and would lose its readings over a conflict
+      group: intel
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          ref: main   # the newest, not the one this run began with
+      - env:
+          SAID: ${{ needs.alert.outputs.said || needs.brief.outputs.said }}
+        run: |
+          python3 -m intel.room diary
+          git config user.name "autopost-bot"
+          git config user.email "autopost-bot@users.noreply.github.com"
+          git add data/intel_state.json
+          git commit -q -m "room: diary [skip ci]"
+          for i in 1 2 3; do git pull --rebase -q && git push -q && exit 0; sleep 5; done; exit 1

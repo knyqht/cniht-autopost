@@ -36,6 +36,7 @@ const DATA = "https://raw.githubusercontent.com/knyqht/cniht-autopost/main/data/
 const RUNS = "https://api.github.com/repos/knyqht/cniht-autopost/actions/workflows/intel.yml/runs?per_page=12";
 const ROBOT = "https://api.github.com/repos/knyqht/cniht-autopost/actions/workflows/desk.yml/dispatches";
 const COLLECT = "https://api.github.com/repos/knyqht/cniht-autopost/actions/workflows/osint.yml/dispatches";
+const EVENTS = "https://api.github.com/repos/knyqht/cniht-autopost/actions/workflows/room.yml/dispatches";
 const SAFE = {
   "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": "DENY",
   "strict-transport-security": "max-age=31536000", "x-robots-tag": "noindex", "permissions-policy": "camera=(), microphone=(), geolocation=()",
@@ -157,10 +158,10 @@ async function robot(env) {
 }
 
 // Starts the robot at once. It is told nothing about the item, because its log is public. If this fails, the timer in desk.yml still finds the job.
-async function wake(env, url = env.ROBOT || ROBOT) {
+async function wake(env, url = env.ROBOT || ROBOT, inputs) { // inputs: only for room.yml, and only what data/osint/ shows in public already
   if (!env.WAKE_TOKEN) return false;
   try {
-    const r = await fetch(url, { method: "POST", signal: AbortSignal.timeout(8000), body: JSON.stringify({ ref: "main" }),
+    const r = await fetch(url, { method: "POST", signal: AbortSignal.timeout(8000), body: JSON.stringify({ ref: "main", inputs }),
       headers: { authorization: `Bearer ${env.WAKE_TOKEN}`, accept: "application/vnd.github+json", "content-type": "application/json", "user-agent": "desk", "x-github-api-version": "2022-11-28" } });
     return r.ok;
   } catch { return false; }
@@ -172,7 +173,7 @@ async function api(request, env, role, path) {
   if (method !== "GET" && !["same-origin", null].includes(request.headers.get("sec-fetch-site"))) stop(403, "Not from this page.");
   if (path === "latest" && method === "GET") return json(await latest(env));
   if (path === "robot" && method === "GET" && owner) return json(await robot(env));
-  if (path.startsWith("situation/") && owner) return situation(request, env, path.slice(10), SAFE); // reads only, see situation.js
+  if (path.startsWith("situation/") && owner) return situation(request, env, path.slice(10), SAFE, inputs => wake(env, env.EVENTS || EVENTS, inputs)); // see situation.js
   if (path === "items" && method === "GET") {
     return json((await names(env, "m:")).map(k => ({ id: k.name.slice(2), ...k.metadata })).filter(m => alive(m) && (owner || m.state === "job")).sort((a, b) => b.made - a.made));
   }

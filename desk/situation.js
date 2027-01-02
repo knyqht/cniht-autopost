@@ -1,9 +1,9 @@
-// The situation room's reader: what the robot wrote down in public, filtered here and handed to the page row by row. It only reads. Nothing in this file writes anywhere.
+// The situation room's reader: what the robot wrote down in public, filtered here and handed to the page row by row. It writes nothing: the two things the owner can set off are done by a GitHub workflow.
 // Missing is said to be missing, never zero. Claims and evidence leave here in separate lists and are never sorted together.
 import RULES from "./rules.json" with { type: "json" }; // made by dev/rules.py from the robot's own settings
 
 const RAW = "https://raw.githubusercontent.com/knyqht/cniht-autopost/main/", GITHUB = "https://api.github.com/repos/knyqht/cniht-autopost/";
-const HOUR = 36e5, DAY = 24 * HOUR, FRESH = 30e3, MOST = 500;
+const MINUTE = 6e4, HOUR = 36e5, DAY = 24 * HOUR, FRESH = 30e3, MOST = 500;
 const WINDOWS = { "1h": HOUR, "6h": 6 * HOUR, "24h": DAY, "7d": 7 * DAY };
 const GRADE = ["", "one kind of evidence", "two kinds of evidence", "three kinds of evidence and an official statement", "four kinds of evidence from four sites"];
 const IDENTITIES = new Set(RULES.identities), DOUBTFUL = new Set(RULES.doubtful), STATEMENTS = new Set(RULES.statements);
@@ -33,18 +33,20 @@ async function ask(env, url, headers) {
   return api && env.WAKE_TOKEN && [401, 403].includes(r.status) ? go(false) : r; // an ended token must not close what anybody may read
 }
 // {state: "ok", "missing" or "unreachable", text, cached}. `need` says whether the end that was fetched reaches back far enough
-async function read(env, url, { tail = 0, need = null } = {}) {
-  let old = kept.get(url);
-  if (old?.busy) { await old.busy; old = kept.get(url); }
+// `as`: the name it is kept under, for an address that holds the time and so is never the same twice. `fresh`: how long it is not asked for again
+async function read(env, url, { tail = 0, need = null, as = url, fresh = FRESH } = {}) {
+  let old = kept.get(as);
+  if (old?.busy) { await old.busy; old = kept.get(as); }
   const enough = e => !e?.part || (need ? need(e.text) : e.tail >= tail);
-  if (old && !old.busy && Date.now() - old.checked < FRESH && enough(old)) return old;
+  const late = fresh > FRESH && old?.tried; // what is asked for seldom is not asked for at every poll when it does not come either
+  if (old && !old.busy && Date.now() - (late || old.checked) < (late ? 2 * MINUTE : fresh) && enough(old)) return old;
   const work = (async () => {
     const good = old?.state === "ok" ? old : null;
     for (let size = Math.max(tail, good?.tail || 0); ; size *= 3) {
       const same = good && enough(good) && good.etag;
       let r = await ask(env, url, { ...(size ? { range: `bytes=-${size}`, "accept-encoding": "identity" } : {}), ...(same ? { "if-none-match": good.etag } : {}) });
       if (r.status === 416) r = await ask(env, url, {}); // GitHub refuses an end longer than the file, as in the first days of a month: then all of it
-      if (r.status === 304 && same) return { ...good, checked: Date.now(), cached: false };
+      if (r.status === 304 && same) return { ...good, checked: Date.now(), cached: false, tried: undefined };
       if (r.status === 404) return { state: "missing", checked: Date.now() };
       if (!r.ok) throw new Error("no answer");
       const from = Number((r.headers.get("content-range") || "").match(/bytes (\d+)-/)?.[1] || 0);
@@ -53,10 +55,10 @@ async function read(env, url, { tail = 0, need = null } = {}) {
       const got = { state: "ok", text, etag: r.headers.get("etag"), checked: Date.now(), part: from > 0, tail: size };
       if (enough(got)) return got;
     }
-  })().catch(() => old?.state === "ok" ? { ...old, cached: true } : { state: "unreachable", checked: 0 });
-  kept.set(url, { ...old, busy: work });
+  })().catch(() => old?.state === "ok" ? { ...old, cached: true, tried: Date.now() } : { state: "unreachable", checked: 0, tried: Date.now() });
+  kept.set(as, { ...old, busy: work });
   const now = await work;
-  kept.set(url, now);
+  kept.set(as, now);
   return now;
 }
 const raw = (env, path, how) => read(env, (env.RAW || RAW) + path, how);
@@ -74,7 +76,7 @@ async function changed(env, path) {
 }
 
 // The runs since a time from a monthly file: {runs, file}. A line that cannot be read is counted and passed over.
-async function monthly(env, folder, since, guess) {
+async function monthly(env, folder, since, guess, until = Infinity) {
   const now = new Date(Date.now()), names = [iso(now).slice(0, 7)], first = new Date(since).toISOString();
   if (first.slice(0, 7) !== names[0]) names.unshift(first.slice(0, 7));
   const need = text => { const at = text.slice(0, 60).match(/^\{"at": ?"([^"]+)"/)?.[1]; return !!at && at.slice(0, 19) <= first.slice(0, 19); };
@@ -83,7 +85,7 @@ async function monthly(env, folder, since, guess) {
   for (const f of got) if (f.state === "ok") {
     f.lines ||= f.text.split("\n").filter(x => x.trim()).map(text => ({ text, at: text.slice(0, 60).match(/^\{"at": ?"([^"]+)"/)?.[1] }));
     for (const x of f.lines) {
-      if (x.at && x.at.slice(0, 19) < first.slice(0, 19)) continue;
+      if (x.at && (x.at.slice(0, 19) < first.slice(0, 19) || time(x.at) > until)) continue;
       if (x.run === undefined) { const d = json(x.text); x.run = d && typeof d === "object" && d.signals && time(d.at) !== null ? d : null; }
       if (!x.run) bad++; else if (time(x.run.at) >= since) runs.push(x.run);
     }
@@ -189,7 +191,7 @@ async function row(x) {
 async function digests(env, since) {
   const names = [];
   for (let t = Date.parse(day(since)); t <= Date.now(); t += DAY) names.push(`data/osint/digest/${day(t)}.jsonl`);
-  const got = await Promise.all(names.map(n => raw(env, n))), lines = [];
+  const got = await Promise.all(names.map((n, i) => raw(env, n, i < names.length - 2 ? { fresh: 10 * MINUTE } : {}))), lines = []; // days that are over hardly change
   let bad = 0;
   for (const f of got) if (f.state === "ok") {
     f.lines ||= f.text.split("\n").filter(x => x.trim()).map(json);
@@ -215,10 +217,17 @@ export function linked(lines) {
   }).sort((a, b) => b.grade - a.grade || b.score - a.score);
 }
 
+// An event's own folder in queue/, named in the same way by intel/room.py. A piece counts as its brief only under this name: a piece about the same region may be about something else
+export const folder = (region, from) => `event-${region.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${minute(from).replace("T", "-").replace(":", "")}`;
+function brief(e, q, s) {
+  const name = folder(e.region, e.from), files = q.by[name] || [], p = plain(s.d?.posted)[name], said = (s.d?.log || []).findLast(x => String(x?.text).startsWith(`Situation room: ${name} `));
+  const state = p ? "piece" : files.includes("caption.txt") ? "queued" : files.length ? "stub" : q.file.state === "ok" && s.file.state === "ok" ? "none" : "unknown";
+  return { name, state, zip: zipOf(p), said: said ? { at: said.at, text: clean(said.text).slice(`Situation room: ${name} `.length) } : undefined };
+}
 async function events(env, q) {
-  const win = choice(q, "window", Object.keys(WINDOWS), "24h"), least = Number(choice(q, "grade", ["1", "2", "3", "4"], "3")), { lines, file } = await digests(env, Date.now() - WINDOWS[win]);
+  const win = choice(q, "window", Object.keys(WINDOWS), "24h"), least = Number(choice(q, "grade", ["1", "2", "3", "4"], "3")), [{ lines, file }, kept, s] = await Promise.all([digests(env, Date.now() - WINDOWS[win]), queue(env), stateFile(env)]);
   const all = linked(lines);
-  return { files: [file], window: win, grade: least, rows: all.filter(e => least === 3 ? e.escalated : e.grade >= least), below: [1, 2, 3, 4].filter(g => g < least).map(g => ({ grade: g, word: GRADE[g], n: all.filter(e => e.grade === g && !(least === 3 && e.escalated)).length })) };
+  return { files: [file, kept.file, s.file], window: win, grade: least, rows: all.filter(e => least === 3 ? e.escalated : e.grade >= least).map(e => ({ ...e, brief: brief(e, kept, s) })), below: [1, 2, 3, 4].filter(g => g < least).map(g => ({ grade: g, word: GRADE[g], n: all.filter(e => e.grade === g && !(least === 3 && e.escalated)).length })) };
 }
 // every reading an event rests on, the doubted ones and the statements beside it, each list by itself
 async function event(env, q) {
@@ -233,6 +242,26 @@ async function event(env, q) {
   })));
   const claims = await Promise.all(near.filter(x => STATEMENTS.has(x.s.signal_type)).map(async x => ({ ...await row(x), fetched: x.proofs[0][1], url: x.proofs[0][0] })));
   return { files: [d.file, m.file], event: found, evidence: parts.filter(p => !p.doubted), doubted: parts.filter(p => p.doubted), claims };
+}
+
+// ---- where one signal comes from: id is RUN~NUMBER, as in every row
+const NAMED = /\b(?:mmsi|imo|icao(?:24)?|hex|callsign|registration|wallet|proxywallet|user|address)[=/]|\b0x[0-9a-f]{40}\b/i; // an address that asks for one aircraft, ship or trader
+function shown(a, price) { // attributes without identities. null: refused as a whole
+  if (refused(a)) return null;
+  if (price) return Object.fromEntries(Object.entries(a).filter(([k]) => ["role", "event_class", "event_classes", "markets"].includes(k)));
+  const words = x => Array.isArray(x) ? x.every(words) : x && typeof x === "object" ? Object.values(x).every(words) : typeof x !== "string" || /^https?:/.test(x) || spoken(x), open = words(a);
+  const tidy = x => Array.isArray(x) ? x.map(tidy) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, v]) => [clean(k), tidy(v)])) : typeof x !== "string" ? x : /^https?:/.test(x) ? open && !NAMED.test(x) ? x : "withheld" : clean(x);
+  return tidy(a);
+}
+async function provenance(env, q) {
+  const [, run, no] = (q.get("id") || "").match(/^(\d{4}-\d\d-\d\dT[\d:.]+(?:Z|\+00:00))~(\d{1,5})$/) || [], at = time(run);
+  if (at === null || at > Date.now() || at < Date.now() - 9 * DAY) stop(400, "Unknown value for id.");
+  const { runs, file } = await monthly(env, "data/osint/", at, 9e5, at), line = runs.find(r => r.at === run), x = line && unpack(line).out.find(x => x.id === `${run}~${no}`);
+  if (!x) return { files: [file], signal: null };
+  const { z, how, days, base, ...signal } = await row(x), a = plain(x.s.attributes);
+  return { files: [file], signal, run, hash: await hash(x), joined: new Set(x.proofs.map(p => p[4])).size > 1,
+    payloads: x.proofs.map(([url, fetched, collector, version, sha256, bytes]) => ({ url: NAMED.test(url) ? null : url, host: host(url), fetched, collector, version, sha256, bytes })),
+    fixture: false, flags: x.s.flags || [], attributes: shown(a, a.role === "prior_shift") }; // fixture: save() in intel/osint/store.py refuses test data, so what is stored never is
 }
 
 // ---- the feed
@@ -331,6 +360,45 @@ async function summary(env) {
     alerts: ok(a.files[0]) ? a.rows.filter(r => !r.left).length : null, left: ok(a.files[0]) ? a.rows.filter(r => r.left).length : null };
 }
 
+// ---- health. What a workflow did comes from GitHub's own list of runs, asked for every five minutes
+const CREW = ["intel", "osint", "desk"], FEW = 20, UNREAD = 26 * HOUR; // UNREAD as in intel/osint/store.py
+async function ran(env, name) {
+  const from = Math.floor((Date.now() - DAY) / (10 * MINUTE)) * 10 * MINUTE, ask = (q, as) => read(env, `${env.GITHUB || GITHUB}actions/workflows/${name}.yml/runs?per_page=1&${q}`, { as: `runs ${name} ${as}`, fresh: 5 * MINUTE });
+  const got = await Promise.all([ask(`created=${encodeURIComponent(">=" + iso(from).slice(0, 19) + "Z")}`, "day"), ask("status=success", "ok"), ask("status=failure", "bad")]), [d, ok, bad] = got.map(f => {
+    const l = f.state === "ok" ? json(f.text) : null, r = l?.workflow_runs?.[0];
+    return Array.isArray(l?.workflow_runs) && Number.isFinite(l.total_count) ? { n: l.total_count, run: r ? { at: r.run_started_at, state: r.conclusion || r.status, link: /^https:\/\/github\.com\/[\w./-]+$/.test(r.html_url || "") ? r.html_url : undefined } : null } : null; // null: no answer, which is not "never"
+  });
+  return { name, since: iso(from), runs: d?.n ?? null, few: d ? d.n < FEW : undefined, newest: d?.run ?? null, ok: ok && (ok.run || "never"), bad: bad && (bad.run || "never"), seen: got.some(f => f.cached) ? iso(Math.min(...got.filter(f => f.cached).map(f => f.checked))) : undefined };
+}
+export function sources(heart, lines, now) {
+  const tried = {}, whole = lines.filter(l => has(l.bad, "*")).length;
+  for (const l of lines) {
+    for (const s of l.ok || []) (tried[s] ||= { ok: 0, bad: 0 }).ok++;
+    for (const [s, why] of Object.entries(plain(l.bad))) { const t = tried[s] ||= { ok: 0, bad: 0 }; t.bad++; t.last = { at: l.at, why }; }
+  }
+  const said = s => clean(String(s).replace(/^no reading: /, "")), rank = { failing: 0, "not tried yet": 1, unknown: 1, healthy: 2, disabled: 3 };
+  return { whole, rows: [...new Set([...Object.keys(RULES.sources), ...Object.keys(plain(heart?.sources))])].map(id => {
+    const r = RULES.sources[id], h = heart?.sources?.[id], t = tried[id], fine = String(h?.status).startsWith("ok"), old = h && now - (time(h.ok) ?? time(h.since) ?? 0) > UNREAD;
+    const state = r && !r.enabled ? "disabled" : !heart ? "unknown" : !h ? "not tried yet" : fine && !old ? "healthy" : "failing", bad = t?.last && { at: t.last.at, why: said(t.last.why) };
+    return { source: id, collector: r?.collector ?? null, host: r?.host ?? "", state, ok: h?.ok ?? null, bad: h && !fine && !bad ? { at: null, why: said(h.status) } : bad, old: state === "failing" && fine || undefined,
+      up: t ? t.ok / (t.ok + t.bad) : null, read: t?.ok ?? 0, tries: t ? t.ok + t.bad : 0, reliability: r?.reliability ?? null, every: r?.every ?? null };
+  }).sort((a, b) => rank[a.state] - rank[b.state] || (a.source < b.source ? -1 : 1)) };
+}
+const CRASH = /\bbroke\b|\bfailed\b|\bdid not work\b|(?:^|; |: )could not\b/i; // the last two are how intel/run.py words the same thing
+export function crashes(log, now) { return (log || []).filter(x => time(x?.at) !== null && now - time(x.at) < DAY && CRASH.test(x.text)).sort((a, b) => time(b.at) - time(a.at)); }
+async function health(env) {
+  const now = Date.now(), moved = "data/osint/baseline_alerts.jsonl", [heart, sig, dig, alerts, s, crew] = await Promise.all([doc(env, "data/osint/heartbeat.json", x => x.at), monthly(env, "data/signals/", now - DAY, 3e5), digests(env, now - 7 * DAY), raw(env, moved), stateFile(env), Promise.all(CREW.map(n => ran(env, n)))]);
+  const last = sig.runs.at(-1), status = Object.values(plain(heart.d?.sources)).map(x => String(x?.status).startsWith("ok")), kinds = Object.values(plain(last?.signals)).map(x => x?.status === "ok"), count = l => ({ ok: l.filter(Boolean).length, failed: l.filter(x => !x).length });
+  const beats = { osint: heart.d ? { path: heart.file.path, at: heart.d.at, ...count(status) } : { path: heart.file.path, none: heart.file.state },
+    intel: last ? { path: sig.file.path, instead: true, at: last.at, ...count(kinds) } : { path: sig.file.path, instead: true, none: sig.file.state }, desk: { none: "private" } }; // only osint.yml writes a heartbeat.json
+  const rows = (alerts.text || "").split("\n").filter(x => x.trim()).map(json), good = rows.filter(r => r && time(r.at) !== null && r.signal_type && Number.isFinite(r.last_14_days) && Number.isFinite(r.last_60_days));
+  const shifts = good.filter(r => now - time(r.at) < 30 * DAY).sort((a, b) => time(b.at) - time(a.at)).map(r => ({ at: r.at, source: r.source, type: r.signal_type, region: r.region, late: r.last_14_days, long: r.last_60_days, apart: r.spreads_apart }));
+  const broke = s.d ? crashes(s.d.log, now) : null, since = s.d?.log?.[0]?.at ?? null, { rows: list, whole } = sources(heart.d, dig.lines, now);
+  return { files: [heart.file, sig.file, dig.file, told(moved, alerts, good.at(-1)?.at, { bad: rows.length - good.length, note: "written only when a normal moves" }), s.file],
+    workflows: crew.map(w => ({ ...w, beat: beats[w.name] })), sources: list, whole, counted: { runs: dig.lines.length, since: dig.lines[0]?.at ?? null }, shifts: alerts.state === "ok" ? shifts : null,
+    broke: broke && { rows: broke.slice(0, 20).map(x => ({ at: x.at, text: clean(x.text) })), more: Math.max(0, broke.length - 20), since: since && now - time(since) < DAY ? since : undefined } };
+}
+
 // ---- pieces
 async function queue(env) {
   const f = await read(env, `${env.GITHUB || GITHUB}git/trees/main:queue?recursive=1`), tree = json(f.text || "")?.tree, by = {};
@@ -343,9 +411,10 @@ async function briefs(env) {
   const names = new Set([...Object.keys(q.by), ...Object.keys(posted).filter(k => Date.now() - time(posted[k]?.at) < DAY)]);
   const rows = await Promise.all([...names].map(async name => {
     const p = posted[name], files = q.by[name] || [], stub = files.includes("event.json") && !files.includes("caption.txt");
-    const head = p?.first ?? (files.includes("caption.txt") ? (await raw(env, `queue/${name}/caption.txt`)).text?.split("\n")[0] : undefined);
+    const made = stub ? json((await raw(env, `queue/${name}/event.json`)).text || "") : null;
+    const head = made ? `Event without a piece: ${made.region}, from ${made.from}, grade ${made.grade} of 4` : p?.first ?? (files.includes("caption.txt") ? (await raw(env, `queue/${name}/caption.txt`)).text?.split("\n")[0] : undefined);
     const tag = p?.id ? "on instagram" : p ? auto === "false" ? "awaiting owner" : "handed over" : s.d ? stub ? "stub" : "in queue" : "unknown";
-    return { name, headline: clean(head) || undefined, format: p?.kind || shape(files), at: p?.at ?? null, zip: zipOf(p), id: p?.id ? String(p.id) : undefined, tag, slides: files.filter(f => /^slide-\d+\.jpg$/.test(f)).length, queued: files.length > 0 };
+    return { name, headline: clean(head) || undefined, format: p?.kind || shape(files), at: p?.at ?? null, made: time(made?.made) !== null ? made?.made : undefined, zip: zipOf(p), id: p?.id ? String(p.id) : undefined, tag, slides: files.filter(f => /^slide-\d+\.jpg$/.test(f)).length, queued: files.length > 0 };
   }));
   return { files: [s.file, q.file], autopost: auto, rows: rows.sort((a, b) => (time(b.at) ?? Infinity) - (time(a.at) ?? Infinity) || (a.name < b.name ? -1 : 1)) };
 }
@@ -410,9 +479,25 @@ async function watch(env) {
 }
 
 // ---- the door. The worker has checked before this that the owner is asking
-const ROUTES = { summary, alerts, events, event, signals, live, briefs, forecasts, watch };
-export async function situation(request, env, path, headers) {
-  if (request.method !== "GET") stop(405, "Not possible.");
+const ROUTES = { summary, alerts, events, event, signals, provenance, live, briefs, forecasts, watch, health };
+const ACTS = { escalate: "alert", stub: "brief" };
+// Hands an event to .github/workflows/room.yml, which reads the event again itself. Nothing is written or sent from here, and the answer says no more than that
+async function act(request, env, path, headers, start) {
+  const want = plain(json((await request.text()).slice(0, 1000))), from = time(want.from);
+  if (typeof want.region !== "string" || from === null || from < Date.now() - 9 * DAY || from > Date.now()) stop(400, "Which event is missing.");
+  const d = await digests(env, from), e = linked(d.lines).find(e => e.region === want.region && time(e.from) === from);
+  if (!e) stop(d.file.state === "unreachable" ? 503 : 404, d.file.state === "unreachable" ? "NO DATA: GitHub did not answer. Nothing was handed over." : "This event is not in the digest. Nothing was handed over.");
+  if (path === "escalate" ? e.grade < 3 : !e.escalated) stop(409, `Grade ${e.grade} of 4 is too low. Nothing was handed over.`);
+  if (path === "stub") {
+    const [q, s] = await Promise.all([queue(env), stateFile(env)]), { state } = brief(e, q, s);
+    if (state !== "none") stop(state === "unknown" ? 503 : 409, state === "unknown" ? "NO DATA: what is in queue/ is not known. Nothing was handed over." : "This event has a folder in queue/ or a piece. Nothing was handed over.");
+  }
+  if (!await start({ action: ACTS[path], region: e.region, from: e.from })) stop(503, "GitHub did not take it. Nothing was handed over.");
+  return new Response(JSON.stringify({ handed: iso(Date.now()) }), { status: 202, headers: { ...headers, "content-type": "application/json" } });
+}
+export async function situation(request, env, path, headers, start) {
+  if (has(ACTS, path) && request.method === "POST") return act(request, env, path, headers, start);
+  if (request.method !== "GET" || has(ACTS, path)) stop(405, "Not possible.");
   const q = new URL(request.url).searchParams;
   if (path === "slide") return slide(env, q, headers);
   if (!has(ROUTES, path)) stop(404, "No such page.");

@@ -27,8 +27,10 @@ jobs:
       - run: pip install -q --require-hashes -r requirements.lock
       - name: Collect
         timeout-minutes: 5
-        env:
-          UCDP_TOKEN: ${{ secrets.UCDP_TOKEN }}   # once this secret exists the source switches itself on at the next run; without it it is passed over
+        env:   # a source whose key is missing is passed over
+          UCDP_TOKEN: ${{ secrets.UCDP_TOKEN }}   # once this secret exists the source switches itself on at the next run
+          GFW_TOKEN: ${{ secrets.GFW_TOKEN }}
+          EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
         run: python -m intel.osint --save --quiet
       - name: Save readings
         run: |

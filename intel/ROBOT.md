@@ -108,7 +108,7 @@ reached, otherwise the one used longest ago, so it keeps learning. 4. Last a sat
 - Give an official's word as a finding, or a finding without naming who reported it.
 - Say something about a place that the picture does not show. The labels in `data/places.json` must stand on the thing itself, and every figure carries its date and source.
 - Show missing data as zero or as quiet. Post without a source line and a date. Use more than 5 hashtags. Make a reel below 720p or 30 fps (they are made at 1080p, 30 fps).
-- Post live positions, names or call signs of aircraft or ships. Post betting odds. Use a source that bans automated reading or commercial use.
+- Post live positions, names or call signs of aircraft or ships. Post betting odds. Use a source that bans automated reading. Use one in a piece that bans commercial use: those are for the owner's own analysis only, which is non-commercial (owner, 2 January 2027; `analysis_only` in `source_registry.toml`).
 - Repeat a satellite picture or a post already published.
 
 ## Tracking

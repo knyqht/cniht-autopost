@@ -1,6 +1,6 @@
 # What was added on 2 January 2027
 
-28 new sources: 14 on (IODA and gpsjam.org since 2 January 2027), 14 off with the reason beside them. 22 new kinds of signal, 8 automations. Everything only collects: no piece is made from it, and the live robot does not read it.
+28 new sources: 17 on (three of them wait for a key), 11 off with the reason beside them. The use is non-commercial, for the owner's own analysis (owner, 2 January 2027). 22 new kinds of signal, 8 automations. Everything only collects: no piece is made from it, and the live robot does not read it.
 No rule of `intel/ROBOT.md` was changed. None of the new code asks a language model.
 
 ## New sources
@@ -13,10 +13,10 @@ No rule of `intel/ROBOT.md` was changed. None of the new code asks a language mo
 | firms | thermal_hotspots | firms_thermal | **yes** | thermal_cluster | 3.0 | 0.85 | none | NASA open data, shared without restriction; credit NASA FIRMS |
 | sentinel-1 | satellite_imagery | stac_sar | **yes** | sar_change | 0.03 | 0.85 | none | free and open, credit Copernicus |
 | rail-yards | satellite_imagery | stac_rail | **yes** | rail_movement | 0.03 | 0.8 | none | free and open, credit Copernicus |
-| gfw-ships | ais_vessels | gfw_ais | no | dark_gaps, vessels_moving | 2.0, 5.0 | 0.75 | GFW_TOKEN | NOT ALLOWED: non-commercial use only, globalfishingwatch.org/our-apis/documentation (read 1 January 2027) |
-| gfw-night-lights | ais_vessels | gfw_viirs | no | dark_vessel_density | 3.0 | 0.65 | GFW_TOKEN | NOT ALLOWED: non-commercial use only, globalfishingwatch.org/our-apis/documentation (read 1 January 2027) |
+| gfw-ships | ais_vessels | gfw_ais | **yes**, waits for its key | dark_gaps, vessels_moving | 2.0, 5.0 | 0.75 | GFW_TOKEN | CC BY-NC 4.0: for the owner's own analysis only, never in a piece; credit Powered by Global Fishing Watch |
+| gfw-night-lights | ais_vessels | gfw_viirs | **yes**, waits for its key | dark_vessel_density | 3.0 | 0.65 | GFW_TOKEN | CC BY-NC 4.0: for the owner's own analysis only, never in a piece; credit Powered by Global Fishing Watch |
 | ioda | cyber_outages | ioda_outage | **yes** | internet_outage | 1.0 | 0.8 | none | used with permission of Georgia Tech (IODA), as told by the owner on 2 January 2027 |
-| eurepoc | cyber_outages | eurepoc | no | cyber_incident | 1.0 | 0.8 | none | NOT ALLOWED: CC BY-NC 4.0, non-commercial use only (read 2 January 2027) |
+| eurepoc | cyber_outages | eurepoc | no | cyber_incident | 1.0 | 0.8 | none | CC BY-NC 4.0: the licence allows the owner's own analysis, but no address with a current file was found |
 | gpsjam | navigation_interference | gpsjam | **yes** | gps_jamming | 1.0 | 0.7 | none | used with permission of the maker of gpsjam.org, as told by the owner on 2 January 2027 |
 | unhcr | ground_movement | unhcr_flow | **yes** | refugee_flow | 100.0 | 0.8 | none | CC BY 4.0, UNHCR Operational Data Portal |
 | ofac | official_records | ofac_sanctions | **yes** | sanction_designation | 2.0 | 0.95 | none | US public domain |
@@ -34,7 +34,7 @@ No rule of `intel/ROBOT.md` was changed. None of the new code asks a language mo
 | india-notams | local_media_notams | notam_dgca | no | airspace_closure | 2.0 | 0.85 | none | NOT READ: needs an account or a permission, address unconfirmed |
 | japan-notams | local_media_notams | notam_jcab | no | airspace_closure | 2.0 | 0.85 | none | NOT READ: needs an account or a permission, address unconfirmed |
 | taiwan-notams | local_media_notams | notam_caa_tw | no | airspace_closure | 2.0 | 0.85 | none | NOT READ: needs an account or a permission, address unconfirmed |
-| eia-brent | defense_markets | eia_spot | no | commodity_price | 1.0 | 0.85 | EIA_API_KEY | free key; NOT READ: eia.gov/about/copyrights_reuse.php |
+| eia-brent | defense_markets | eia_spot | **yes**, waits for its key | commodity_price | 1.0 | 0.85 | EIA_API_KEY | US public domain, credit EIA |
 | sovereign-cds | defense_markets | sovereign_cds | no | sovereign_cds | 2.0 | 0.8 | CDS_API_KEY | NOT READ: needs a contract |
 | telegram | telegram_public | telegram_public | no | telegram_mention | 2.0 | 0.3 | TELEGRAM_API_ID, TELEGRAM_API_HASH, TELEGRAM_SESSION | NOT ALLOWED: no collecting of content for use with language models (read 2 January 2027) |
 
@@ -104,11 +104,12 @@ The real run found what test data had hidden: ships newly listed by OFAC were re
 
 ## Could not be confirmed
 
-- **Global Fishing Watch, EuRepoC, EIA, Telegram**: never tried. Their readers follow documents, and EuRepoC's address and column names are a guess.
+- **Global Fishing Watch, EIA, Telegram**: never tried, for want of a key. Their readers follow documents.
+- **EuRepoC**: its address is a web page without a file; the files linked there are from 2023, too old for the reader.
 - **Foreign notices to pilots (5)**: no address that serves a program was found. The reader understands the international way of writing notices, tested on invented text only.
 - **NATO exercises**: no feed found; the address in the registry is a placeholder that is switched off.
 - **US defence contracts**: the feed works, the pages it points to refuse robots (HTTP 403).
-- **Alpaca**: its address could not be reached from where this was built, so its format still rests on documents. **Cboe**: not tried again, because its terms forbid the use.
+- **Alpaca**: its address could not be reached from where this was built, so its format still rests on documents. **Cboe**: on since 2 January 2027, for the owner's own analysis; its file was read for real.
 - **Terms seen as quoted by a search engine, not on the page itself**: NASA FIRMS, the EU's contract notices, Telegram. Open the first two once: earthdata.nasa.gov/engage/open-data-services-software-policies/data-use-guidance and ted.europa.eu/en/legal-notice.
 - **adsb.lol, Digitraffic**: unreachable from where this was built; `squawk_event` and the changed ship code were tested on test data only.
 
@@ -116,11 +117,11 @@ The real run found what test data had hidden: ships newly listed by OFAC were re
 
 1. **Ask for permission or find the terms.** Each is one line in `source_registry.toml` afterwards. Most useful first:
    1. Done: gpsjam.org and IODA said yes. Keep both answers, and check them for conditions.
-   2. Global Fishing Watch (ships near Hormuz, Bab el-Mandeb, Taiwan): non-commercial only, so ask for a licence.
+   2. Done: Global Fishing Watch allows the owner's non-commercial analysis. Only the key is missing.
    3. EU sanctions list (works now): its licence, data.europa.eu.
-   4. EuRepoC: non-commercial since April 2025, eurepoc.eu/contact.
-2. **Free keys**, as GitHub secrets, only after 1: Global Fishing Watch `GFW_TOKEN` (globalfishingwatch.org/our-apis/tokens), oil price `EIA_API_KEY` (eia.gov/opendata/register.php; read eia.gov/about/copyrights_reuse.php). Telegram (my.telegram.org) only if it allows this in writing.
-   A new secret must also be named under `env:` in `.github/workflows/osint.yml`.
+   4. EuRepoC: ask for the address of a current file, eurepoc.eu/contact. The licence is no obstacle.
+2. **Free keys**, as GitHub secrets: Global Fishing Watch `GFW_TOKEN` (globalfishingwatch.org/our-apis/tokens), oil price `EIA_API_KEY` (eia.gov/opendata/register.php). Telegram (my.telegram.org) only if it allows this in writing.
+   A new secret must also be named under `env:` in `.github/workflows/osint.yml`; these two are.
 3. **The list of X accounts.** Give Grok the text below, put the answer into `data/accounts.json`, run `python -m intel.osint.accounts --resolve`.
    > List up to 60 X accounts that are first with verifiable news on military action in the Middle East, Eastern Europe, Taiwan and the Red Sea. Only institutions, newsrooms, and analysts or journalists who publish under their own name as their work. No private persons, no anonymous accounts. Answer as JSON: {"accounts": [{"handle": "without @", "entity": "who it is", "kind": "official, media, analyst or institute", "why": "what it was first or right about, in one sentence", "regions": ["Middle East"], "added": "today, YYYY-MM-DD", "review_by": "30 days later"}]}. Region names must be exactly: Middle East, Eastern Europe, Taiwan and East Asia, East Africa and Red Sea, South Asia, Northern South America, Caribbean and Florida, Northern Europe, Worldwide.
 4. **What costs money.** Nothing was bought. Prices not named here were not checked.
@@ -129,7 +130,7 @@ The real run found what test data had hidden: ships newly listed by OFAC were re
    |---|---|---|---|
    | BestTime | crowds at named places near the Pentagon with their normal hour | from $29 a month (seen 1 January) | the free tracker as only source |
    | Alpaca | arms makers against the market, options | has a free plan; terms not read | nothing |
-   | Cboe | fear index, near against far | a licence; the free file may not be used | nothing |
+   | Cboe | fear index, near against far | the free file is used for own analysis; commercial use needs a licence | nothing |
    | Sovereign default insurance (S&P, ICE) | what markets charge for a state's default | on request | nothing |
    | X interface | reading posts | not built, by your order | nothing |
 5. **`.gitignore`**: `.osint_state/` is in it, checked. It now also holds numbers of ships on sanctions lists. Keep it out of git.
@@ -137,7 +138,7 @@ The real run found what test data had hidden: ships newly listed by OFAC were re
 ## What I could not do
 
 - **AIS away from the Baltic, and NOTAMs outside the US**: no free source that may be used.
-- **Ships seen by satellite, Telegram mentions, cyber incidents**: built, but their terms forbid this use.
+- **Telegram mentions**: built, but its terms forbid this use, non-commercial or not.
 - **UNHCR per border**: it publishes Sudan and Afghanistan as totals, not per crossing. New figures come every few weeks, so its normal takes months to learn. Radar comes every 12 days and takes about half a year.
 - **Heat and radar never raise an event.** They cannot tell a strike from a burning field, or a parade from wind, so they are shown beside an event.
 

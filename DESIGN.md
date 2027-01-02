@@ -60,26 +60,26 @@ Tests: `tests/test_osint.py`, `tests/test_osint_more.py`, `tests/test_mind.py`, 
 | Collector | Source and endpoint | Access | Default | Checked 1 January 2027 |
 |---|---|---|---|---|
 | adsb | adsb.lol `GET api.adsb.lol/v2/mil` | none (500 requests a day per address) | on | live reply read; ODbL 1.0 |
-| adsb | OpenSky `GET opensky-network.org/api/states/all` | OAuth2 client, `OPENSKY_CLIENT_ID`, `OPENSKY_CLIENT_SECRET` | off | documents read; terms page refused (403) |
+| adsb | OpenSky `GET opensky-network.org/api/states/all` | OAuth2 client, `OPENSKY_CLIENT_ID`, `OPENSKY_CLIENT_SECRET` | **not allowed** | an automated system needs a written agreement |
 | adsb | ADS-B Exchange | paid | not built | |
 | ais | Digitraffic `meri.digitraffic.fi/api/ais/v1/locations`, `/vessels`, `/api/port-call/v1/port-calls` | none | on | live reply read; CC BY 4.0; Baltic only |
 | ais | AISStream | | **gone** | closed on 31 December 2026 |
-| ais | Global Fishing Watch | `GFW_TOKEN` | **not allowed** | terms read: non-commercial only |
+| ais | Global Fishing Watch | `GFW_TOKEN` | on, waits for its key | non-commercial only: own analysis, never in a piece |
 | ais | BarentsWatch (Norwegian waters) | free OAuth client | not built | terms read: commercial use allowed, credit needed |
 | ais | AISHub | only for those who run a receiver | not built | |
 | proximity | pentagonpizzaalert.com | none | on | already used by the robot |
 | proximity | BestTime `POST besttime.app/api/v1/forecasts/live` | `BESTTIME_KEY`, from $29 a month | off | documents read; path written two ways there, test first |
 | proximity | any JSON number (parking and so on), kind `json_number` | per source | none listed | no lawful free source found |
-| prediction | Polymarket `gamma-api.../events`, `data-api.../v2/prices-history`, `/v2/trades`, `clob.../book` | none | off | documents read |
-| prediction | Kalshi `external-api-read.kalshi.com/trade-api/v2` `/events`, `/candlesticks`, `/orderbook` | none | off | documents read; terms could not be opened |
+| prediction | Polymarket `gamma-api.../events`, `data-api.../v2/prices-history`, `/v2/trades`, `clob.../book` | none | **not allowed** | no data gathering tools without written consent |
+| prediction | Kalshi `external-api-read.kalshi.com/trade-api/v2` `/events`, `/candlesticks`, `/orderbook` | none | **not allowed** | agreement read: only for one's own trading there |
 | prediction | Manifold, Metaculus | key | **not allowed** | terms read: non-commercial, no database without permission |
 | defense | Alpaca `data.alpaca.markets/v2/stocks/bars`, `/v1beta1/options/snapshots/{symbol}` | `ALPACA_KEY_ID`, `ALPACA_SECRET` | off | shape from documents; terms not read |
-| defense | Cboe `VIX_History.csv`, `VIX3M_History.csv` | none | **not allowed** | terms read: personal, non-commercial use only |
+| defense | Cboe `VIX_History.csv`, `VIX3M_History.csv` | none | on | live file read; personal, non-commercial use only: own analysis, never in a piece |
 | imagery | Copernicus `stac.dataspace.copernicus.eu/v1/search` | none for metadata | on | live reply read |
-| imagery | Earth Search `earth-search.aws.element84.com/v1/search`, Sentinel-2 pixels and Landsat metadata | none | pixels on, Landsat off | already used by the robot |
+| imagery | Earth Search `earth-search.aws.element84.com/v1/search`, Sentinel-2 pixels and Landsat metadata | none | on | already used by the robot |
 | imagery | SkyFi, Planet | paid, per order | request only | never orders by itself |
 | claims | war.gov, White House, UK government, European Commission feeds | none | on | already used by the robot |
-| claims | State Department | none | off | answers the robot with an error |
+| claims | State Department | none | on | live feed read on 2 January 2027; it used to answer with an error |
 | claims | CIA press releases, `cia.gov/stories/press-releases-and-statements/`, kind `cia_page` | none | on | page and its rules for robots read; a handful a year |
 | claims | NSA, DIA, Director of National Intelligence | | not possible | NSA's feed is empty, DIA's answers with nothing, the Director's site refuses robots |
 | notices | FAA `tfr.faa.gov/tfrapi/getTfrList` | none | on | live reply read |
@@ -107,7 +107,7 @@ Keys live in GitHub Secrets and are read from the environment. They are removed 
 These are decisions, each easy to reverse.
 
 1. **Google Popular Times is not read directly.** Google's terms forbid it and the robot's rules already say so. The tracker (free) and BestTime (paid) take its place.
-2. **Prediction markets are off, for another reason than before.** "No betting odds" is a rule about pieces, and `intel/check.py` enforces it there; collecting breaks no rule. Two things still stand in the way. The terms of Polymarket and Kalshi could not be opened, and a source whose terms were not read stays off. And `data/osint/` is public, so writing market titles and moves there is publishing them: before they are switched on, this family needs a private store.
+2. **Prediction markets are off, for another reason than before.** "No betting odds" is a rule about pieces, and `intel/check.py` enforces it there; collecting breaks no rule. Two things still stand in the way. The terms of Polymarket and Kalshi do not allow this use (2 January 2027). And `data/osint/` is public, so writing market titles and moves there is publishing them: before they are switched on, this family needs a private store.
 3. **Ships: the Baltic only.** With AISStream gone there is no free feed for Hormuz, Bab el-Mandeb or Taiwan. A new feed is one registry entry, plus a parser if its format is new.
 4. **Ship gaps count only inside good reception**, where ships are still heard on all four sides. The first live run showed why: 46 "gaps" in the Northern Baltic were ships leaving receiver range. They need memory of single ships. That memory stays in `.osint_state/`, outside git, and is deleted after 72 hours. On GitHub it would need a private cache, never the repository.
 5. **Commercial imagery is never ordered by the system**, because that spends money. Above the threshold it writes a request.

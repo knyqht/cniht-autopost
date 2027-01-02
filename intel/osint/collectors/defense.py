@@ -77,7 +77,7 @@ class DefenseMarkets(Collector):
                 self.signal(src, "call_share", US, calls / (calls + puts), proofs, unit="of volume")]
 
     def oil(self, src):
-        """Price of Brent crude. To switch on: a free key from eia.gov/opendata/register.php as EIA_API_KEY, then the registry. Spot prices, one day or more late; oil futures cost money."""
+        """Price of Brent crude. It is on and waits for a free key from eia.gov/opendata/register.php, as the secret EIA_API_KEY. Spot prices, one day or more late; oil futures cost money."""
         r = self.ctx.fetch.get(src["url"], {"api_key": self.ctx.registry.secret("EIA_API_KEY"), "frequency": "daily", "data[0]": "value", "facets[series][]": src["series"], "sort[0][column]": "period",
                                             "sort[0][direction]": "desc", "length": 120})
         return self.close(src, "commodity_price", r, sorted((x["period"], float(x["value"])) for x in r.json()["response"]["data"] if x.get("value") is not None), "dollars a barrel")

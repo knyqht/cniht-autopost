@@ -1,6 +1,6 @@
 {
- "at":"2027-01-02T20:15:42+00:00",
- "seconds":3.7,
+ "at":"2027-01-02T20:30:40+00:00",
+ "seconds":2.1,
  "sources":{
   "adsb.lol":{
    "kinds":{
@@ -123,9 +123,9 @@
   },
   "ioda":{
    "kinds":{
-    "internet_outage":"2027-01-02T19:30:46+00:00"
+    "internet_outage":"2027-01-02T20:30:40+00:00"
    },
-   "ok":"2027-01-02T19:30:46+00:00",
+   "ok":"2027-01-02T20:30:40+00:00",
    "since":"2027-01-02T05:08:19+00:00",
    "status":"ok: 16 signals"
   },
@@ -144,7 +144,7 @@
    "status":"ok: 0 signals"
   },
   "pentagon-tracker":{
-   "failed":49,
+   "failed":50,
    "kinds":{},
    "ok":null,
    "since":"2027-01-01T06:00:44+00:00",

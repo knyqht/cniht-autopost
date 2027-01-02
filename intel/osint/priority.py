@@ -6,7 +6,8 @@ a probability of anything (a confidence is not a chance, see gate.py). It can be
 """
 from datetime import datetime, timedelta
 
-from .. import blocked
+from .. import blocked, forecast
+from ..leads import STATES
 
 CONFIDENCE = {"high": 1.0, "moderate": 0.6, "low": 0.25, "": 0.25}
 FAMILY = {"air": 0.9, "sea": 0.9, "notice": 1.0, "imagery": 0.8, "thermal": 0.7, "cyber": 0.7,
@@ -15,6 +16,7 @@ REGION = {"Middle East": 1.0, "Eastern Europe": 1.0, "Taiwan and East Asia": 1.0
           "Caribbean and Florida": 0.9, "Washington DC": 0.9, "Northern Europe": 0.8,
           "East Africa and Red Sea": 0.8, "Northern South America": 0.8, "South Asia": 0.0}
 HALF = timedelta(hours=6)   # freshness halves every six hours
+LEAST = 4                   # cases a chance is counted from, at least, as in forecast.plan
 
 
 def when(t):
@@ -70,20 +72,29 @@ def panel(items, now, n=10):
                                "since_first_hours", "first_signal", "forecast", "question")} for r in rows]}
 
 
-def spawn(item, now, p, yes, of, basis, by, book=None, key=None):
-    """A forecast register entry from a priority item. The chance `p` comes from a counted basis supplied by the
-    caller: this function never invents one. Without a basis it raises, and no forecast is made (a chance is counted).
+def spawn(item, now, yes, of, basis, by, book=None, key=None):
+    """A forecast for data/forecasts.json from a priority item: will the US strike the state the item names (`country`, as
+    in leads.STATES) by the time `by`. That is the one question forecast.settle can answer from the readings, so every
+    other item is refused, a whole region too, and the words of the question are always written here.
 
-    `book` must not be data/forecasts.json yet: forecast.settle does not know the kind "asked" and breaks on it 12 hours after its last day, for every other forecast too."""
+    The chance follows from the count, `yes` of `of` earlier cases, and `basis` says what was counted. It must be how often
+    the US struck. data/studies/strikes.json does not say that: it counts how often a struck state hit back."""
+    country = item.get("country") or ""
     if held(item):
         raise ValueError("no forecast is made about this place")
-    if not basis or of is None or yes is None or not item.get("question"):
-        raise ValueError("a forecast needs a counted basis and a question: no basis, no forecast")
-    entry = {"kind": "asked", "region": item["region"], "country": item.get("country", ""),
-             "p": round(float(p), 2), "yes": int(yes), "of": int(of), "basis": basis,
-             "by": by, "asked": now.isoformat(timespec="minutes"), "outcome": None,
-             "from_priority": item.get("id", ""), "text": item["question"]}
-    key = key or f"asked-{item.get('id', 'item')}-{now:%Y-%m-%d}"
+    if country not in STATES:
+        raise ValueError("only a strike on a state the robot watches can be settled: no state, no forecast")
+    if not basis or type(yes) is not int or type(of) is not int or not 0 <= yes <= of or of < LEAST:
+        raise ValueError(f"a forecast needs a count of at least {LEAST} cases and what was counted: no basis, no forecast")
+    last = when(by)
+    if now.tzinfo is None or last.tzinfo is None or last <= now:
+        raise ValueError("a forecast needs a last day that is still to come, with its time zone")
+    entry = {"kind": "strike", "region": STATES[country][1], "country": country,
+             "p": round(forecast.rate(yes, of), 2), "yes": yes, "of": of, "basis": basis,
+             "by": last.isoformat(timespec="minutes"), "asked": now.isoformat(timespec="minutes"), "outcome": None,
+             "from_priority": item.get("id", ""),
+             "text": f"A US strike on {country.replace('-', ' ').title()} by {last.day} {last:%B %Y}"}
+    key = key or f"strike-{country}-{now:%Y-%m-%d}"
     if book is not None:
         if key in book:  # law 7: a forecast is never changed once made
             raise ValueError("a forecast of this name was made already")

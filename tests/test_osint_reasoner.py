@@ -3,7 +3,7 @@ import tempfile, unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from intel import collect
+from intel import collect, forecast
 from intel.osint import corroborate, entities, explain, insight, priority, subnational, tradecraft
 from intel.osint.config import PriorityGeo
 from intel.osint.signal import FAMILIES
@@ -92,6 +92,10 @@ def item(i, conf, roots, families, age_h, region="Middle East", forecast=None):
             "forecast": forecast, "question": f"Will the US strike {region} within 14 days"}
 
 
+IRAN = item(1, "high", 3, ["air", "notice"], 1) | {"country": "iran"}
+COUNT = dict(yes=3, of=10, basis="half months with a US strike there: 3 of 10", by="2027-01-16T00:00+00:00")
+
+
 class Priority(unittest.TestCase):
     def test_panel_sorts_and_limits(self):
         items = [item(1, "high", 3, ["air", "notice"], 1), item(2, "low", 1, ["report"], 1), item(3, "moderate", 2, ["air", "imagery"], 2), item(4, "high", 2, ["report"], 30),
@@ -108,21 +112,48 @@ class Priority(unittest.TestCase):
         self.assertEqual(priority.score(item(1, "high", 2, ["claim"], 1), T0), 0)
 
     def test_what_is_blocked_never_scores_and_never_becomes_a_forecast(self):
-        ask = dict(p=.3, yes=3, of=10, basis="b", by="x")
         for x in (item(1, "high", 3, ["air", "notice"], 0, region="South Asia"), item(1, "high", 3, ["air", "notice"], 0) | {"country": "pakistan"},
                   item(1, "high", 3, ["air", "notice"], 0) | {"question": "Will the US strike Pakistan within 14 days"}):
             self.assertEqual(priority.score(x, T0), 0)
-            with self.assertRaises(ValueError):
-                priority.spawn(x, T0, **ask)
+            with self.assertRaisesRegex(ValueError, "about this place"):
+                priority.spawn({"country": "iran"} | x, T0, **COUNT)
 
-    def test_spawn_creates_a_forecast_only_with_a_basis(self):
-        book, x = {}, item(1, "high", 3, ["air", "notice"], 1)
-        key, entry = priority.spawn(x, T0, p=.3, yes=3, of=10, basis="strikes.json: 3 of 10", by="2027-01-16T00:00+00:00", book=book)
-        self.assertEqual((book[key], entry["p"], entry["outcome"]), (entry, .3, None))
-        with self.assertRaises(ValueError):
-            priority.spawn(x, T0, p=.5, yes=None, of=None, basis="", by="x")
-        with self.assertRaises(ValueError):  # a forecast once made is never changed
-            priority.spawn(x, T0, p=.3, yes=3, of=10, basis="b", by="x", book=book, key=key)
+    def test_spawn_makes_a_strike_forecast(self):
+        book = {}
+        key, f = priority.spawn(IRAN, T0, **COUNT, book=book)
+        self.assertEqual((key, book), ("strike-iran-2027-01-02", {key: f}))
+        self.assertEqual((f["kind"], f["country"], f["region"], f["outcome"], f["from_priority"]), ("strike", "iran", "Middle East", None, "ev1"))
+        self.assertEqual(f["text"], "A US strike on Iran by 16 January 2027")  # never the words of the item
+        self.assertEqual(f["p"], round(forecast.rate(3, 10), 2))
+        with self.assertRaisesRegex(ValueError, "made already"):  # a forecast once made is never changed
+            priority.spawn(IRAN, T0, **COUNT | {"yes": 4}, book=book)
+        self.assertEqual(book, {key: f})
+        self.assertEqual(priority.spawn(IRAN | {"country": "north-korea"}, T0, **COUNT)[1]["text"], "A US strike on North Korea by 16 January 2027")
+
+    def test_spawn_refuses_what_cannot_be_settled_or_was_not_counted(self):
+        for x in (item(1, "high", 3, ["air", "notice"], 1), IRAN | {"country": "Middle East"}, IRAN | {"country": "Iran"}, IRAN | {"country": "atlantis"}, IRAN | {"country": None}):
+            with self.assertRaisesRegex(ValueError, "no state, no forecast"):
+                priority.spawn(x, T0, **COUNT)
+        for bad in ({"basis": ""}, {"yes": None}, {"of": None}, {"yes": 0, "of": 0}, {"yes": 1, "of": 3}, {"yes": 11}, {"yes": -1}, {"yes": .3}):
+            with self.assertRaisesRegex(ValueError, "no basis, no forecast", msg=bad):
+                priority.spawn(IRAN, T0, **COUNT | bad)
+        for bad in ("2027-01-16T00:00", T0.isoformat(), "2026-12-31T00:00+00:00"):  # no time zone, now, over
+            with self.assertRaisesRegex(ValueError, "last day", msg=bad):
+                priority.spawn(IRAN, T0, **COUNT | {"by": bad})
+
+    def test_the_register_settles_what_spawn_makes(self):
+        """Through forecast.settle as the live robot calls it, beside a forecast that was there before."""
+        late = T0 + timedelta(days=20)
+        rec = lambda at, n: {"at": at.isoformat(), "signals": {"leads": {"status": "ok", "data": {"until": at.isoformat(), "files": 12, "deeds": {"us>iran": n} if n else {}, "stories": []}}}}
+        quiet = [rec(T0 + timedelta(hours=3 * i), 0) for i in range(1, 160)]
+        hit = quiet[:20] + [rec(T0 + timedelta(days=3, hours=h), 9) for h in (1, 2)]
+        row = {"id": "x", "date": "2027-01-05", "region": "Middle East", "actors": ["us", "iran"], "by": "us", "type": "air_strike", "location_geo": "iran", "verification": "confirmed"}
+        for recs, known, want in ((quiet, (), False), (hit, (), True), ([], [row], True), ([], (), None)):
+            book = {"old": {"kind": "strike", "country": "cuba", "p": .2, "by": "2027-01-10T00:00+00:00", "asked": T0.isoformat(), "text": "x", "outcome": None}}
+            key, _ = priority.spawn(IRAN, T0, **COUNT, book=book)
+            self.assertEqual(forecast.settle(book, [], {"flights": {}}, T0 + timedelta(days=1)), [])
+            self.assertEqual(set(forecast.settle(book, recs, {"flights": {}}, late, known)), {"old", key})
+            self.assertEqual((book[key]["outcome"], "void" in book[key]), (want, want is None))
 
 
 # towns and where they lie: those a district names, and large ones of a neighbour that must not fall into its box

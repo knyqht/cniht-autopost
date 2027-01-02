@@ -1,17 +1,17 @@
 {
- "at":"2027-01-02T12:00:43+00:00",
- "seconds":2.5,
+ "at":"2027-01-02T12:15:41+00:00",
+ "seconds":1.0,
  "sources":{
   "adsb.lol":{
    "kinds":{
-    "military_aircraft":"2027-01-02T11:45:40+00:00",
-    "operator_convergence":"2027-01-02T11:45:40+00:00",
-    "squawk_event":"2027-01-02T11:45:40+00:00",
-    "tanker_aircraft":"2027-01-02T11:45:40+00:00"
+    "military_aircraft":"2027-01-02T12:15:41+00:00",
+    "operator_convergence":"2027-01-02T12:15:41+00:00",
+    "squawk_event":"2027-01-02T12:15:41+00:00",
+    "tanker_aircraft":"2027-01-02T12:15:41+00:00"
    },
-   "ok":"2027-01-02T11:45:40+00:00",
+   "ok":"2027-01-02T12:15:41+00:00",
    "since":"2027-01-01T06:00:44+00:00",
-   "status":"ok: 41 signals"
+   "status":"ok: 40 signals"
   },
   "cboe-vix":{
    "kinds":{
@@ -99,9 +99,9 @@
   },
   "firms":{
    "kinds":{
-    "thermal_cluster":"2027-01-02T10:00:40+00:00"
+    "thermal_cluster":"2027-01-02T12:15:41+00:00"
    },
-   "ok":"2027-01-02T10:00:40+00:00",
+   "ok":"2027-01-02T12:15:41+00:00",
    "since":"2027-01-02T05:06:47+00:00",
    "status":"ok: 13 signals"
   },
@@ -136,7 +136,7 @@
    "status":"ok: 0 signals"
   },
   "pentagon-tracker":{
-   "failed":8,
+   "failed":9,
    "kinds":{},
    "ok":null,
    "since":"2027-01-01T06:00:44+00:00",

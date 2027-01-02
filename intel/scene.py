@@ -19,7 +19,7 @@ from urllib.parse import urlparse
 
 from PIL import Image
 
-from . import brain, collect, footage, leads, pieces as P
+from . import blocked, brain, collect, footage, leads, pieces as P
 from .statement import data, slug, topic
 
 COMMONS = "https://commons.wikimedia.org/w/api.php"
@@ -63,6 +63,8 @@ def late():
 
 def place(country, recs, since, now):
     """The town the reports of force agree on, {"name", "lat", "lon"}, or None. It needs two links that say it happened there, not ones that only name it."""
+    if blocked.state(country):
+        return None
     for r in reversed(recs):
         if not since - timedelta(hours=12) <= when(r["at"]) <= now:
             continue
@@ -70,6 +72,8 @@ def place(country, recs, since, now):
             if country != (topic(c) or slug(c)) or not d.get("place"):
                 continue
             name, la, lo = d["place"]
+            if blocked.spot(name, la, lo):
+                continue
             name = name.split(",")[0].strip()
             there = re.compile(THERE.format(re.escape(name.lower().replace(" ", "-"))))
             # the same text on several sites counts once
@@ -225,6 +229,8 @@ def start(state, key, country, since, recs, now, spot=None):
 
 def now_(S, handle, folder, state, key, country, since, recs, now, spot=None, most=2):
     """For the piece that is made at once: (pages, credits). Photos and video first, then the last clear picture from before."""
+    if blocked.state(country):
+        return [], []
     sc = start(state, key, country, since, recs, now, spot)
     if late():
         return [], []
@@ -254,7 +260,8 @@ def before(sc):
 def later(folder, now, state, handle, recs):
     """One event whose pictures came in after its piece: a before-and-after from space, or the first photos and video. Returns the name, or None."""
     from . import unit
-    due = [(k, s) for k, s in state.get("scenes", {}).items() if now - when(s["looked"]) >= PAUSE and now - when(s["since"]) < KEEP and not {"media", "after"} <= set(s["done"])]
+    due = [(k, s) for k, s in state.get("scenes", {}).items() if now - when(s["looked"]) >= PAUSE and now - when(s["since"]) < KEEP and not {"media", "after"} <= set(s["done"])
+           and not blocked.state(s["country"]) and not (s["place"] and blocked.spot(*(s["place"][k] for k in ("name", "lat", "lon"))))]
     if not due or late():
         return None
     key, sc = min(due, key=lambda x: x[1]["looked"])

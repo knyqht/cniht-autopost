@@ -229,7 +229,7 @@ class DryRun(unittest.TestCase):
         self.assertEqual(self.one("opensky", "operator_convergence", "Middle East").observed_value, 3)  # the civil and the stale one are left out
 
     def test_an_empty_sky_is_trusted_less(self):
-        s = self.one("adsb.lol", "military_aircraft", "South Asia")
+        s = self.one("adsb.lol", "military_aircraft", "Northern South America")
         self.assertIn("zero_may_be_no_coverage", s.flags)
         self.assertLess(s.confidence, .5)
 

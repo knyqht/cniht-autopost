@@ -14,6 +14,8 @@ from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from math import ceil
 
+from . import blocked
+
 # the states the robot watches: how a text names them, and the region of `collect.REGIONS` they lie in
 STATES = {"cuba": ("cuban?s?", "Caribbean and Florida"), "venezuela": ("venezuelan?s?", "Northern South America"), "iran": ("iran(ian)?s?", "Middle East"),
           "yemen": ("yemen|houthis?", "Middle East"), "gaza": ("gaza|hamas", "Middle East"), "israel": ("israelis?|israel", "Middle East"),
@@ -120,6 +122,8 @@ def recent(recs, now, hours=36):
         if not now - timedelta(hours=hours) <= at <= now or d.get("status") != "ok":
             continue
         for x in d["data"]["stories"]:
+            if blocked.named(x["t"]):
+                continue
             w, c = core(x["t"]), states(x["t"])
             c = c[0] if c else ""
             fit = lambda g: len(w & g["w"]) / min(len(w), len(g["w"])) + (.25 if c and c == g["country"] else 0)

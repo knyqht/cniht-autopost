@@ -11,6 +11,7 @@ import json
 import re
 from datetime import datetime, timedelta, timezone
 
+from . import blocked
 from .collect import ROOT
 from .leads import QUARTER, STATES
 
@@ -99,7 +100,7 @@ def struck(recs, now):
         return None
     for what, n in d["data"]["deeds"].items():
         c = what.removeprefix("us>")
-        if what.startswith("us>") and n >= NEW_SITES:
+        if what.startswith("us>") and n >= NEW_SITES and not blocked.state(c):
             near = deeds(recs, what, now - timedelta(hours=24), now)
             if covered(recs, now - timedelta(days=4), near[0][0]) > .3 and not deeds(recs, what, now - timedelta(days=8), near[0][0] - timedelta(seconds=1)):
                 return c, near[0][0], n
@@ -118,7 +119,7 @@ def plan(book, w, now, s=None):
     """Open the questions that have a basis today. Returns the new ones."""
     new, s = {}, s or strikes()
     for c in s["cases"]:
-        if not c.get("open"):
+        if not c.get("open") or blocked.state(slug(c["country"])):
             continue
         day, k = datetime.fromisoformat(c["day"]).replace(tzinfo=timezone.utc), slug(c["country"])
         held = (now - day).days
@@ -131,6 +132,8 @@ def plan(book, w, now, s=None):
                                                        "by": (day + timedelta(days=within + 1) - timedelta(minutes=1)).isoformat(),
                                                        "text": f"{c['country']} hits back at US forces, a US base or a US partner by {day + timedelta(days=within):%d %B %Y}".replace(" 0", " ")}
     for k, x in w["flights"].items():
+        if blocked.state(k):
+            continue
         for i, r in x["notices"].items():
             if r["kind"] == "ban" and "military" in r.get("why", "") and r.get("until") and not r.get("gone") and timedelta(hours=2) < when(r["until"]) - now < timedelta(days=4):
                 past = [y for j, y in x["notices"].items() if j != i and y["kind"] == "ban" and y.get("until") and when(y["until"]) < when(r["until"]) and y.get("renewed") is not None]

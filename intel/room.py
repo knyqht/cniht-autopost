@@ -15,6 +15,7 @@ import sys
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
+from . import blocked
 from .osint import digest, escalation, store
 
 ROOT = store.ROOT
@@ -89,6 +90,8 @@ def alert(e, root=ROOT):
 def brief(e, now, root=ROOT, data=store.DATA):
     """queue/NAME/event.json and a placeholder for the caption. Never over something that is there."""
     from .osint.config import PriorityGeo, Registry  # needs the packages of requirements.lock
+    if e["r"] in blocked.REGIONS:
+        raise ValueError("the robot makes nothing about this region")
     if now - when(e["to"]) > FRESH:
         raise ValueError("the event ended more than 48 hours ago, which is too long for a piece")
     to, geo = root / "queue" / e["name"], PriorityGeo()

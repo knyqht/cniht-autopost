@@ -102,6 +102,8 @@ Memes make no claims, so they need no source, but the ownership rule stays. Reel
 reached, otherwise the one used longest ago, so it keeps learning. 4. Last a satellite picture, at most one a day. A format without anything new is passed over. If none has something, nothing goes out.
 
 ## Never (enforced by `intel/check.py`; a post that fails is not published)
+- Make anything about India, Pakistan or Kashmir (owner, 2 January 2027; `intel/blocked.py`): no piece, alert, forecast, picture or thought, also not one the owner asks for in `intel.toml` or the situation room. A piece about something else that only names them is held too.
+  Military aircraft are not counted in the region South Asia. Other readings there (fires, outages, GPS jamming, counts of news reports) are still stored. What the owner makes at the desk or puts into `queue/` is not touched.
 - Name the account (cniht) on a piece or in a caption (owner, 31 December 2026).
 - Ask the viewer anything, on the screen or in the caption (owner, 31 December 2026): no guess, no quiz, no question mark. Say what is there and why it matters.
 - State a forecast as certain, or without its basis, its range and its last day. Claim causes or intentions that no source gives. No "imminent", "confirmed", "proof", "will attack" and similar words.

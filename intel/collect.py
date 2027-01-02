@@ -21,7 +21,7 @@ from urllib.parse import urlparse
 
 import requests
 
-from . import leads
+from . import blocked, leads
 
 ROOT = Path(__file__).resolve().parent.parent
 STORE = ROOT / "data" / "signals"
@@ -84,13 +84,13 @@ def aircraft():
     ac = get("https://api.adsb.lol/v2/mil").json().get("ac") or []
     if not ac:
         raise ValueError("empty feed")
-    out = {r: {k: 0 for k in ROLES} | {"all": 0} for r in REGIONS}
+    out = {r: {k: 0 for k in ROLES} | {"all": 0} for r in REGIONS if r not in blocked.REGIONS}
     for a in ac:
         la, lo = a.get("lat"), a.get("lon")
         if la is None or a.get("t") in (None, "TWR"):
             continue
         for r, (s, w, n, e) in REGIONS.items():
-            if s <= la <= n and w <= lo <= e:
+            if r in out and s <= la <= n and w <= lo <= e:
                 out[r]["all"] += 1
                 for k, types in ROLES.items():
                     out[r][k] += a["t"] in types

@@ -5,7 +5,7 @@ import subprocess
 import imageio_ffmpeg
 from PIL import Image
 
-from . import design
+from . import blocked, design
 
 BANNED = r"imminent|confirmed|proof|proves that|will (attack|strike|invade|bomb)|about to|world war|guaranteed|breaking|odds|polymarket|kalshi"
 # The robot informs, it never sets the viewer a guess or a quiz (owner, 31 December 2026). Only what is aimed at the viewer counts:
@@ -38,6 +38,8 @@ def problems(folder, own=False):
         out.append(f"quiz wording: {hit[0]}")
     elif own and "?" in seen:
         out.append("it asks a question")
+    if own and (hit := blocked.named(seen)):
+        out.append(f"it names a place the robot makes nothing about: {hit}")
     if re.search("cniht", cap, re.I):  # owner, 31 December 2026
         out.append("it names the account")
     if len(cap) > 2200 or cap.count("#") > 5:

@@ -7,8 +7,9 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 
 # Two money markets react to one headline, so they are one family: together they must not count as two independent ones.
+# report: what journalists wrote, whoever counted it: GDELT, UCDP or ACLED on one strike are one kind of evidence, because all of them read the same press.
 # thermal: heat seen by weather satellites, other instruments than the cameras of `imagery`. cyber: networks measured from outside. ground: people counted at borders.
-FAMILIES = ("air", "sea", "proximity", "market", "imagery", "notice", "thermal", "cyber", "ground", "claim")
+FAMILIES = ("air", "sea", "proximity", "market", "imagery", "notice", "thermal", "cyber", "ground", "report", "claim")
 DIRECTIONS = ("up", "down", "flat", "unknown")
 IDENTITIES = {"hex", "icao24", "flight", "callsign", "registration", "mmsi", "imo", "vessel_name", "wallet", "proxy_wallet", "trader",
               "icao", "tail", "tail_number", "squawk_aircraft", "ship_name", "vessel", "shipname", "passport", "username", "handle", "user_id", "sender", "phone",

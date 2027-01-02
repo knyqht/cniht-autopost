@@ -179,11 +179,12 @@ const round = (n, d = 4) => n === null || n === undefined ? undefined : Number(n
 async function row(x) {
   const { s } = x, a = plain(s.attributes), malformed = refused(a), flags = Array.isArray(s.flags) ? s.flags : [], claim = s.family === "claim", price = a.role === "prior_shift";
   if (malformed) console.warn("malformed signal: identities in attributes of", s.source, s.signal_type); // names the kind, never the value
+  const { credit } = RULES.sources[s.source] || {}, links = !malformed && Array.isArray(a.links) ? a.links.filter(x => typeof x === "string" && /^https:\/\//.test(x) && !NAMED.test(x)).slice(0, 3) : [];
   const link = !malformed && spoken(a.title) && /^https:\/\//.test(a.link || "") ? a.link : undefined;
   return {
     id: x.id, at: iso(x.at).slice(0, 19) + "Z", badge: claim ? "CLAIM" : "EVIDENCE", family: s.family, type: s.signal_type, region: s.geo[0], ...(price ? { role: "prior_shift" } : { value: round(s.observed_value) }), unit: price ? undefined : s.unit,
     base: price ? undefined : round(x.base), z: x.z ?? undefined, how: x.how, days: x.days, conf: s.confidence, source: s.source, host: host(x.proofs[0][0]), hash: (await hash(x)).slice(0, 10), // the whole one is 64 long; ten find it again
-    flags: flags.length ? flags : undefined, doubtful: flags.some(f => DOUBTFUL.has(f)) || undefined, malformed: malformed || undefined,
+    credit: credit || undefined, links: links.length ? links : undefined, flags: flags.length ? flags : undefined, doubtful: flags.some(f => DOUBTFUL.has(f)) || undefined, malformed: malformed || undefined,
     ...(claim && !malformed ? { by: clean(a.claim_provenance), title: clean(a.title) || undefined, link } : {}),
   };
 }

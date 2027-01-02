@@ -5,7 +5,7 @@ import sys
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
-from . import automations, digest, lead_time, store
+from . import automations, digest, lead_time, store, verify
 from .baseline import LONGEST, BaselineEngine
 from .config import PriorityGeo, Registry
 from .correlate import CorrelationWindow
@@ -42,6 +42,8 @@ def show_sources():
         print(f"{s['collector']:20} {s['id']:24} {reg.state(s):40} {s['terms']}{f'  (trust {s['reliability']}, recommended {new})' if new not in (None, s['reliability']) else ''}")
     for name, why in reg.gone.items():
         print(f"{'-':20} {name:24} {'gone':40} {why}")
+    for name, why in reg.refused.items():
+        print(f"{'-':20} {name:24} {'not built':40} {why}")
     return 0
 
 
@@ -102,11 +104,13 @@ def main(argv=None, folder=store.DATA):
         print(json.dumps(lead_time.spread(lead_time.records(folder)), indent=1))
         return 0
     state, geo, registry = Memory() if o.dry_run else store.State(public=folder / "state.json"), PriorityGeo(), Registry()
-    rules, window = registry.baselines, CorrelationWindow(geo, registry.baselines, o.dry_run)
+    rules, left_over = registry.baselines, {} if o.dry_run else digest.remembered(folder)
+    window = CorrelationWindow(geo, rules, o.dry_run, left_over.get("trust"))
     r = run(o.only, o.dry_run, state=state)
+    r.signals, r.unverified = verify.check(r.signals, registry, geo, r.at)
     past = [] if o.dry_run else store.load(folder, r.at - timedelta(days=LONGEST + 1))
     engine = BaselineEngine(past, rules)
-    suspect = {} if o.dry_run else digest.remembered(folder).get("suspects", {})
+    suspect = left_over.get("suspects", {})
     mark = lambda s: replace(s, flags=(*s.flags, "source_anomaly")) if s.source in suspect else s
     judged = [mark(engine.judge(s)) for s in r.signals]
     for s in [] if o.quiet else sorted(judged, key=lambda s: -geo.weight(s.geo) * abs(s.z_score or 0)):
@@ -115,11 +119,13 @@ def main(argv=None, folder=store.DATA):
         for src, what in st.items():
             if not o.quiet or not what.startswith("ok") and what != "off":
                 print(f"[{name}] {src}: {what}")
+    for name, why in r.unverified.items():
+        print(f"unverified, kept and not counted: {name}: {'; '.join(f'{n}x {x}' for x, n in why.items())}")
     if o.unmatched:
         for name, titles in r.unmatched.items():
             print(f"[{name}] {len(titles)} titles fit no word list:", *titles, sep="\n    ")
     print(f"{len(r.signals)} signals in {r.seconds:g} s, {sum(s.z_score is not None for s in judged)} with a known normal")
-    events = linked(judged + [mark(engine.judge(s)) for s in past if r.at - s.timestamp <= timedelta(hours=18)], window)
+    events = linked(judged + [mark(engine.judge(s)) for s in past if r.at - s.timestamp <= window.back(judged, r.at)], window)
     if o.save and r.status:  # with nothing due there is nothing to keep
         try:  # what the system learns from its readings must never cost the readings
             extra, left = automations.before(folder, past, rules, r.at)

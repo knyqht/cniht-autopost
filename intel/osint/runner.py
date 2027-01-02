@@ -24,6 +24,7 @@ class Report:
     log: list = field(default_factory=list)
     unmatched: dict = field(default_factory=dict)  # collector -> market titles that fit no word list
     seconds: float = 0.0
+    unverified: dict = field(default_factory=dict)  # source -> {why: how many of its signals cannot stand as they are}, see verify.py
 
 
 class Memory(State):

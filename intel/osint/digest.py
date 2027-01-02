@@ -8,6 +8,7 @@ normal   baselines that moved by more than that smallest spread, old and new
 unusual  readings far from normal: s source, t type, f family, r region, z, d True when a known doubt keeps it from counting
 events   linked signals with their grade; up True when the grade is higher than at the run before
 quiet, back  sources that stopped or began to answer
+unverified  readings that were marked and not counted, each with the reason, see verify.py
 missing, shifts, suspect  see shadow.py, contamination.py and anomaly.py"""
 import json
 from datetime import timedelta

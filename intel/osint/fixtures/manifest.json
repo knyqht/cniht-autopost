@@ -3,6 +3,26 @@
  "now": "2027-01-01T12:00:00+00:00",
  "routes": [
   [
+   "lastupdate-translation",
+   "gdelt_last_translated.txt"
+  ],
+  [
+   "lastupdate.txt",
+   "gdelt_last.txt"
+  ],
+  [
+   ".translation.export",
+   "gdelt_translated.zip"
+  ],
+  [
+   ".export.CSV",
+   "gdelt_events.zip"
+  ],
+  [
+   "ucdpapi.pcr.uu.se",
+   "ucdp.json"
+  ],
+  [
    "J1_VIIRS",
    "firms.csv"
   ],

@@ -27,6 +27,8 @@ jobs:
       - run: pip install -q --require-hashes -r requirements.lock
       - name: Collect
         timeout-minutes: 5
+        env:
+          UCDP_TOKEN: ${{ secrets.UCDP_TOKEN }}   # without it that source is passed over
         run: python -m intel.osint --save --quiet
       - name: Save readings
         run: |

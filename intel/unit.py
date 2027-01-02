@@ -194,7 +194,7 @@ def outlook(folder, now, state, handle):
           f"The US struck {case['country']} on {day(case['day'])}. We looked up what other governments did after a first US strike on them since 1986: an attack on US forces, bases, ships or a partner counts as hitting back.\n\n"
           f"{basis(f)} With so few cases the chance is set at {word[1]} to {word[2]} in 100, never at zero." + ("" if case["country"] in s["alone"] else f" {join(s['alone'])} is left out of this count, because it answered every time.")
           + f"\n\nWhat this cannot see: secret plans, and actions nobody reports, such as hacking. It will be scored after {end}, whatever the result.\n\nEstimate made on {day(f['asked'])}.",
-          [", ".join(credits([*like, case])) + ". News watch: GDELT Project."], c)
+          [", ".join(credits([*like, case])) + ". News watch: GDELT Project, https://www.gdeltproject.org"], c)
     return f"outlook-{i}"
 
 
@@ -480,7 +480,7 @@ def struck(e, folder, now, handle, state):
              *([B.gauge(S, IN, handle, "THE ESTIMATE", f"{named(c)} hits back at US forces, a US base or a US partner within a week", word, base, "First estimate. It changes as days pass.")] if of >= 4 else []),
              B.markers(S, IN, handle, BACK, "WHAT TO WATCH", "What would change this estimate", WAYS), *([board(S, handle, c, w, recs, now)] if standing(c, w, recs, now)[1] else [])]
     write(folder, pages, S, head, f"First reports of {day(now)}, {now:%H:%M} UTC. Details often change in the first hours, so we give none that rest on one report.\n\nWhat past cases say: {base} " + ("" if named(c) in s["alone"] else f"{join(s['alone'])} is left out of this count, because it answered every time. ") + f"The chance is set at {word[1]} to {word[2]} in 100.\n\n"
-          "The robot reads the titles of world news day and night. It counts reports, it does not see the event itself.", ["GDELT Project, " + ", ".join(credits(forecast.alike(c, s))) + ".", *by], c)
+          "The robot reads the titles of world news day and night. It counts reports, it does not see the event itself.", ["GDELT Project, https://www.gdeltproject.org, " + ", ".join(credits(forecast.alike(c, s))) + ".", *by], c)
 
 
 def gathering(e, folder, now, handle, state):

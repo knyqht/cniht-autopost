@@ -15,7 +15,7 @@ from intel.osint.config import PriorityGeo, Registry  # noqa: E402
 # which kind of evidence a collector gives, for a source that could not be read and so gave no signal to tell it
 FAMILY = {"adsb_military": "air", "navigation_interference": "air", "ais_vessels": "sea", "proximity_activity": "proximity", "prediction_markets": "market", "defense_markets": "market",
           "satellite_imagery": "imagery", "local_media_notams": "notice", "thermal_hotspots": "thermal", "cyber_outages": "cyber", "ground_movement": "ground",
-          "narrative_claims": "claim", "official_records": "claim", "telegram_public": "claim"}
+          "narrative_claims": "claim", "official_records": "claim", "telegram_public": "claim", "conflict_reports": "report"}
 
 
 def rules():
@@ -26,7 +26,7 @@ def rules():
         "default_weight": geo.default, "region_weight": geo.region_weight, "regions": {k: list(v) for k, v in geo.regions.items()}, "inside": geo.inside,
         "places": [{"name": p.name, "lat": p.lat, "lon": p.lon, "weight": p.weight, "km": p.radius_km, "region": p.region} for p in geo.places.values()],
         "sources": {s["id"]: {"collector": s["collector"], "family": FAMILY[s["collector"]], "host": urlsplit(s.get("url", "")).hostname or "", "enabled": bool(s["enabled"]),
-                              "reliability": s["reliability"], "every": reg.collectors[s["collector"]]["every_minutes"]} for s in reg.sources},
+                              "credit": s.get("attribution", ""), "reliability": s["reliability"], "every": reg.collectors[s["collector"]]["every_minutes"]} for s in reg.sources},
         "chances": [list(x) for x in forecast.WORDS], "states": {k: v[1] for k, v in leads.STATES.items()}, "arms": dict(arms.KIND),
     }
 

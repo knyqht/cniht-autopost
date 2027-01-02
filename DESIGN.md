@@ -30,12 +30,15 @@ Everything marked *next* is designed here and not written yet. `.github/workflow
 | Learning from its own readings, once a day | `intel/osint/automations.py`, which calls `digest.py`, `lead_time.py`, `precursors.py`, `reliability.py`, `contamination.py`, `anomaly.py`, `shadow.py` | `before`, `after` | built |
 | The owner's list of X accounts | `intel/osint/accounts.py`, `data/accounts.json` | `load`, `rotate`, `resolve` | built, list empty |
 | Rolling baseline per (source, signal_type, geo) | `intel/osint/baseline.py` | `BaselineEngine` | built |
+| Reports of armed violence | `collectors/reports.py`, `intel/osint/incidents.py` | `ConflictReports`, `kind` | built; GDELT off until its terms are confirmed, UCDP waits for its key |
+| Can a signal stand as it is? | `intel/osint/verify.py` | `check` | built |
+| Earlier episodes, fading with time | `intel/osint/episodes.py`, `data/osint/episodes.jsonl` | `update`, `prior` | built |
 | 12-hour cross-family window | `intel/osint/correlate.py` | `CorrelationWindow`, `Event` | built |
 | Hypotheses | `intel/mind.py`, `intel/llm.py`, `patterns.py`, `patterns.toml` | `think`, `cycle`, `Client`, `fitting` | built, in shadow: nothing uses its results |
 | Verification gate | `intel/osint/gate.py` | `problems` | built for briefs of the mind; the checks of pictures and markets in section 7 are not |
 | Brief, reel hook, beats | `intel/osint/briefs.py` | `build`, `write` | internal brief built; hook and beats next |
 
-Tests: `tests/test_osint.py`, `tests/test_osint_more.py`, `tests/test_mind.py`, `tests/test_llm.py`, `tests/test_redteam.py`. What was added on 2 January 2027, with every source and its terms: `data/osint/ADDITIONS.md`. By hand: `python -m intel.osint --dry-run` (fixtures, no network, no keys), `--list` (what is on, off or lacks a key, or what is wrong with the settings), `--replay DAYS` (judges and links the stored signals again, no network, nothing saved), `--unmatched` (market titles that fit no word list), `--health`, `--digest DAYS` (what changed), `--lead-times`.
+Tests: `tests/test_osint.py`, `tests/test_osint_more.py`, `tests/test_mind.py`, `tests/test_llm.py`, `tests/test_redteam.py`, `tests/test_incidents.py`. What was added on 2 January 2027, with every source and its terms: `data/osint/ADDITIONS.md`. By hand: `python -m intel.osint --dry-run` (fixtures, no network, no keys), `--list` (what is on, off or lacks a key, or what is wrong with the settings), `--replay DAYS` (judges and links the stored signals again, no network, nothing saved), `--unmatched` (market titles that fit no word list), `--health`, `--digest DAYS` (what changed), `--lead-times`.
 
 ## 2. The Signal
 
@@ -83,6 +86,9 @@ Tests: `tests/test_osint.py`, `tests/test_osint_more.py`, `tests/test_mind.py`, 
 | claims | Telegram | account, `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, `TELEGRAM_SESSION` | **not allowed** | built; its terms forbid collecting for use with language models |
 | thermal, imagery, ground, claims | NASA FIRMS, Sentinel-1, rail yards, UNHCR, sanctions, contracts, risk index, exercises | none | see `ADDITIONS.md` | 2 January 2027: live replies read |
 | cyber, air | IODA, gpsjam.org | none | on | live replies read; used with permission, as told by the owner |
+| reports | GDELT events, English and translated, `data.gdeltproject.org/gdeltv2/` | none | off | 2 January 2027: live files read; its terms page is gone, see `terms_note` |
+| reports | UCDP candidate events `ucdpapi.pcr.uu.se/api/gedevents/YY.0.M` | `UCDP_TOKEN`, free by e-mail | on, silent without the key | terms read: CC BY 4.0. API down for maintenance; its files of October and November 2026 read instead |
+| | ACLED, Liveuamap, adsb.fi, airplanes.live, ReliefWeb, ISW, DeepStateMap, ConflictZone.io, UNOSAT | | not built | reasons under `[refused]` in the registry |
 | translation | Workers AI `@cf/meta/m2m100-1.2b` | `CF_ACCOUNT_ID`, `CF_AI_TOKEN` | off | without it, text is marked untranslated and not scored |
 | C, E (next) | Claude API, `claude-opus-5-6`, tool use | `ANTHROPIC_API_KEY`, **paid** | | price to be checked before that step |
 
@@ -113,6 +119,12 @@ These are decisions, each easy to reverse.
 **Storage.** One line per run in `data/osint/YYYY-MM.jsonl`; each payload's provenance is written once and the signals point to it. Failed calls are kept too. `heartbeat.json` keeps when the last run finished and when each source last gave each kind of signal. `intel.yml` looks at it at every run and sends one phone alert per new fault: no run for 3 hours (GitHub starts an hourly job up to 2.1 hours late), a source unread for 26 hours, or a kind of signal missing for a week. Single ships are not remembered on GitHub, so `loitering` is only read on a computer that keeps `.osint_state/`.
 
 **CorrelationWindow.** Places are linked to their wide region (`inside` in `priority_geo.toml`), then grouped in 12-hour windows that begin every 6 hours, so two signals either side of a boundary still meet. A signal counts with |z| of 3 or more, in a direction that matters for its type, and without a known doubt (`DOUBTFUL` in `correlate.py`). Unusual readings with a doubt are shown beside the event, like claims, and never counted. `at_least` is no such doubt: that count can only be too low. Per family the strongest counts: |z| (at most 10) x confidence x weight of the place; the score is their sum. Escalation needs two evidence families, whatever the score. Claims are shown beside an event and never counted. Worldwide market signals stay by themselves until an event gives them a place.
+
+**Reports of armed violence.** All sources that go back to journalists (GDELT, UCDP, and ACLED if it ever came) are one family, `report`. So two of them on one strike stay one kind of evidence, by the same rule that makes ten air signals one kind. What is counted are separate stories: copies of one text are put together by the words of their links. A report raises an event only together with a sensor or a notice, and for the mind and for pieces it is a lead, never evidence. GDELT's guess at who did it is never read. Its two vaguest codes, 190 and 192, also catch crime and film news, so an English link must bear them out with a word of armed force. The translated feed always carries a doubt: nobody here can check the translation.
+
+**What can change the weight of a signal.** Verified: a reading that fails `verify.py` is kept, marked `unverified` and not counted. Trusted: a source whose code broke on days of the last 30 counts less at once (`reliability.trust`), never more. Late: a reading belongs to the time it is about (`latency_hours` in the registry says how late is normal), and `CorrelationWindow.back` fetches the readings of that time, up to ten days back.
+
+**Words.** A brief gives the reason for its confidence in one fixed sentence, and a chance by the words of Intelligence Community Directive 203. The gate refuses both in one sentence, a word that does not fit its number, and a reason the rule does not give. After 20 settled expectations for one reading in one region, `mind.corrected` scales the next chance by how the earlier ones turned out; `p_raw` and `p` are both kept. Confidence stays a fixed rule.
 
 ## 7. The next modules
 

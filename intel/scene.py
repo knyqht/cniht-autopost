@@ -287,7 +287,7 @@ def later(folder, now, state, handle, recs):
                  f"They show the area {'around the listed point' if sc['exact'] else 'that reports name, because the exact spots are not known to us'}. Each dot is 10 metres wide: large burns and craters can show, damage to single buildings mostly cannot.")
     if files:
         body += "\n\nThe photos and videos carry a date and a place given by whoever released them. We have not checked either on our own."
-    unit.write(folder, pages, S, head, body, [*credits, "GDELT Project"] if not sc["exact"] else [*credits, "US Geological Survey"], sc["country"] or "satellite")
+    unit.write(folder, pages, S, head, body, [*credits, "GDELT Project, https://www.gdeltproject.org"] if not sc["exact"] else [*credits, "US Geological Survey"], sc["country"] or "satellite")
     listed(folder, files)
     sc["done"] += ["after"] * bool(space) + ["media"] * bool(files)
     sc["used"] += [x["id"] for x in files]

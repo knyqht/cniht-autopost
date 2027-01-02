@@ -70,6 +70,8 @@ def beat(report, folder=DATA):
         for src, what in st.items():
             if what == "off" or src == "*":  # *: the whole collector failed; its sources then simply grow old
                 continue
+            if what.startswith("no key") and not old.get(src, {}).get("ok"):  # it waits for its key and is no fault; one that had its key and lost it is
+                continue
             was, ok = old.get(src, {}), what.startswith("ok")
             kinds = was.get("kinds", {}) | {k: at for k in seen.get(src, {})}
             new += [f"{src}: {k}" for k in kinds if k not in was.get("kinds", {})]
@@ -82,7 +84,7 @@ def beat(report, folder=DATA):
 SILENT, UNREAD, GONE = timedelta(hours=3), timedelta(hours=26), timedelta(days=7)  # GitHub starts an hourly job up to 2.1 hours late (measured); two readers run every 12 hours
 
 
-OCCASIONAL = {"official_claim", "feed_coverage", "baseline_shift", "exercise_announcement", "telegram_mention", "cyber_incident", "rail_movement", "refugee_flow"}  # officials may well say nothing for a week, receivers seldom go quiet, clouds can last, and UNHCR counts monthly
+OCCASIONAL = {"official_claim", "feed_coverage", "baseline_shift", "exercise_announcement", "telegram_mention", "cyber_incident", "rail_movement", "refugee_flow", "conflict_deaths"}  # officials may well say nothing for a week, receivers seldom go quiet, clouds can last, and UNHCR and UCDP count monthly
 
 
 def health(now, on, folder=DATA):

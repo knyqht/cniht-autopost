@@ -106,6 +106,15 @@ class Watch(unittest.TestCase):
 
 
 class Forecast(unittest.TestCase):
+    def test_every_settled_forecast_is_scored_once(self):
+        f = lambda p, o, **k: {"kind": "ban", "asked": "2027-01-01T00:00+00:00", "settled": "2027-01-03T12:00+00:00", "p": p, "outcome": o} | k
+        book = {"a": f(.1, False), "b": f(.15, True), "c": f(.8, True), "open": f(.5, None), "void": f(.5, None, void="too few readings")}
+        with tempfile.TemporaryDirectory() as t:
+            file = Path(t) / "c.jsonl"
+            self.assertEqual([(x["id"], x["brier"], x["lead_days"]) for x in forecast.record(book, file)], [("a", .01, None), ("b", .7225, 2.5), ("c", .04, 2.5)])
+            self.assertEqual(forecast.record(book, file), [])
+            self.assertEqual(forecast.calibration(file), [{"word": "very unlikely", "n": 2, "said": .12, "came": .5}, {"word": "likely", "n": 1, "said": .8, "came": 1.0}])
+
     CASE = {"id": "cuba-2026", "country": "Cuba", "day": "2026-12-28", "back": None, "open": True}
     def study(self, *open_cases):
         s = forecast.strikes(); s["cases"] = [c for c in s["cases"] if not c.get("open")] + [dict(c) for c in open_cases]; return s

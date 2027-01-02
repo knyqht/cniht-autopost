@@ -320,6 +320,7 @@ def upkeep(now):
             watch.save(w)  # a settled flight ban is noted there too
             print("forecasts: new", len(new), "settled", len(done))
             said.append(f"Forecasts: {len(new)} new, {len(done)} settled")
+        forecast.record(book)
     for what, fn in (("official lists", lists), ("arms notices", sales), ("forecasts", forecasts)):
         step(what, fn)
     return said

@@ -15,7 +15,7 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 26
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
@@ -45,13 +45,23 @@ jobs:
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
         run: python -m intel.osint --health
+      - name: Think about a linked event   # intel/mind.py: at most one thought, kept in data/mind/. Nothing is made or sent from it
+        continue-on-error: true   # it must never stop this robot
+        timeout-minutes: 5
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          DESK_URL: ${{ secrets.DESK_URL }}
+          DESK_ROBOT_KEY: ${{ secrets.DESK_ROBOT_KEY }}
+          DESK_ACCESS_ID: ${{ secrets.DESK_ACCESS_ID }}
+          DESK_ACCESS_SECRET: ${{ secrets.DESK_ACCESS_SECRET }}
+        run: python -m intel.mind --cycle
       - name: Save readings
         if: always()
         run: |
           git config user.name "autopost-bot"
           git config user.email "autopost-bot@users.noreply.github.com"
           git add data/signals
-          for f in data/intel_state.json data/intel_results.json data/watch.json data/forecasts.json data/studies/strikes.json data/studies/arms.json data/osint/warned.json; do [ -f $f ] && git add $f; done
+          for f in data/mind data/intel_state.json data/intel_results.json data/watch.json data/forecasts.json data/forecast_calibration.jsonl data/studies/strikes.json data/studies/arms.json data/osint/warned.json; do [ -e $f ] && git add $f; done
           git diff --cached --quiet && exit 0
           git commit -q -m "signal readings [skip ci]"
           for i in 1 2 3; do git pull --rebase -q && git push -q && exit 0; sleep 5; done; exit 1

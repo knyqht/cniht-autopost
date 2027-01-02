@@ -17,9 +17,12 @@ Every panel names its files and their age. STALE: no change for 90 minutes. NO D
 | System health | `health` | | `heartbeat.json`, `data/signals/`, `digest/` (7 days), `baseline_alerts.jsonl`, `data/intel_state.json`, GitHub's list of runs | `workflows, sources, whole, counted, shifts, broke` |
 | Briefs | `briefs`, `slide` | `slide`: `piece`, `n` | `queue/`, `data/intel_state.json`, `intel.toml` | `rows, autopost`; `slide` gives a JPEG |
 | Forecasts | `forecasts` | `country` | `data/forecasts.json` | `active, score, last` |
+| Thoughts about linked events | `mind` | | `data/mind/state.json`, `briefs.jsonl`, `marks.jsonl` | `said, record, rows`, each row with `evidence` and `claims` apart and the owner's `mark`; a held brief has only `held` |
 | Official record | `watch` | | `data/watch.json`, `data/studies/arms.json` | `travel, flights, fleet, arms` |
 
 `POST escalate` and `POST stub`, each with `{region, from}`: 202 `{handed}` when GitHub took it, otherwise 400, 404, 409 or 503 with the reason. An unknown value is a 400, a missing sign-in a 401.
+
+`POST mark` with `{thought, mark}`, the mark one of `useful`, `not useful`, `wrong`: the same answers. `room.yml` adds it to `data/mind/marks.jsonl`, which is public like the briefs; the last mark counts. It writes no diary line and changes no weight.
 
 - **Claims stand below a line**, whatever the order. Counts of news titles are claims too.
 - **z-score**: shown when the signal brought its own or the digest listed it as far from normal. Otherwise LEARNING (no normal yet), NOT COMPARED (no rule for this kind) or Z NOT STORED.
@@ -37,7 +40,7 @@ Every panel names its files and their age. STALE: no change for 90 minutes. NO D
 - No score over several signals, no dismissing, no posting.
 
 ## To deploy
-1. Merge, so that `room.yml` is on `main`. Before that both buttons answer that GitHub did not take it.
+1. Merge, so that `room.yml` is on `main`. Before that the buttons answer that GitHub did not take it.
 2. `cd desk && npx wrangler deploy`, then open `/situation` on the phone. No new secret: `WAKE_TOKEN` and `NTFY_TOPIC` are there.
 3. Press "Escalate to ntfy" on the first event of grade 3 and see that the phone rings and the diary line comes.
 4. Watch the CPU time in Cloudflare's numbers on the first day: a first look parses up to a day of readings (about 0.5 MB), the 7-day window several MB, and the free plan allows 10 ms a request. If that is not enough: one KV copy written by the existing timer.

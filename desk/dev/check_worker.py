@@ -121,6 +121,7 @@ weigh(413, "evidence that is too long is refused", "x" * 60000)
 for last, model in (("x", "gpt-oss"), ("object", "gpt-oss"), ("silent", "gemma")):
     if model not in json.loads(weigh(200, f"the robot gets an assessment: {last}", last).json()["text"])["judgement"]:
         bad.append(f"the wrong model answered: {last}")
+weigh(400, "a made-up step is refused", step="constructor")
 if json.loads(weigh(200, "the robot gets one checked", check=True).json()["text"]) != {"bad": []}:
     bad.append("the check has the wrong shape")
 if (n := sum(requests.post(URL + "assess", headers=ROBOT, json={"messages": []}, timeout=30).ok for _ in range(14))) != 12:

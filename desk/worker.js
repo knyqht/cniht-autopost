@@ -5,6 +5,7 @@ import PAGE from "./index.html";
 import FONT from "../intel/fonts/ChakraPetch-Bold.ttf";
 import SITUATION from "./situation.html";
 import { situation } from "./situation.js";
+import STEPS from "./steps.json" with { type: "json" }; // the four small jobs of the mind, one fixed shape each. intel/llm.py checks every answer against the same file
 
 const DAY = 86400, HOUR = 3600;
 const KEEP = { reserve: 0, job: 2 * DAY, failed: 2 * DAY, ready: 3 * DAY }; // the longest anything may stay; 0 is until it is wiped
@@ -113,7 +114,7 @@ async function answer(env, messages, name, properties) {
 }
 
 // The larger model for the robot's assessments, and the writer when it gives nothing back.
-async function weigh(env, messages, name, properties) {
+async function weigh(env, messages, name, { properties }) {
   try {
     const r = await env.AI.run(ANALYST, { messages, max_tokens: 6000, response_format: { type: "json_schema", json_schema: { name, schema: obj(properties) } } });
     const got = r.choices?.[0]?.message?.content || r.response || r.output_text || r.output?.flatMap(o => o.content || []).map(c => c.text || "").join("");
@@ -164,7 +165,7 @@ async function robot(env) {
 }
 
 // Starts the robot at once. It is told nothing about the item, because its log is public. If this fails, the timer in desk.yml still finds the job.
-async function wake(env, url = env.ROBOT || ROBOT, inputs) { // inputs: only for room.yml, and only what data/osint/ shows in public already
+async function wake(env, url = env.ROBOT || ROBOT, inputs) { // inputs: only for room.yml, and only what data/osint/ and data/mind/ show in public already, and a mark of the owner in one of three words
   if (!env.WAKE_TOKEN) return false;
   try {
     const r = await fetch(url, { method: "POST", signal: AbortSignal.timeout(8000), body: JSON.stringify({ ref: "main", inputs }),
@@ -185,11 +186,13 @@ async function api(request, env, role, path) {
   }
   // For the robot only: an assessment of the public evidence it gathered, or the check of one. It never sees an item from here.
   if (path === "assess" && method === "POST" && !owner) {
-    const { messages, check } = await request.json(), day = "n:" + new Date().toISOString().slice(0, 10), n = Number(await env.STORE.get(day)) || 0;
+    const { messages, check, step } = await request.json(), day = "n:" + new Date().toISOString().slice(0, 10), n = Number(await env.STORE.get(day)) || 0;
+    if (step !== undefined && !Object.hasOwn(STEPS, step)) stop(400, "Unknown step.");
     if (!Array.isArray(messages) || JSON.stringify(messages).length > 60000) stop(413, "Too much to read.");
     if (n >= CALLS) stop(429, "Enough for today.");
     await env.STORE.put(day, String(n + 1), { expiration: now() + 2 * DAY });
-    return json({ text: check ? await weigh(env, messages, "check", CHECK) : await weigh(env, messages, "assessment", ASSESSMENT) });
+    if (step) return json({ step, text: await weigh(env, messages, step, STEPS[step]) });
+    return json({ text: check ? await weigh(env, messages, "check", obj(CHECK)) : await weigh(env, messages, "assessment", obj(ASSESSMENT)) });
   }
   // For the page only, which alone can open the reserve: what a saved picture shows, and which saved files fit an idea.
   if (path === "look" && method === "POST" && owner) {

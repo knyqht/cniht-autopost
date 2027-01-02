@@ -26,6 +26,7 @@ The texts are only read while a piece is made. They are never stored, printed in
 ## Judgement (`brain.py`)
 A language model behind the desk weighs the evidence (`assess` in `desk/worker.js`, at most 16 calls a day). Its words only go out when all of this holds, or there is no piece:
 - The judgement rests on at least two different sources, the whole on three (or on two of different kinds). A claim is no evidence.
+- "Trump said US intelligence shows ..." is a claim too: a finding that only a politician, a government or a spokesperson vouches for (`brain.relayed`). Labelled sentences: `tests/golden/said.json`.
 - Every number and name is in the evidence; nothing is copied; no question, no banned word; every part is short.
 - A second look at each sentence finds that its sources really say it.
 - A text that breaks a rule is written again by itself; what passed stays. If it still breaks one at the last try, the caption sentence, the claim or a fourth reason is left out. Nothing is let through, and without a clean judgement there is no piece.
@@ -36,6 +37,19 @@ A language model behind the desk weighs the evidence (`assess` in `desk/worker.j
 Only questions that the robot can settle from its own readings, with a chance counted from past cases (`data/studies/strikes.json`), in the words US intelligence uses for chances, and a last day.
 A forecast is never changed once made. It is settled by two readings in a row; if less than 60% of the news of that time was read it is void, never a "no". After every five a piece shows how good they were, also the wrong ones.
 The table of strikes grows by itself: a new strike is added when many sites report it, and closed after 30 days with what followed.
+
+Each settled forecast is also scored in `data/forecast_calibration.jsonl` (`forecast.record`); `forecast.calibration` shows whether "unlikely" comes true as seldom as the word says.
+
+## Thoughts (`mind.py`, switched by `think_a_day` in `intel.toml`)
+After each run, at most one thought a day about an event that `data/osint/digest/` links from two or more kinds of evidence. It is a shadow: no piece, alert or forecast reads it.
+- The language model proposes rivals, looks, fits and expectations, and doubts its own leader: four calls at most. The code weighs, decides and settles. The model's words are never evidence, and no number of its own is kept.
+- Every call goes through `llm.py`: checked against `desk/steps.json`, at most 4 an hour, written to `data/mind/audit/` with hashes. Without a usable answer the result is "not enough evidence".
+- `osint/patterns.toml` names explanations that are easily overlooked. They weigh nothing.
+- A brief (`osint/briefs.py`, `data/mind/briefs.jsonl`) is written only if `osint/gate.py` finds nothing. "Cannot tell them apart" and "not enough evidence" are briefs too. A held brief leaves only the rule it broke.
+- The chance of an expectation is counted from how earlier ones ended. Misses in a region go into the next thought there.
+- The owner marks a thought "useful", "not useful" or "wrong" in the situation room (`data/mind/marks.jsonl`, public like the briefs). A mark changes no weight and no answer.
+- `python -m intel.osint.labels` counts what a small model could be trained on, and says what is missing. Nothing is trained yet.
+- `python -m intel.mind "QUESTION" --at TIME` judges a stored thought again from its stored answers. The model is never asked about the past.
 
 ## Asked by the owner (`asked` in `intel.toml`, `unit.asked`)
 A country and a day there make one forecast at the next run: will the US strike that state within 14 days. Everything in it must bear on exactly that question and be the newest there is (owner, 31 December 2026):

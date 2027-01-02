@@ -189,6 +189,33 @@ def learn(s, book, recs, now):
     return new
 
 
+def scores():
+    """Beside the forecasts: one line per settled one, only ever added to."""
+    return FILE.with_name("forecast_calibration.jsonl")
+
+
+def record(book, file=None):
+    """Writes down the score of every settled forecast that has none yet. Void ones get no score: nobody knows how they ended. `lead_days`: from the day it was made until it came true."""
+    file = file or scores()
+    have = {json.loads(x)["id"] for x in file.read_text("utf8").splitlines()} if file.exists() else set()
+    new = [{"id": i, "kind": f["kind"], "asked": f["asked"], "settled": f["settled"], "p": f["p"], "outcome": f["outcome"], "brier": round((f["p"] - f["outcome"]) ** 2, 4),
+            "lead_days": round((when(f["settled"]) - when(f["asked"])).total_seconds() / 86400, 2) if f["outcome"] else None} for i, f in book.items() if f["outcome"] is not None and i not in have]
+    if new:
+        with open(file, "a", encoding="utf8", newline="\n") as f:
+            f.writelines(json.dumps(x) + "\n" for x in new)
+    return new
+
+
+def calibration(file=None):
+    """Does "unlikely" come true as seldom as the word says? For each word: how many, the mean chance given, and the share that came true."""
+    by = {}
+    file = file or scores()
+    for x in file.read_text("utf8").splitlines() if file.exists() else []:
+        r = json.loads(x)
+        by.setdefault(scale(r["p"])[0], []).append(r)
+    return [{"word": w, "n": len(by[w]), "said": round(sum(r["p"] for r in by[w]) / len(by[w]), 2), "came": round(sum(r["outcome"] for r in by[w]) / len(by[w]), 2)} for _, w in WORDS if w in by]
+
+
 def score(book):
     """How good the settled forecasts were: how many, how many on the right side, and the Brier score (0 is perfect, 0.25 is a coin toss)."""
     done = [f for f in book.values() if f["outcome"] is not None]

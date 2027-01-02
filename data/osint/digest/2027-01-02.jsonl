@@ -44,3 +44,4 @@
 {"at":"2027-01-02T13:45:39+00:00","ok":["adsb.lol","ioda"],"bad":{"pentagon-tracker":"no reading: only 0 of 11 places report","ucdp":"no key: UCDP_TOKEN"},"new":["adsb.lol|squawk_event|Northern Baltic"]}
 {"at":"2027-01-02T14:00:36+00:00","bad":{"pentagon-tracker":"no reading: only 0 of 11 places report","ucdp":"no key: UCDP_TOKEN"}}
 {"at":"2027-01-02T14:07:29+00:00","ok":["cia-releases","digitraffic","digitraffic-ports","european-commission","faa-closures","faa-launches","uk-defence","uk-exercises","uk-foreign-office","us-exercises","war.gov-news","war.gov-releases","white-house"],"bad":{"gfw-ships":"no key: GFW_TOKEN","gfw-night-lights":"no key: GFW_TOKEN","pentagon-tracker":"no reading: only 0 of 11 places report","ucdp":"no key: UCDP_TOKEN"}}
+{"at":"2027-01-02T14:15:39+00:00","ok":["adsb.lol","gpsjam"],"bad":{"pentagon-tracker":"no reading: only 0 of 11 places report","ucdp":"no key: UCDP_TOKEN"},"new":["adsb.lol|squawk_event|Gulf of Finland"]}

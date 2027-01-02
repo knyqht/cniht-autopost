@@ -114,10 +114,11 @@ def main():
     tap("a field to type in")
     sh("input text iran")
     tap("^Iran")
-    find("News sites that report armed force here")
     tap("On my watchlist")
     find("Notify me from level")
     shot("3-country")
+    until(lambda: "News sites that report armed force here" in str(texts()) or sh("input swipe 500 1500 500 700 300"), "its page scrolls down to the chart")
+    shot("3-country-chart")
     check(stored("settings.json").get("watch") == {"IRN": 2}, "a country joins the watchlist")
     sh("input keyevent BACK")
     find("You watch")
@@ -169,6 +170,7 @@ def main():
     check(True, "without a connection it shows what it has, and says so")
     sh("svc wifi enable")
     sh("svc data enable")
+    until(lambda: (t := str(texts())) and "Report: " in t and "No connection" not in t, "when the connection is back it goes on by itself", 120)
 
     # large letters, and the phone on its side
     sh("settings put system font_scale 1.5")

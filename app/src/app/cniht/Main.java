@@ -7,6 +7,9 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.graphics.Insets;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -41,6 +44,22 @@ public final class Main extends Activity {
     private boolean ready;
     private volatile boolean visible;
     private String wanted = "";
+    /** When the internet comes back while somebody looks, the app goes on by itself. */
+    private final ConnectivityManager.NetworkCallback internet = new ConnectivityManager.NetworkCallback() {
+        private boolean good;
+
+        @Override
+        public void onCapabilitiesChanged(Network n, NetworkCapabilities c) {
+            boolean now = c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+            if (now && !good) refresh(5 * Rules.MINUTE);
+            good = now;
+        }
+
+        @Override
+        public void onLost(Network n) {
+            good = false;
+        }
+    };
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -94,11 +113,13 @@ public final class Main extends Activity {
         web.onResume();
         if (ready) tell("fresh", "");
         refresh(5 * Rules.MINUTE);
+        getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(internet);
     }
 
     @Override
     protected void onPause() {
         visible = false;
+        getSystemService(ConnectivityManager.class).unregisterNetworkCallback(internet);
         web.onPause();
         super.onPause();
     }
@@ -125,6 +146,7 @@ public final class Main extends Activity {
 
     /** Looks at the robot's files unless the last good look is younger than `age`. */
     private void refresh(long age) {
+        if (work.isShutdown()) return;
         work.execute(() -> {
             JSONObject meta = new Store(this).object("meta.json");
             long since = System.currentTimeMillis() - meta.optLong("ok");

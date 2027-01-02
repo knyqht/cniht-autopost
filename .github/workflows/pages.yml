@@ -1,0 +1,61 @@
+# The situation room on GitHub Pages: the same page as on the desk, with a copy of the robot's public files (desk/pages/). It only reads, holds no key and can start nothing.
+# It needs Settings, Pages, Source "GitHub Actions" once. Until then every run ends here without an error, and nothing is published.
+name: pages
+
+on:
+  workflow_run:   # the robot's own commits start no workflow, so this follows the runs that make them
+    workflows: [osint, intel, room]
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths: ["desk/**", "intel/fonts/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:   # a waiting run is replaced by a newer one, which has the newer files
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pages: read
+    outputs:
+      on: ${{ steps.on.outputs.on }}
+    steps:
+      - id: on
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/pages" --silent 2>/dev/null; then echo "on=yes" >> "$GITHUB_OUTPUT"; else echo "::notice::GitHub Pages is not switched on: Settings, Pages, Source: GitHub Actions"; fi
+      - if: steps.on.outputs.on
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          ref: main   # the newest, not the one the other run began with
+      - if: steps.on.outputs.on
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node desk/pages/build.mjs _site
+      - if: steps.on.outputs.on
+        uses: actions/upload-pages-artifact@v5
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.on
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.go.outputs.page_url }}
+    steps:
+      - id: go
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,17 @@
+# The closed table of entities (entities.py). Keys are "actor:<slug>" or "place:<slug>". kind: actor or place. alias: other names for the very same thing.
+# States, organisations and named places only: no person, ship, aircraft, number or wallet. A name that is not here stays unknown.
+
+[entity."actor:us"]
+kind = "actor"
+name = "United States"
+alias = ["US", "the US"]
+
+[entity."actor:irgc"]
+kind = "actor"
+name = "IRGC"
+alias = ["Islamic Revolutionary Guard Corps", "Sepah"]
+
+[entity."place:natanz"]
+kind = "place"
+name = "Natanz"
+alias = []

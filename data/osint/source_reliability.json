@@ -1,0 +1,266 @@
+{
+ "at":"2027-01-02T05:06+00:00",
+ "note":"A recommendation. Nothing reads it: change source_registry.toml to accept it.",
+ "sources":{
+  "adsb.lol":{
+   "breaks":0,
+   "days":0,
+   "now":0.85,
+   "recommended":null,
+   "runs":0,
+   "together":null,
+   "up":null,
+   "why":"learning: too little history"
+  },
+  "cia-releases":{
+   "breaks":0,
+   "days":0,
+   "now":0.95,
+   "recommended":null,
+   "runs":0,
+   "together":null,
+   "up":null,
+   "why":"learning: too little history"
+  },
+  "copernicus":{
+   "breaks":0,
+   "days":0,
+   "now":0.95,
+   "recommended":null,
+   "runs":0,
+   "together":null,
+   "up":null,
+   "why":"learning: too little history"
+  },
+  "digitraffic":{
+   "breaks":0,
+   "days":0,
+   "now":0.9,
+   "recommended":null,
+   "runs":0,
+   "together":null,
+   "up":null,
+   "why":"learning: too little history"
+  },
+  "digitraffic-ports":{
+   "breaks":0,
+   "days":0,
+   "now":0.9,
+   "recommended":null,
+   "runs":0,
+   "together":null,
+   "up":null,
+   "why":"learning: too little history"
+  },
+  "earth-search":{
+   "breaks":0,
+   "days":0,
+   "now":0.9,
+   "recommended":null,
+   "runs":0,
+   "together":null,
+   "up":null,
+   "why":"learning: too little history"
+  },
+  "eu-contracts":{
+   "breaks":0,
+   "days":1,
+   "now":0.9,
+   "recommended":null,
+   "runs":1,
+   "together":null,
+   "up":1.0,
+   "why":"learning: too little history"
+  },
+  "european-commission":{
+   "breaks":0,
+   "days":0,
+   "now":0.95,
+   "recommended":null,
+   "runs":0,
+   "together":null,
+   "up":null,
+   "why":"learning: too little history"
+  },
+  "faa-closures":{
+   "breaks":0,
+   "days":0,
+   "now":0.9,
+   "recommended":null,
+   "runs":0,
+   "together":null,
+   "up":null,
+   "why":"learning: too little history"
+  },
+  "faa-launches":{
+   "breaks":0,
+   "days":0,
+   "now":0.85,
+   "recommended":null,
+   "runs":0,
+   "together":null,
+   "up":null,
+   "why":"learning: too little history"
+  },
+  "firms":{
+   "breaks":0,
+   "days":1,
+   "now":0.85,
+   "recommended":null,
+   "runs":1,
+   "together":null,
+   "up":1.0,
+   "why":"learning: too little history"
+  },
+  "gpr":{
+   "breaks":0,
+   "days":1,
+   "now":0.8,
+   "recommended":null,
+   "runs":1,
+   "together":null,
+   "up":1.0,
+   "why":"learning: too little history"
+  },
+  "ofac":{
+   "breaks":0,
+   "days":1,
+   "now":0.95,
+   "recommended":null,
+   "runs":1,
+   "together":null,
+   "up":1.0,
+   "why":"learning: too little history"
+  },
+  "pentagon-tracker":{
+   "breaks":0,
+   "days":1,
+   "now":0.5,
+   "recommended":null,
+   "runs":1,
+   "together":null,
+   "up":0.0,
+   "why":"learning: too little history"
+  },
+  "rail-yards":{
+   "breaks":0,
+   "days":0,
+   "now":0.8,
+   "recommended":null,
+   "runs":0,
+   "together":null,
+   "up":null,
+   "why":"learning: too little history"
+  },
+  "sentinel-1":{
+   "breaks":0,
+   "days":0,
+   "now":0.85,
+   "recommended":null,
+   "runs":0,
+   "together":null,
+   "up":null,
+   "why":"learning: too little history"
+  },
+  "uk-contracts":{
+   "breaks":0,
+   "days":1,
+   "now":0.9,
+   "recommended":null,
+   "runs":1,
+   "together":null,
+   "up":1.0,
+   "why":"learning: too little history"
+  },
+  "uk-defence":{
+   "breaks":0,
+   "days":0,
+   "now":0.95,
+   "recommended":null,
+   "runs":0,
+   "together":null,
+   "up":null,
+   "why":"learning: too little history"
+  },
+  "uk-exercises":{
+   "breaks":0,
+   "days":0,
+   "now":0.95,
+   "recommended":null,
+   "runs":0,
+   "together":null,
+   "up":null,
+   "why":"learning: too little history"
+  },
+  "uk-foreign-office":{
+   "breaks":0,
+   "days":0,
+   "now":0.95,
+   "recommended":null,
+   "runs":0,
+   "together":null,
+   "up":null,
+   "why":"learning: too little history"
+  },
+  "uk-sanctions":{
+   "breaks":0,
+   "days":1,
+   "now":0.95,
+   "recommended":null,
+   "runs":1,
+   "together":null,
+   "up":1.0,
+   "why":"learning: too little history"
+  },
+  "unhcr":{
+   "breaks":0,
+   "days":1,
+   "now":0.8,
+   "recommended":null,
+   "runs":1,
+   "together":null,
+   "up":1.0,
+   "why":"learning: too little history"
+  },
+  "us-exercises":{
+   "breaks":0,
+   "days":0,
+   "now":0.95,
+   "recommended":null,
+   "runs":0,
+   "together":null,
+   "up":null,
+   "why":"learning: too little history"
+  },
+  "war.gov-news":{
+   "breaks":0,
+   "days":0,
+   "now":0.95,
+   "recommended":null,
+   "runs":0,
+   "together":null,
+   "up":null,
+   "why":"learning: too little history"
+  },
+  "war.gov-releases":{
+   "breaks":0,
+   "days":0,
+   "now":0.95,
+   "recommended":null,
+   "runs":0,
+   "together":null,
+   "up":null,
+   "why":"learning: too little history"
+  },
+  "white-house":{
+   "breaks":0,
+   "days":0,
+   "now":0.95,
+   "recommended":null,
+   "runs":0,
+   "together":null,
+   "up":null,
+   "why":"learning: too little history"
+  }
+ }
+}

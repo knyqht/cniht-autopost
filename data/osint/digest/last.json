@@ -1,0 +1,39 @@
+{
+ "day":"2027-01-02",
+ "grades":{},
+ "month":"2027-01",
+ "normals":{
+  "gpr|gpr_shift|Worldwide":131.1225
+ },
+ "shifts":[],
+ "silent":[
+  "pentagon-tracker"
+ ],
+ "suspects":{},
+ "values":{
+  "eu-contracts|procurement_award|European Union":50.0,
+  "firms|thermal_cluster|British Isles":5.0,
+  "firms|thermal_cluster|Caribbean and Florida":108.0,
+  "firms|thermal_cluster|East Africa and Red Sea":973.0,
+  "firms|thermal_cluster|Eastern Europe":7.0,
+  "firms|thermal_cluster|Gulf of Finland":0.0,
+  "firms|thermal_cluster|Middle East":334.0,
+  "firms|thermal_cluster|Northern Baltic":0.0,
+  "firms|thermal_cluster|Northern Europe":3.0,
+  "firms|thermal_cluster|Northern South America":388.0,
+  "firms|thermal_cluster|Persian Gulf and Hormuz":117.0,
+  "firms|thermal_cluster|South Asia":863.0,
+  "firms|thermal_cluster|Taiwan and East Asia":218.0,
+  "firms|thermal_cluster|Washington DC":0.0,
+  "gpr|gpr_shift|Worldwide":175.6665,
+  "uk-contracts|procurement_award|United Kingdom":0.0,
+  "uk-sanctions|sanction_designation|Caribbean and Florida":0.0,
+  "uk-sanctions|sanction_designation|East Africa and Red Sea":0.0,
+  "uk-sanctions|sanction_designation|Eastern Europe":0.0,
+  "uk-sanctions|sanction_designation|Middle East":0.0,
+  "uk-sanctions|sanction_designation|Northern South America":0.0,
+  "uk-sanctions|sanction_designation|South Asia":0.0,
+  "uk-sanctions|sanction_designation|Taiwan and East Asia":0.0,
+  "uk-sanctions|sanction_designation|Worldwide":0.0
+ }
+}

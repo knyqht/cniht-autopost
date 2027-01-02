@@ -1,0 +1,30 @@
+{
+ "classes":{
+  "us_strike":{
+   "press":{
+    "events":4,
+    "families":{
+     "air":{
+      "least":48,
+      "median":228.0,
+      "most":456,
+      "n":4
+     },
+     "notice":{
+      "least":1032,
+      "median":1032,
+      "most":1032,
+      "n":1
+     },
+     "sea":{
+      "least":120,
+      "median":192,
+      "most":1152,
+      "n":3
+     }
+    }
+   }
+  }
+ },
+ "month":"2027-01"
+}

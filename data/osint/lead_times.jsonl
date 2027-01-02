@@ -1,0 +1,4 @@
+{"event": "iran-2025", "class": "us_strike", "region": "Middle East", "at": "2025-06-22T00:00:00+00:00", "precision": "day", "basis": "press", "lead_hours": {"air": 144, "sea": 120}}
+{"event": "venezuela-2026", "class": "us_strike", "region": "Northern South America", "at": "2026-01-03T00:00:00+00:00", "precision": "day", "basis": "press", "lead_hours": {"air": 456, "sea": 1152, "notice": 1032}}
+{"event": "iran-2026", "class": "us_strike", "region": "Middle East", "at": "2026-02-28T00:00:00+00:00", "precision": "day", "basis": "press", "lead_hours": {"air": 312, "sea": 192}}
+{"event": "cuba-2026", "class": "us_strike", "region": "Caribbean and Florida", "at": "2026-12-28T00:00:00+00:00", "precision": "day", "basis": "press", "lead_hours": {"air": 48}}

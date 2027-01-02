@@ -3,11 +3,29 @@
   "at":1798866038914,
   "fresh":521
  },
+ "marks-ofac":{
+  "2027-01-02":59430
+ },
  "runs":{
   "adsb_military":"2027-01-02T04:45:40.169280+00:00",
   "ais_vessels":"2027-01-02T05:00:38.914104+00:00",
+  "ground_movement":"2027-01-02T05:06:47.458293+00:00",
   "local_media_notams":"2027-01-02T05:00:38.914104+00:00",
   "narrative_claims":"2027-01-02T05:00:38.914104+00:00",
-  "satellite_imagery":"2027-01-02T00:15:52.212191+00:00"
+  "official_records":"2027-01-02T05:06:47.458293+00:00",
+  "satellite_imagery":"2027-01-02T00:15:52.212191+00:00",
+  "thermal_hotspots":"2027-01-02T05:06:47.458293+00:00"
+ },
+ "unhcr-unhcr":{
+  "Borders of Afghanistan":{
+   "date":"2026-11-28",
+   "flow":null,
+   "total":1468120
+  },
+  "Borders of Sudan":{
+   "date":"2026-12-21",
+   "flow":null,
+   "total":3743487
+  }
  }
 }

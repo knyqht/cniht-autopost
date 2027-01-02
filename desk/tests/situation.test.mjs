@@ -136,6 +136,14 @@ test("an event goes to the workflow by name only, from grade 3, and the answer d
   assert.equal((await post("escalate", { region: "Middle East", from: START }, { on: env })).status, 503, "without the token nothing starts, and it says so");
   assert.deepEqual(started(), []);
 });
+test("an order that was given up says so, and an old event is not ordered", async () => {
+  const name = folder("Middle East", START); digest({ at: ago(1), events: [happened("Middle East", "probable")] });
+  put(`queue/${name}/event.json`, { made: ago(1), region: "Middle East", from: START, grade: 3 }); put("data/intel_state.json", { posted: {}, tries: { [name]: 3 }, log: [] });
+  assert.equal((await get("events")).body.rows[0].brief.state, "left"); assert.equal((await get("briefs")).body.rows.find(r => r.name === name).tag, "left");
+  const old = ago(80).slice(0, 13) + ":00+00:00"; forget();
+  digest({ at: ago(70), events: [{ ...happened("South Asia", "probable"), from: old, to: new Date(Date.parse(old) + 12 * 36e5).toISOString() }] });
+  const r = await post("stub", { region: "South Asia", from: old }); assert.equal(r.status, 409); assert.match((await r.json()).error, /48 hours/); assert.deepEqual(started(), []);
+});
 test("a folder for an event only where there is none, and the event says what there is", async () => {
   const name = folder("Middle East", START), other = folder("South Asia", START), zip = "https://github.com/knyqht/cniht-autopost/releases/download/posts/e.zip";
   assert.equal(folder("Taiwan and East Asia", "2027-01-02T06:00+00:00"), "event-taiwan-and-east-asia-2027-01-02-0600");

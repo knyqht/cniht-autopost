@@ -2,6 +2,7 @@
 stands out, and one normal piece from each time in post_at (or post them, if autopost is on). Rules: intel/ROBOT.md.  python -m intel.run
 
 queue/NAME/ holds an approved piece: caption.txt plus reel.mp4, or slide-1.jpg, slide-2.jpg... It is published as is.
+queue/event-.../ with event.json and no caption.txt is an order from the situation room (intel/room.py): the robot makes the piece itself, if it holds up.
 """
 import copy
 import json
@@ -13,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import alert, analyse, arms, auto, check, collect, deliver, forecast, scene, track, unit, watch
+from . import alert, analyse, arms, auto, check, collect, deliver, forecast, room, scene, track, unit, watch
 
 CFG = tomllib.loads((collect.ROOT / "intel.toml").read_text("utf8"))
 STATE = collect.ROOT / "data" / "intel_state.json"
@@ -41,6 +42,7 @@ def ahead(state, cfg, now):
     return {"at": at.isoformat(timespec="seconds"), "timezone": cfg["timezone"], "post_at": list(cfg["post_at"]), "alerts_a_day": cfg["alerts_a_day"], "live": cfg["live"],
             "due": due(now, state, cfg),
             "queue": [d.name for d in sorted(QUEUE.glob("*")) if (d / "caption.txt").exists() and not done(state["posted"].get(d.name), cfg) and state["tries"].get(d.name, 0) < TRIES],
+            "ordered": [d.name for d in orders(state, cfg)],
             "order": auto.order(state, at),
             "asked": [a for a in cfg.get("asked", []) if "asked " + a not in state.get("asked", []) and state["tries"].get("asked " + a, 0) < TRIES]}
 
@@ -65,6 +67,37 @@ def next_piece(state, cfg):
         if not done(state["posted"].get(d.name), cfg) and state["tries"].get(d.name, 0) < TRIES:
             return d
     return None
+
+
+def orders(state, cfg):
+    """Events the owner ordered a piece about, the first ordered window first."""
+    return sorted((d for d in QUEUE.glob("event-*") if (d / "event.json").exists() and not (d / "caption.txt").exists() and not done(state["posted"].get(d.name), cfg) and state["tries"].get(d.name, 0) < TRIES),
+                  key=lambda d: (d.name[-15:], d.name))
+
+
+def order(tmp, now, state, cfg, said):
+    """The piece for the first order that is still fresh, or None. At most one is weighed a run, because each takes up to six calls of the language model. Three tries, then it is given up and the owner hears of it."""
+    for d in orders(state, cfg):
+        folder, old = Path(tmp) / d.name, False
+        folder.mkdir()
+        try:
+            e = json.loads((d / "event.json").read_text("utf8"))
+            if old := now - room.when(e["to"]) > room.FRESH:
+                raise auto.Skip("the event ended more than 48 hours ago")
+            unit.ordered(folder, e, now.astimezone(timezone.utc), state, cfg["handle"])
+            if not (bad := check.problems(folder, own=True)):
+                return d.name, folder, False
+            reason = ", ".join(bad)
+        except Exception as x:  # one broken order must not stop the normal piece
+            print("ordered piece not made:", d.name, type(x).__name__)
+            reason = why(x)
+        n = state["tries"][d.name] = TRIES if old else state["tries"].get(d.name, 0) + 1
+        said.append(f"{d.name}, try {n} of {TRIES}: {reason}")
+        if n >= TRIES:
+            note(state, f"The piece you ordered, {d.name}, is given up: {reason}", now)
+            tell("Intel: the piece you ordered was not made", f"{d.name}: {reason}", "warning")
+        if not old:
+            return None
 
 
 def publish(folder, name, cfg, in_repo):
@@ -101,12 +134,17 @@ def load_state():
 
 
 def make(tmp, now, state, cfg):
-    """The next approved piece, or the first format that has good data and passes the checks."""
+    """The next approved piece, or one the owner ordered about an event, or the first format that has good data and passes the checks."""
     piece = next_piece(state, cfg)
     if piece and not (bad := check.problems(piece)):
         return piece.name, piece, True
     notes = [f"{piece.name}: {', '.join(bad)}"] if piece else []
     said = list(notes)
+    if made := order(tmp, now, state, cfg, said):
+        if said:
+            note(state, "Passed over first: " + "; ".join(said), now)
+        return made
+    notes = list(said)
     for f in auto.order(state, now.astimezone(timezone.utc)):
         folder = Path(tmp) / f
         folder.mkdir()

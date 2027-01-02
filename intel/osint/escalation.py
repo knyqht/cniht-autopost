@@ -1,4 +1,4 @@
-"""How far an event has come. An honest ladder in place of a yes or no. The words are for the owner's digest only; nothing that makes a piece reads them, and `intel/check.py` bans "confirmed" there.
+"""How far an event has come. An honest ladder in place of a yes or no. The words are for the owner's digest only; nothing that makes a piece reads them (an event the owner orders a piece about comes without its grade, see brain.measured), and `intel/check.py` bans "confirmed" there.
 
 watch      one kind of evidence is clearly unusual
 alert      two independent kinds

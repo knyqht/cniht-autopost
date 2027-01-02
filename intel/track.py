@@ -10,7 +10,7 @@ METRICS = "reach,likes,comments,saved,shares"
 
 
 def fmt(name):
-    return name.split("-")[0] if name.split("-")[0] in ("satellite", "news", "board", "alert", "outlook", "assess", "signs", "study", "arms", "fleet", "score", "scene") else "queue"
+    return name.split("-")[0] if name.split("-")[0] in ("satellite", "news", "board", "alert", "outlook", "assess", "signs", "study", "arms", "fleet", "score", "scene", "event") else "queue"
 
 
 def load():

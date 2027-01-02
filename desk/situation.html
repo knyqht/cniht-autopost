@@ -176,7 +176,7 @@ function press(what, e) {
   };
   return [b, note];
 }
-const BRIEF = { none: "No brief yet.", stub: "No brief yet. A folder with the data of this event is in queue/.", queued: "A piece for it is in queue/.", unknown: "NO DATA on a brief: queue/ or data/intel_state.json did not come." };
+const BRIEF = { none: "No brief yet.", stub: "No brief yet. Ordered: the robot makes it from the folder in queue/ at its next normal time, if a judgement holds up.", left: "No brief. Ordered and given up after three tries or 48 hours, see the robot's diary.", queued: "A piece for it is in queue/.", unknown: "NO DATA on a brief: queue/ or data/intel_state.json did not come." };
 const brief = e => [el("div", { className: "mute" }, e.brief.state === "piece" ? ["Brief: ", e.brief.zip ? out(e.brief.zip, `${e.brief.name}.zip`) : "handed over, NO LINK"] : BRIEF[e.brief.state]), e.brief.said && el("div", { className: /failed/.test(e.brief.said.text) ? "bad" : "mute" }, "Diary ", at(e.brief.said.at), ` ${e.brief.said.text}`)];
 const Z = s => s.z !== undefined && s.z !== null ? signed(s.z) : "";
 function reading(r) {
@@ -252,7 +252,7 @@ const live = b => !is(b, 0) ? gone(b) : !b.rows.length ? [none("No reading in th
 function briefs(b) {
   const card = r => el("div", { className: "card" }, el("strong", { textContent: r.headline || "NO HEADLINE" }), span("mute", `${r.name}, ${r.format || "format not known"}`),
     r.slides ? el("a", { href: `/api/situation/slide?piece=${r.name}`, target: "_blank", rel: "noopener" }, el("img", { src: `/api/situation/slide?piece=${r.name}`, loading: "lazy", alt: `first slide of ${r.name}` })) : span("mute", "no still kept in the repository"),
-    span("", r.at ? ["handed over ", at(r.at)] : r.made ? ["folder made ", at(r.made)] : "time of creation not recorded"), span("", r.tag === "on instagram" ? `ON INSTAGRAM, ID ${r.id}` : r.tag === "stub" ? "STUB, NO PIECE YET" : r.tag.toUpperCase()), r.zip ? out(r.zip, "Download zip") : span("mute", "NO ZIP"));
+    span("", r.at ? ["handed over ", at(r.at)] : r.made ? ["folder made ", at(r.made)] : "time of creation not recorded"), span("", r.tag === "on instagram" ? `ON INSTAGRAM, ID ${r.id}` : r.tag === "stub" ? "ORDERED, NO PIECE YET" : r.tag === "left" ? "ORDERED, GIVEN UP" : r.tag.toUpperCase()), r.zip ? out(r.zip, "Download zip") : span("mute", "NO ZIP"));
   return [...gone(b), b.autopost === null ? none("NO DATA: intel.toml, whether the robot posts by itself is not known.") : el("p", { className: "mute", textContent: `autopost = ${b.autopost}. In queue/, or handed over in the last 24 hours.` }), b.rows.length ? el("div", { className: "cards" }, b.rows.map(card)) : is(b, 0) && is(b, 1) && none("queue/ is empty and nothing was handed over in the last 24 hours.")];
 }
 const pct = p => `${Math.round(p * 100)}%`, STATE = { open: "OPEN", "settled-yes": "SETTLED YES", "settled-no": "SETTLED NO", voided: "VOIDED" };

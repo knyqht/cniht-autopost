@@ -5,7 +5,7 @@ live = true
 autopost = false
 handle = ""  # nothing names the account on a piece or in a caption (owner, 31 December 2026)
 timezone = "Asia/Kolkata"
-# One normal piece from each of these times on. Approved pieces in queue/ go first (in name order), then the robot makes its own.
+# One normal piece from each of these times on. Approved pieces in queue/ go first (in name order), then events ordered in the situation room, then the robot makes its own.
 post_at = ["07:30", "13:30", "19:30"]
 # Alert pieces come on top, at most this many in any 24 hours.
 alerts_a_day = 6

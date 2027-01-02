@@ -25,7 +25,8 @@ Every panel names its files and their age. STALE: no change for 90 minutes. NO D
 - **z-score**: shown when the signal brought its own or the digest listed it as far from normal. Otherwise LEARNING (no normal yet), NOT COMPARED (no rule for this kind) or Z NOT STORED.
 - **Grades** are numbers, because the robot's word for the fourth is banned on pieces. 3 is `probable`. The rail shows 3 and 4 and counts the others.
 - **Health**: a source is FAILING when its last try gave nothing or it was not read for 26 hours. Uptime is counted from the digest, which begins on 2 January 2027. Only `osint.yml` writes a `heartbeat.json`; it is asked for 96 runs a day, not 24, so "under 20" means it nearly stands still. Faults are the diary's lines with "broke" or "failed", and "did not work" or "could not", which is how `intel/run.py` words the same thing.
-- **Escalate to ntfy** (grade 3 and 4) and **Brief this event** start `.github/workflows/room.yml`. It looks the event up again in `data/osint/digest/` (`intel/room.py`), sends the alert or makes `queue/event-.../`, and writes a diary line, also when it failed. The page says only that it was handed over; the diary line says what was done.
+- **Escalate to ntfy** (grade 3 and 4) and **Brief this event** start `.github/workflows/room.yml`. "Brief this event" is an order for a piece. It looks the event up again in `data/osint/digest/` (`intel/room.py`), sends the alert or makes `queue/event-.../`, and writes a diary line, also when it failed. The page says only that it was handed over; the diary line says what was done.
+- **An ordered piece** is made at the robot's next normal time (`post_at`), after approved pieces and before its own ideas, and takes that time's place. It is an assessment: at least three sources, or two of different kinds, and the judgement must rest on a reading of the event. Readings with a known doubt, markets and the grade are not used. After three tries, or 48 hours after the event ended, it is given up, with a diary line and a message to the phone. The card says ORDERED until then.
 - **The diary line can be lost.** It waits for `intel.yml`, because both write the same file. GitHub keeps one waiting job per group: a newer one cancels it, and it can in turn cancel a waiting run of `intel.yml`, whose next start follows within about an hour. The alert or the folder is made all the same.
 
 ## What is not shown, and why
@@ -42,4 +43,4 @@ Every panel names its files and their age. STALE: no change for 90 minutes. NO D
 4. Watch the CPU time in Cloudflare's numbers on the first day: a first look parses up to a day of readings (about 0.5 MB), the 7-day window several MB, and the free plan allows 10 ms a request. If that is not enough: one KV copy written by the existing timer.
 
 ## Absent, could be added
-A maker that turns an event's folder into a piece (needs a change to `ROBOT.md`), a `heartbeat.json` for `intel.yml`, stored z-scores and days of history, panels for lead times, precursors and missing signals.
+A `heartbeat.json` for `intel.yml`, stored z-scores and days of history, panels for lead times, precursors and missing signals.

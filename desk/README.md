@@ -33,7 +33,7 @@ The context is never printed. The robot reads it, writes the headline (if left e
 - **Data**: files come from `raw.githubusercontent.com`, which needs no key because the repo is public. Three short lists (what is in `queue/`, when two files last changed) come from GitHub's API with the existing `WAKE_TOKEN`, only for its higher limit, and so do the runs of the three workflows, every 5 minutes.
   Each file is asked for at most every 30 seconds, with its ETag. GitHub keeps files for up to 5 minutes, so a new run can show that much later.
 - **The two buttons**: `act` in `situation.js` checks the event and its grade, `wake` in `worker.js` starts `room.yml` with the event's region and start. The workflow trusts neither and looks the event up again. The folder it makes holds `caption-to-write.txt`,
-  never `caption.txt`: `intel/run.py` would take it for an approved piece and stop at it at every run. `folder` in `situation.js` and `name` in `intel/room.py` must give the same name; a test compares them.
+  never `caption.txt`: `intel/run.py` would take it for an approved piece and stop at it at every run. Without it the folder is an order: `order` in `intel/run.py` makes the piece (`unit.ordered`) at the next normal time. `folder` in `situation.js` and `name` in `intel/room.py` must give the same name; a test compares them.
 - **A new panel**: a function in `situation.js` that returns `{ files: [...], ... }`, its name in `ROUTES`, a `<section id="p-NAME">` and a drawing function in `PANELS` in `situation.html`, and a test with and without its file.
 
 ## Online (since 2026-12-30)

@@ -236,6 +236,30 @@ def look(folder, k, groups, recs, w, now, think, handle, state, since=None):
     return bool(a)
 
 
+def ordered(folder, e, now, state, handle):
+    """An event the owner pressed "Brief this event" for in the situation room (queue/event-.../event.json): an assessment of its readings, with what is reported from that region, under the same checks as any other."""
+    think = brain.desk()
+    if not think:
+        raise Skip("the language model is not connected")
+    region, start, end = e["region"], when(e["from"]).astimezone(timezone.utc), when(e["to"]).astimezone(timezone.utc)
+    readings = brain.measured(e, f"around {AREA.get(region, region)}")
+    if not readings:
+        raise Skip("no reading of the event is stored that could be used")
+    recs, w, files = analyse.load(now), watch.load(), {}
+    for g in leads.recent(recs, now):
+        if g["country"] in leads.STATES and leads.STATES[g["country"]][1] == region:
+            files.setdefault(g["country"], []).append(g)
+    c, groups = max(files.items(), key=lambda x: sum(g["n"] * (2 if g["us"] else 1) for g in x[1]), default=("", []))
+    ev = brain.evidence(brain.lead(groups) if c else None, recs, w, now, first=readings)
+    about = f"An event around {AREA.get(region, region)}, {day(start)} {start:%H:%M} to {day(end)} {end:%H:%M} UTC." + (f" The state there with the most reports now: {named(c)}." if c else "")
+    a = brain.assess(ev, about, now, think, must=[x["id"] for x in ev if x.get("event")])
+    if c:
+        state.setdefault("judged", {})[c] = now.isoformat(timespec="minutes")  # the normal assessment does not ask about the same lead again at once
+    if not a:
+        raise Skip("no judgement that holds up")
+    judged(folder, a, ev, c or forecast.slug(region), now, handle)
+
+
 def asked(folder, now, state, handle, c, within=14):
     """A forecast the owner asked for: will the US use force against this state by the last day. It rests only on what was reported or read now
     and bears on that question. Returns (its name, the forecast to keep for scoring)."""

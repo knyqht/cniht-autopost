@@ -231,10 +231,35 @@ def spoken(c, recs, now):
     return out[:3]
 
 
-def evidence(lead, recs, w, now, most=6):
-    """Everything about one lead, numbered: I1, I2 for intelligence, R1 for a record, and so on."""
-    c = lead["country"]
-    items = reported(lead, now, most) + (known(c, recs, w, now) + studied(c, now) + spoken(c, recs, now) if c else [])
+# Readings of data/osint/ in plain words, and who they come from. Two addresses of one source are one source
+READ = {"military_aircraft": "Military aircraft in view", "tanker_aircraft": "Refuelling planes in view", "operator_convergence": "Countries with military aircraft in view at once", "tanker_orbit": "Refuelling planes flying in circles",
+        "isr_loiter": "Surveillance planes flying in circles", "squawk_event": "Aircraft sending an emergency code", "gps_jamming": "Share of aircraft with poor satellite navigation", "vessels_moving": "Ships under way", "port_calls": "Port calls",
+        "internet_outage": "Hours with an internet outage", "security_closures": "US airspace closures for security", "launch_window": "Airspace closures for rocket launches", "airspace_closure": "Airspace closures", "hazard_warnings": "Warnings to shipping",
+        "venue_busyness": "How busy places near the Pentagon are"}
+BY = {"faa": "US aviation regulator FAA", "digitraffic": "Digitraffic Finland", "ioda": "IODA, Georgia Tech", "copernicus": "Copernicus Sentinel", "earth": "Copernicus Sentinel", "firms": "NASA FIRMS", "nga": "US agency NGA", "pentagon": "pentagonpizzaalert.com"}
+
+
+def measured(e, where, most=8):
+    """The readings that make up one event (queue/event-.../event.json) as evidence: the strongest of each kind. Left out: what has a known doubt, what officials said, markets, and a reading whose value is not stored.
+    The grade of the event is not passed on: its words are for the owner only."""
+    out, seen = [], set()
+    for r in sorted(e["readings"], key=lambda r: -abs(r["z_score"])):
+        k, got = (r["source"], r["signal_type"]), [s for s in r["signals"] if s.get("observed_value") is not None]
+        if not r["counted"] or r["family"] in ("claim", "market") or k in seen or not got:
+            continue
+        seen.add(k)
+        at, by = datetime.fromisoformat(r["at"]).astimezone(timezone.utc), BY.get(r["source"].split("-")[0], r["source"])
+        value = "; ".join(f"{s['place'] + ' ' if len(got) > 1 else ''}{s['observed_value']:.4g} {s['unit']}".strip() for s in got)
+        far = f"{'One of these is' if len(got) > 1 else 'That is'} far {'above' if r['z_score'] > 0 else 'below'} what is usual there, by {abs(r['z_score']):.1f} times the usual spread."
+        out.append({"kind": "record" if r["family"] == "notice" else "sensor", "by": by, "day": f"{at:%Y-%m-%d}", "url": "", "event": True,
+                    "text": f"{READ.get(r['signal_type'], r['signal_type'].replace('_', ' ').capitalize())}, {where}, {say(at)} at {at:%H:%M} UTC: {value}. {far}"})
+    return out[:most]
+
+
+def evidence(lead, recs, w, now, most=6, first=()):
+    """Everything about one lead, numbered: I1, I2 for intelligence, R1 for a record, and so on. `first`: what is known already, also without a lead."""
+    c = lead and lead["country"]
+    items = [*first] + (reported(lead, now, most) if lead else []) + (known(c, recs, w, now) + studied(c, now) + spoken(c, recs, now) if c else [])
     n, out = Counter(), []
     for x in items:
         n[x["kind"]] += 1
@@ -339,7 +364,7 @@ def slips(ev, state):
     return look
 
 
-def faults(a, ev, state, ask=None):
+def faults(a, ev, state, ask=None, must=()):
     """What is wrong with an assessment, told in a way the model can correct, each with the text it is about. Empty when every check passes."""
     out, by, look = [], {x["id"]: x for x in ev}, slips(ev, state)
     add = lambda text, part=None: out.append(Fault(text, part))
@@ -371,6 +396,8 @@ def faults(a, ev, state, ask=None):
             add(f"a reason must not rest only on a claim ({k})", k)
     if len(sources(by[i] for i in a["ids"])) < 2:
         add("the judgement must rest on evidence from at least two different sources, not on claims", "judgement")
+    if must and not set(must) & set(a["ids"]):
+        add(f"the judgement must rest on at least one reading of the event: {', '.join(must)}", "judgement")
     if confidence(a, ev)[0] == "low":
         add("the judgement and the reasons together need three different sources, or two sources and two kinds of evidence")
     if a["claim"] and not any(by[i]["kind"] == "claim" or SPOKE.search(by[i]["text"]) for i in a["claim_ids"]):
@@ -505,18 +532,26 @@ def about(c, recs, w, now, hours=5):
     return fresh
 
 
+EVENT = """
+
+This time the evidence is about one event: readings in one region that were far from normal in the same hours. These are the items IDS. These rules go before the ones above:
+- The judgement must say something about this event, and "ids" must hold at least one of IDS. The other items only help to explain it. Ignore every item that has nothing to do with it.
+- That things happened in the same hours does not show that they belong together. Never write that one caused another unless an item says so.
+- In the caption, say that exercises, weather or faults of a source can also give such readings."""
+
+
 US_SIDE = re.compile(r"\b(US|United States|Americans?|Pentagon|Trump|Hegseth|CENTCOM|Washington|White House)\b")
 POSTURE = re.compile(r"\b(strikes?|attacks?|carriers?|warships?|tankers?|refuel\w*|bombers?|jets?|aircraft|troops|forces|deploy\w*|build-?up|bases?|blockade|cease-?fire|truce|talks?|negotiat\w*|deadline|ultimatum|war|military|Hormuz|evacuat\w*)\b", re.I)
 
 
-def assess(ev, state, now, think, tries=3, ask=None):
+def assess(ev, state, now, think, tries=3, ask=None, must=()):
     """The model's assessment of the evidence after all checks, or None when there is nothing worth saying or it cannot be written cleanly.
-    A text that breaks a rule is written again by itself; those that passed stay as they are."""
+    A text that breaks a rule is written again by itself; those that passed stay as they are. `must`: the items of an event, one of which the judgement has to rest on."""
     if len(sources(ev)) < 2:
         return None
     slim = [{"id": x["id"], "kind": x["kind"], "by": x["root"], "day": x["day"], "text": x["text"]} for x in ev]
     given = json.dumps({"state": state, "today": f"{now:%Y-%m-%d}", "evidence": slim}, ensure_ascii=False)
-    guide = GUIDE + (ASK.replace("DAY", ask[1]) if ask else "")
+    guide = GUIDE + (ASK.replace("DAY", ask[1]) if ask else "") + (EVENT.replace("IDS", ", ".join(must)) if must else "")
     verify = VERIFY + ("\nStatement 1 is a forecast. It is good if its items bear on the question and make that chance reasonable." if ask else "")
     talk = [{"role": "system", "content": guide}, {"role": "user", "content": given}]
     load = lambda text: json.loads(text[text.index("{"):text.rindex("}") + 1])
@@ -552,16 +587,16 @@ def assess(ev, state, now, think, tries=3, ask=None):
                 continue
             new = a  # the last answer cannot be read: see whether the one before can stand without its mistakes
         a = merge(a, new, {f.part for f in bad}) if a and all(f.part for f in bad) else new
-        bad = faults(a, ev, state, ask)
+        bad = faults(a, ev, state, ask, must)
         if bad and last:
             a, left = mend(a, bad, ev, state, ask)
-            bad = left or faults(a, ev, state, ask)
+            bad = left or faults(a, ev, state, ask, must)
         # with a slip only in the caption, the other explanation or the signs, the statements are looked at in the same round, so both are mended at once
         if not bad or not last and all(f.part and f.part.split()[0] in ("caption", "other", "marker") for f in bad):
             bad = bad + covered(a)
             if bad and last:
                 a, left = mend(a, bad, ev, state, ask)
-                bad = left or faults(a, ev, state, ask)
+                bad = left or faults(a, ev, state, ask, must)
         if not bad:
             return a
         print("assessment: to correct:", len(bad), "|", "; ".join(b.split(":")[0][:80] for b in bad))  # which rule only; the words themselves stay out of the public log

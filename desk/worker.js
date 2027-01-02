@@ -3,6 +3,8 @@
 // A reserve stays until the owner wipes it. Everything else carries an end date, after which Cloudflare removes it by itself.
 import PAGE from "./index.html";
 import FONT from "../intel/fonts/ChakraPetch-Bold.ttf";
+import SITUATION from "./situation.html";
+import { situation } from "./situation.js";
 
 const DAY = 86400, HOUR = 3600;
 const KEEP = { reserve: 0, job: 2 * DAY, failed: 2 * DAY, ready: 3 * DAY }; // the longest anything may stay; 0 is until it is wiped
@@ -170,6 +172,7 @@ async function api(request, env, role, path) {
   if (method !== "GET" && !["same-origin", null].includes(request.headers.get("sec-fetch-site"))) stop(403, "Not from this page.");
   if (path === "latest" && method === "GET") return json(await latest(env));
   if (path === "robot" && method === "GET" && owner) return json(await robot(env));
+  if (path.startsWith("situation/") && owner) return situation(request, env, path.slice(10), SAFE); // reads only, see situation.js
   if (path === "items" && method === "GET") {
     return json((await names(env, "m:")).map(k => ({ id: k.name.slice(2), ...k.metadata })).filter(m => alive(m) && (owner || m.state === "job")).sort((a, b) => b.made - a.made));
   }
@@ -283,14 +286,15 @@ export default {
   async fetch(request, env, ctx) {
     try {
       const role = await who(request, env, ctx);
-      if (!role) return new Response("Not signed in.", { status: 403, headers: SAFE });
       const { pathname } = new URL(request.url);
+      if (!role) return new Response("Not signed in.", { status: pathname.startsWith("/api/") ? 401 : 403, headers: SAFE });
       if (pathname.startsWith("/api/")) return await api(request, env, role, pathname.slice(5));
       if (pathname === "/font" && request.method === "GET") return new Response(FONT, { headers: { ...SAFE, "content-type": "font/ttf" } });
-      if (pathname !== "/" || request.method !== "GET") return new Response("Not found.", { status: 404, headers: SAFE });
+      const page = { "/": PAGE, "/situation": SITUATION }[pathname];
+      if (!page || request.method !== "GET") return new Response("Not found.", { status: 404, headers: SAFE });
       const nonce = b64(crypto.getRandomValues(new Uint8Array(16)));
-      return new Response(PAGE.replaceAll("__NONCE__", nonce), { headers: { ...SAFE, "content-type": "text/html; charset=utf-8", "content-security-policy":
-        `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src blob:; font-src 'self'; media-src blob:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'` } });
+      return new Response(page.replaceAll("__NONCE__", nonce), { headers: { ...SAFE, "content-type": "text/html; charset=utf-8", "content-security-policy":
+        `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src blob:${pathname === "/" ? "" : " 'self'"}; font-src 'self'; media-src blob:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'` } });
     } catch (e) {
       return json({ error: e.status ? e.message : "The store did not answer. It may be full for today; try again later." }, e.status || 503);
     }

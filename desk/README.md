@@ -18,9 +18,21 @@ The context is never printed. The robot reads it, writes the headline (if left e
   Files marked as someone else's, or not marked at all, are neither looked at nor picked.
 - `Robot` (`#robot`, `board` in `index.html`) is the dashboard: what is coming, made, found and scanned, and the robot's diary. `api/robot` in `worker.js` only passes on what the robot wrote down in public
   (`data/` in the repo, and GitHub's list of runs); the page renews it every 5 minutes while it is open. The plan (`ahead`) and the diary (`log`) in `data/intel_state.json` are written by `intel/run.py`, which keeps secrets and raw errors out of them.
+- `situation.html`, `situation.js` the situation room, at `/situation`: see `SITUATION-ROOM.md`. It only reads. `rules.json` holds the robot's own settings for it (weights of places, doubts, sources, words of chance), written by
+  `python desk/dev/rules.py` from `intel/`. After a change to those settings run it again and deploy; `tests/test_situation.py` fails until then.
 - `../intel/desk.py` the robot's part, run by `.github/workflows/desk.yml`. It never prints anything about an item, because that log is public.
 - Pressing `Make` starts the robot at once: `wake` in `worker.js` starts `desk.yml` on GitHub and tells it nothing about the item. The timer in `desk.yml` stays as the backup.
 - `dev/` tests it on this PC: `python desk/dev/serve.py`, open `/_bridge` and `/`, then `python desk/dev/check_worker.py` (load `/_bridge` again before running it a second time). Also `python -m unittest tests.test_desk`. `serve.py 2` imitates a slow line, to watch the sending.
+
+## The situation room
+- **Test on this PC**: `node desk/dev/room.mjs` (Node 22.15 or newer), open `http://localhost:8788/situation`. It reads the public repo; `node desk/dev/room.mjs FOLDER` reads a folder laid out like the repo.
+  Tests: `node --test desk/tests/*.test.mjs` and `python -m unittest tests.test_situation`.
+- **Deploy**: `cd desk && npx wrangler deploy` (`--dry-run` first shows the bindings). No new secret and no new binding.
+- **Sign-in**: the same as the desk. Cloudflare Access lets the owner in (passkey, or a code by email), and `who` in `worker.js` checks the address against `OWNERS`. `DESK_ACCESS_ID` and `DESK_ACCESS_SECRET` are the robot's
+  service token, not the owner's sign-in; the robot has no access to the room. Without a sign-in `/api/*` answers 401.
+- **Data**: files come from `raw.githubusercontent.com`, which needs no key because the repo is public. Three short lists (what is in `queue/`, when two files last changed) come from GitHub's API with the existing `WAKE_TOKEN`, only for its higher limit.
+  Each file is asked for at most every 30 seconds, with its ETag. GitHub keeps files for up to 5 minutes, so a new run can show that much later.
+- **A new panel**: a function in `situation.js` that returns `{ files: [...], ... }`, its name in `ROUTES`, a `<section id="p-NAME">` and a drawing function in `PANELS` in `situation.html`, and a test with and without its file.
 
 ## Online (since 2026-12-30)
 - Cloudflare worker `cniht-desk` with the KV store `cniht-desk`. Access app `cniht desk` covers the whole worker: `Owner only` (passkey, or a code by email as the backup) and `Robot` (service token).

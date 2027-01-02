@@ -1,0 +1,757 @@
+{
+ "families": [
+  "air",
+  "sea",
+  "proximity",
+  "market",
+  "imagery",
+  "notice",
+  "thermal",
+  "cyber",
+  "ground",
+  "claim"
+ ],
+ "identities": [
+  "callsign",
+  "designee",
+  "first_name",
+  "flight",
+  "handle",
+  "hex",
+  "icao",
+  "icao24",
+  "imo",
+  "last_name",
+  "mmsi",
+  "passport",
+  "person",
+  "phone",
+  "proxy_wallet",
+  "registration",
+  "sender",
+  "ship_name",
+  "shipname",
+  "squawk_aircraft",
+  "supplier_name",
+  "tail",
+  "tail_number",
+  "trader",
+  "user_id",
+  "username",
+  "vessel",
+  "vessel_name",
+  "wallet"
+ ],
+ "doubtful": [
+  "actor_unknown",
+  "coverage_drop",
+  "fire_or_flare_possible",
+  "gap_is_not_proof_of_switching_off",
+  "machine_translated",
+  "round_trips",
+  "season_shadow_or_haze_possible",
+  "single_actor",
+  "single_provider_outage_possible",
+  "small_boats_need_not_send",
+  "speckle_or_wind_possible",
+  "zero_may_be_no_coverage"
+ ],
+ "statements": [
+  "exercise_announcement",
+  "official_claim"
+ ],
+ "compared": {
+  "military_aircraft": false,
+  "tanker_aircraft": false,
+  "operator_convergence": false,
+  "vessels_moving": true,
+  "dark_gaps": false,
+  "loitering": false,
+  "port_calls": true,
+  "venue_busyness": false,
+  "parking_occupancy": false,
+  "price_velocity": true,
+  "volume_hour": false,
+  "relative_strength": false,
+  "options_volume": false,
+  "call_share": true,
+  "volatility_term": false,
+  "change_share": false,
+  "security_closures": false,
+  "hazard_warnings": false,
+  "local_reports": false,
+  "tanker_orbit": false,
+  "isr_loiter": false,
+  "squawk_event": false,
+  "sts_event": false,
+  "launch_window": false,
+  "aggregate_prior": true,
+  "thermal_cluster": false,
+  "internet_outage": false,
+  "cyber_incident": false,
+  "gps_jamming": false,
+  "sar_change": false,
+  "rail_movement": false,
+  "refugee_flow": true,
+  "dark_vessel_density": false,
+  "airspace_closure": false,
+  "commodity_price": true,
+  "sovereign_cds": false,
+  "sanction_designation": false,
+  "procurement_award": false,
+  "exercise_announcement": false,
+  "gpr_shift": true,
+  "telegram_mention": false
+ },
+ "days": 14,
+ "grades": [
+  "watch",
+  "alert",
+  "probable",
+  "confirmed"
+ ],
+ "default_weight": 1.0,
+ "region_weight": {
+  "Washington DC": 2.5,
+  "Middle East": 1.5,
+  "Taiwan and East Asia": 1.5,
+  "Eastern Europe": 1.4,
+  "East Africa and Red Sea": 1.3,
+  "Persian Gulf and Hormuz": 1.5
+ },
+ "regions": {
+  "Caribbean and Florida": [
+   15,
+   -90,
+   31,
+   -65
+  ],
+  "Middle East": [
+   12,
+   32,
+   40,
+   64
+  ],
+  "Eastern Europe": [
+   43,
+   14,
+   60,
+   42
+  ],
+  "Taiwan and East Asia": [
+   15,
+   110,
+   46,
+   146
+  ],
+  "Washington DC": [
+   38.3,
+   -77.8,
+   39.5,
+   -76.3
+  ],
+  "South Asia": [
+   5,
+   60,
+   37,
+   97
+  ],
+  "Northern Europe": [
+   54,
+   4,
+   71,
+   32
+  ],
+  "East Africa and Red Sea": [
+   -5,
+   29,
+   18,
+   52
+  ],
+  "Northern South America": [
+   -5,
+   -82,
+   15,
+   -50
+  ],
+  "Persian Gulf and Hormuz": [
+   23.5,
+   47.5,
+   30.5,
+   59.5
+  ],
+  "Gulf of Finland": [
+   59.2,
+   22.5,
+   60.8,
+   30.0
+  ],
+  "Northern Baltic": [
+   57.5,
+   17.0,
+   60.5,
+   23.0
+  ],
+  "British Isles": [
+   49.5,
+   -11.0,
+   61.0,
+   2.0
+  ]
+ },
+ "inside": {
+  "Persian Gulf and Hormuz": "Middle East",
+  "Gulf of Finland": "Northern Europe",
+  "Northern Baltic": "Northern Europe"
+ },
+ "places": [
+  {
+   "name": "Pentagon",
+   "lat": 38.871,
+   "lon": -77.056,
+   "weight": 4.0,
+   "km": 3.0,
+   "region": "Washington DC"
+  },
+  {
+   "name": "White House",
+   "lat": 38.8977,
+   "lon": -77.0365,
+   "weight": 3.0,
+   "km": 1.0,
+   "region": "Washington DC"
+  },
+  {
+   "name": "DIA headquarters",
+   "lat": 38.843,
+   "lon": -77.011,
+   "weight": 3.0,
+   "km": 1.5,
+   "region": "Washington DC"
+  },
+  {
+   "name": "CIA headquarters",
+   "lat": 38.9517,
+   "lon": -77.1467,
+   "weight": 2.8,
+   "km": 2.0,
+   "region": "Washington DC"
+  },
+  {
+   "name": "NSA headquarters",
+   "lat": 39.1086,
+   "lon": -76.771,
+   "weight": 2.6,
+   "km": 3.0,
+   "region": "Washington DC"
+  },
+  {
+   "name": "MI6 headquarters",
+   "lat": 51.4873,
+   "lon": -0.1243,
+   "weight": 2.0,
+   "km": 1.0,
+   "region": "British Isles"
+  },
+  {
+   "name": "Mossad headquarters",
+   "lat": 32.144,
+   "lon": 34.804,
+   "weight": 2.0,
+   "km": 2.0,
+   "region": "Middle East"
+  }
+ ],
+ "sources": {
+  "adsb.lol": {
+   "collector": "adsb_military",
+   "family": "air",
+   "host": "api.adsb.lol",
+   "enabled": true,
+   "reliability": 0.85,
+   "every": 30
+  },
+  "opensky": {
+   "collector": "adsb_military",
+   "family": "air",
+   "host": "opensky-network.org",
+   "enabled": false,
+   "reliability": 0.8,
+   "every": 30
+  },
+  "digitraffic": {
+   "collector": "ais_vessels",
+   "family": "sea",
+   "host": "meri.digitraffic.fi",
+   "enabled": true,
+   "reliability": 0.9,
+   "every": 60
+  },
+  "digitraffic-ports": {
+   "collector": "ais_vessels",
+   "family": "sea",
+   "host": "meri.digitraffic.fi",
+   "enabled": true,
+   "reliability": 0.9,
+   "every": 60
+  },
+  "pentagon-tracker": {
+   "collector": "proximity_activity",
+   "family": "proximity",
+   "host": "pentagonpizzaalert.com",
+   "enabled": true,
+   "reliability": 0.5,
+   "every": 30
+  },
+  "besttime-pentagon": {
+   "collector": "proximity_activity",
+   "family": "proximity",
+   "host": "besttime.app",
+   "enabled": false,
+   "reliability": 0.7,
+   "every": 30
+  },
+  "polymarket": {
+   "collector": "prediction_markets",
+   "family": "market",
+   "host": "gamma-api.polymarket.com",
+   "enabled": false,
+   "reliability": 0.6,
+   "every": 60
+  },
+  "kalshi": {
+   "collector": "prediction_markets",
+   "family": "market",
+   "host": "external-api-read.kalshi.com",
+   "enabled": false,
+   "reliability": 0.6,
+   "every": 60
+  },
+  "defense-basket": {
+   "collector": "defense_markets",
+   "family": "market",
+   "host": "data.alpaca.markets",
+   "enabled": false,
+   "reliability": 0.7,
+   "every": 360
+  },
+  "defense-options": {
+   "collector": "defense_markets",
+   "family": "market",
+   "host": "data.alpaca.markets",
+   "enabled": false,
+   "reliability": 0.6,
+   "every": 360
+  },
+  "cboe-vix": {
+   "collector": "defense_markets",
+   "family": "market",
+   "host": "cdn.cboe.com",
+   "enabled": false,
+   "reliability": 0.9,
+   "every": 360
+  },
+  "copernicus": {
+   "collector": "satellite_imagery",
+   "family": "imagery",
+   "host": "stac.dataspace.copernicus.eu",
+   "enabled": true,
+   "reliability": 0.95,
+   "every": 720
+  },
+  "earth-search": {
+   "collector": "satellite_imagery",
+   "family": "imagery",
+   "host": "earth-search.aws.element84.com",
+   "enabled": true,
+   "reliability": 0.9,
+   "every": 720
+  },
+  "landsat": {
+   "collector": "satellite_imagery",
+   "family": "imagery",
+   "host": "earth-search.aws.element84.com",
+   "enabled": false,
+   "reliability": 0.9,
+   "every": 720
+  },
+  "war.gov-releases": {
+   "collector": "narrative_claims",
+   "family": "claim",
+   "host": "www.war.gov",
+   "enabled": true,
+   "reliability": 0.95,
+   "every": 60
+  },
+  "war.gov-news": {
+   "collector": "narrative_claims",
+   "family": "claim",
+   "host": "www.war.gov",
+   "enabled": true,
+   "reliability": 0.95,
+   "every": 60
+  },
+  "white-house": {
+   "collector": "narrative_claims",
+   "family": "claim",
+   "host": "www.whitehouse.gov",
+   "enabled": true,
+   "reliability": 0.95,
+   "every": 60
+  },
+  "state-department": {
+   "collector": "narrative_claims",
+   "family": "claim",
+   "host": "www.state.gov",
+   "enabled": false,
+   "reliability": 0.95,
+   "every": 60
+  },
+  "uk-foreign-office": {
+   "collector": "narrative_claims",
+   "family": "claim",
+   "host": "www.gov.uk",
+   "enabled": true,
+   "reliability": 0.95,
+   "every": 60
+  },
+  "uk-defence": {
+   "collector": "narrative_claims",
+   "family": "claim",
+   "host": "www.gov.uk",
+   "enabled": true,
+   "reliability": 0.95,
+   "every": 60
+  },
+  "european-commission": {
+   "collector": "narrative_claims",
+   "family": "claim",
+   "host": "ec.europa.eu",
+   "enabled": true,
+   "reliability": 0.95,
+   "every": 60
+  },
+  "cia-releases": {
+   "collector": "narrative_claims",
+   "family": "claim",
+   "host": "www.cia.gov",
+   "enabled": true,
+   "reliability": 0.95,
+   "every": 60
+  },
+  "faa-closures": {
+   "collector": "local_media_notams",
+   "family": "notice",
+   "host": "tfr.faa.gov",
+   "enabled": true,
+   "reliability": 0.9,
+   "every": 60
+  },
+  "faa-launches": {
+   "collector": "local_media_notams",
+   "family": "notice",
+   "host": "tfr.faa.gov",
+   "enabled": true,
+   "reliability": 0.85,
+   "every": 60
+  },
+  "nga-warnings": {
+   "collector": "local_media_notams",
+   "family": "notice",
+   "host": "msi.nga.mil",
+   "enabled": false,
+   "reliability": 0.9,
+   "every": 60
+  },
+  "local-example": {
+   "collector": "local_media_notams",
+   "family": "notice",
+   "host": "example.org",
+   "enabled": false,
+   "reliability": 0.4,
+   "every": 60
+  },
+  "firms": {
+   "collector": "thermal_hotspots",
+   "family": "thermal",
+   "host": "firms.modaps.eosdis.nasa.gov",
+   "enabled": true,
+   "reliability": 0.85,
+   "every": 180
+  },
+  "sentinel-1": {
+   "collector": "satellite_imagery",
+   "family": "imagery",
+   "host": "earth-search.aws.element84.com",
+   "enabled": true,
+   "reliability": 0.85,
+   "every": 720
+  },
+  "rail-yards": {
+   "collector": "satellite_imagery",
+   "family": "imagery",
+   "host": "earth-search.aws.element84.com",
+   "enabled": true,
+   "reliability": 0.8,
+   "every": 720
+  },
+  "gfw-ships": {
+   "collector": "ais_vessels",
+   "family": "sea",
+   "host": "gateway.api.globalfishingwatch.org",
+   "enabled": false,
+   "reliability": 0.75,
+   "every": 60
+  },
+  "gfw-night-lights": {
+   "collector": "ais_vessels",
+   "family": "sea",
+   "host": "gateway.api.globalfishingwatch.org",
+   "enabled": false,
+   "reliability": 0.65,
+   "every": 60
+  },
+  "ioda": {
+   "collector": "cyber_outages",
+   "family": "cyber",
+   "host": "api.ioda.inetintel.cc.gatech.edu",
+   "enabled": true,
+   "reliability": 0.8,
+   "every": 60
+  },
+  "eurepoc": {
+   "collector": "cyber_outages",
+   "family": "cyber",
+   "host": "eurepoc.eu",
+   "enabled": false,
+   "reliability": 0.8,
+   "every": 60
+  },
+  "gpsjam": {
+   "collector": "navigation_interference",
+   "family": "air",
+   "host": "gpsjam.org",
+   "enabled": true,
+   "reliability": 0.7,
+   "every": 720
+  },
+  "unhcr": {
+   "collector": "ground_movement",
+   "family": "ground",
+   "host": "data.unhcr.org",
+   "enabled": true,
+   "reliability": 0.8,
+   "every": 1440
+  },
+  "ofac": {
+   "collector": "official_records",
+   "family": "claim",
+   "host": "sanctionslistservice.ofac.treas.gov",
+   "enabled": true,
+   "reliability": 0.95,
+   "every": 1440
+  },
+  "uk-sanctions": {
+   "collector": "official_records",
+   "family": "claim",
+   "host": "sanctionslist.fcdo.gov.uk",
+   "enabled": true,
+   "reliability": 0.95,
+   "every": 1440
+  },
+  "eu-sanctions": {
+   "collector": "official_records",
+   "family": "claim",
+   "host": "webgate.ec.europa.eu",
+   "enabled": false,
+   "reliability": 0.95,
+   "every": 1440
+  },
+  "uk-contracts": {
+   "collector": "official_records",
+   "family": "claim",
+   "host": "www.contractsfinder.service.gov.uk",
+   "enabled": true,
+   "reliability": 0.9,
+   "every": 1440
+  },
+  "eu-contracts": {
+   "collector": "official_records",
+   "family": "claim",
+   "host": "api.ted.europa.eu",
+   "enabled": true,
+   "reliability": 0.9,
+   "every": 1440
+  },
+  "us-contracts": {
+   "collector": "official_records",
+   "family": "claim",
+   "host": "www.war.gov",
+   "enabled": false,
+   "reliability": 0.9,
+   "every": 1440
+  },
+  "gpr": {
+   "collector": "official_records",
+   "family": "claim",
+   "host": "www.matteoiacoviello.com",
+   "enabled": true,
+   "reliability": 0.8,
+   "every": 1440
+  },
+  "us-exercises": {
+   "collector": "narrative_claims",
+   "family": "claim",
+   "host": "www.war.gov",
+   "enabled": true,
+   "reliability": 0.95,
+   "every": 60
+  },
+  "uk-exercises": {
+   "collector": "narrative_claims",
+   "family": "claim",
+   "host": "www.gov.uk",
+   "enabled": true,
+   "reliability": 0.95,
+   "every": 60
+  },
+  "nato-exercises": {
+   "collector": "narrative_claims",
+   "family": "claim",
+   "host": "www.nato.int",
+   "enabled": false,
+   "reliability": 0.95,
+   "every": 60
+  },
+  "eurocontrol-notams": {
+   "collector": "local_media_notams",
+   "family": "notice",
+   "host": "www.ead.eurocontrol.int",
+   "enabled": false,
+   "reliability": 0.85,
+   "every": 60
+  },
+  "uk-notams": {
+   "collector": "local_media_notams",
+   "family": "notice",
+   "host": "pibs.nats.co.uk",
+   "enabled": false,
+   "reliability": 0.85,
+   "every": 60
+  },
+  "india-notams": {
+   "collector": "local_media_notams",
+   "family": "notice",
+   "host": "aim-india.aai.aero",
+   "enabled": false,
+   "reliability": 0.85,
+   "every": 60
+  },
+  "japan-notams": {
+   "collector": "local_media_notams",
+   "family": "notice",
+   "host": "aisjapan.mlit.go.jp",
+   "enabled": false,
+   "reliability": 0.85,
+   "every": 60
+  },
+  "taiwan-notams": {
+   "collector": "local_media_notams",
+   "family": "notice",
+   "host": "ais.caa.gov.tw",
+   "enabled": false,
+   "reliability": 0.85,
+   "every": 60
+  },
+  "eia-brent": {
+   "collector": "defense_markets",
+   "family": "market",
+   "host": "api.eia.gov",
+   "enabled": false,
+   "reliability": 0.85,
+   "every": 360
+  },
+  "sovereign-cds": {
+   "collector": "defense_markets",
+   "family": "market",
+   "host": "example.org",
+   "enabled": false,
+   "reliability": 0.8,
+   "every": 360
+  },
+  "telegram": {
+   "collector": "telegram_public",
+   "family": "claim",
+   "host": "t.me",
+   "enabled": false,
+   "reliability": 0.3,
+   "every": 60
+  }
+ },
+ "chances": [
+  [
+   5,
+   "almost no chance"
+  ],
+  [
+   20,
+   "very unlikely"
+  ],
+  [
+   45,
+   "unlikely"
+  ],
+  [
+   55,
+   "roughly even"
+  ],
+  [
+   80,
+   "likely"
+  ],
+  [
+   95,
+   "very likely"
+  ],
+  [
+   99,
+   "almost certain"
+  ]
+ ],
+ "states": {
+  "cuba": "Caribbean and Florida",
+  "venezuela": "Northern South America",
+  "iran": "Middle East",
+  "yemen": "Middle East",
+  "gaza": "Middle East",
+  "israel": "Middle East",
+  "syria": "Middle East",
+  "iraq": "Middle East",
+  "lebanon": "Middle East",
+  "ukraine": "Eastern Europe",
+  "russia": "Eastern Europe",
+  "taiwan": "Taiwan and East Asia",
+  "north-korea": "Taiwan and East Asia",
+  "china": "Taiwan and East Asia",
+  "sudan": "East Africa and Red Sea",
+  "ethiopia": "East Africa and Red Sea",
+  "somalia": "East Africa and Red Sea",
+  "saudi-arabia": "Middle East",
+  "pakistan": "South Asia",
+  "india": "South Asia",
+  "bangladesh": "South Asia",
+  "afghanistan": "South Asia",
+  "finland": "Northern Europe",
+  "poland": "Eastern Europe",
+  "colombia": "Northern South America",
+  "haiti": "Caribbean and Florida",
+  "south-korea": "Taiwan and East Asia",
+  "japan": "Taiwan and East Asia",
+  "philippines": "Taiwan and East Asia"
+ },
+ "arms": {
+  "air defence": "patriot|discrimination radar|long range radar|integrated battle command|PAC-3|THAAD|NASAMS|air (and missile )?defen[cs]e|stinger|counter[- ](unmanned|drone|uas)|c-s?uas|anti-drone|drone defeat|standard missile|SM-\\d|aegis|hawk (phase|missile)|IBCS|LTAMDS|low(er)?[- ]tier|ESSM|sea sparrow|early warning",
+  "aircraft": "F-35|F-1[56]|F/A-18|F-22|aircraft(?! (carrier|munition))|P-8|C-130|C-17|KC-|E-7|E-2D|helicopter|apache|black ?hawk|AH-|UH-|CH-|MH-|MQ-9|osprey",
+  "missiles and bombs": "missile|precision kill weapon|projectile|excalibur|JASSM|JDAM|bomb|munition|hellfire|HIMARS|GMLRS|ATACMS|tomahawk|javelin|TOW|AMRAAM|AIM-|GBU|rocket|torpedo|ammunition|warhead|fuze|artillery"
+ }
+}

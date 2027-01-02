@@ -77,7 +77,7 @@ class Pieces(unittest.TestCase):
             return mock.Mock(json=lambda: {"query": {"pages": self.files}}, content=jpeg())
         def passed(spot, first, last):
             at = self.passes["before" if last < DAY else "after"]
-            return at and {"id": "S2B_40SXX_1", "at": at + "T07:00", "url": "u"}
+            return at and {"id": "S2B_40SXX_1", "at": at + "T07:00", "url": "u", "cloud": 0.0}
         from intel import satellite
         for p in (mock.patch.object(P, "reel", reel), mock.patch.object(check, "quality", return_value=(1080, 30)), mock.patch.object(scene.collect, "get", get), mock.patch.object(scene, "passed", passed), mock.patch.object(scene, "late", return_value=False),
                   mock.patch.object(satellite, "picture", lambda a, b, w, h: Image.new("RGB", (w, h), "#665544")), mock.patch.dict("os.environ", {"DVIDS_KEY": ""}), mock.patch("builtins.print")):

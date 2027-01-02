@@ -303,7 +303,8 @@ class Pieces(unittest.TestCase):
                 self.assertGreater(len(p(1, 1).crop((0, 260, 1080, 1480)).convert("L").getcolors(99999)), 5)
             self.secs = sum(map(pieces.seconds, pages)); (folder / "reel.mp4").write_bytes(b"0" * 30_000)
         self.state = {"posted": {}, "tries": {}}
-        for p in (mock.patch.object(pieces, "reel", reel), mock.patch.object(check, "quality", return_value=(1080, 30)), mock.patch.object(watch, "load", lambda: self.w), mock.patch.object(analyse, "load", lambda *a: self.recs), mock.patch.object(forecast, "load", lambda: self.book)):
+        from intel import scene  # pictures come from the network: tests/test_scene.py
+        for p in (mock.patch.object(scene, "now_", return_value=([], [])), mock.patch.object(pieces, "reel", reel), mock.patch.object(check, "quality", return_value=(1080, 30)), mock.patch.object(watch, "load", lambda: self.w), mock.patch.object(analyse, "load", lambda *a: self.recs), mock.patch.object(forecast, "load", lambda: self.book)):
             p.start(); self.addCleanup(p.stop)
         self.w, self.recs, self.book = listed(), quiet(2), {}; design.SAID.clear()
     def make(self, fn, *a, least=3):

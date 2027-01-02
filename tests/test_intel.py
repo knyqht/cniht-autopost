@@ -59,6 +59,9 @@ def one(src, data, hours=0):
 
 
 class Alert(unittest.TestCase):
+    def setUp(self):  # never the real lists: they change every day
+        from intel import watch
+        p = mock.patch.object(watch, "load", return_value={"travel": {}, "flights": {}, "fleet": {}}); p.start(); self.addCleanup(p.stop)
     def find(self, recs, posted=None, now=NOW):
         from intel import alert
         with mock.patch("builtins.print") as p:

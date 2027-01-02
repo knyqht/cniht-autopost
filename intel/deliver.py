@@ -15,6 +15,8 @@ def pack(folder, name, out):
     path, reel = Path(out) / f"{name}.zip", folder / "reel.mp4"
     with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:  # pictures and video are compressed already
         z.write(folder / "caption.txt", "caption.txt")
+        if (folder / "pictures.txt").exists():  # whose photos and videos are in it (scene.py)
+            z.write(folder / "pictures.txt", "pictures.txt")
         for s in sorted(folder.glob("slide-*.jpg")):
             z.write(s, s.name)
         if reel.exists():
@@ -55,5 +57,5 @@ def deliver(folder, name, urgent=False):
     kind, cap = "reel" if (folder / "reel.mp4").exists() else "carousel", (folder / "caption.txt").read_text("utf8")
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         url = upload(pack(folder, name, tmp))
-    alert(kind, cap, url, urgent)
+    alert(kind, ("LOOK FIRST: it shows photos or video made by others, listed in pictures.txt.\n\n" if (folder / "pictures.txt").exists() else "") + cap, url, urgent)
     return {"zip": url, "kind": kind, "first": cap.splitlines()[0]}

@@ -3,6 +3,7 @@ stands out, and one normal piece from each time in post_at (or post them, if aut
 
 queue/NAME/ holds an approved piece: caption.txt plus reel.mp4, or slide-1.jpg, slide-2.jpg... It is published as is.
 """
+import copy
 import json
 import os
 import sys
@@ -12,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import alert, analyse, arms, auto, check, collect, deliver, forecast, track, unit, watch
+from . import alert, analyse, arms, auto, check, collect, deliver, forecast, scene, track, unit, watch
 
 CFG = tomllib.loads((collect.ROOT / "intel.toml").read_text("utf8"))
 STATE = collect.ROOT / "data" / "intel_state.json"
@@ -136,7 +137,7 @@ def make(tmp, now, state, cfg):
 def hand_over(name, folder, queued, state, cfg, now, save, urgent=False):
     """Zip and phone alert, or Instagram when autopost is on. False if it failed; it is tried again next time, up to TRIES."""
     try:
-        if cfg.get("autopost", False):
+        if cfg.get("autopost", False) and not (folder / scene.LIST).exists():  # files made by others: the owner looks first
             got = {"id": publish(folder, name, cfg, in_repo=queued)}
         else:
             got = deliver.deliver(folder, name, urgent)
@@ -164,6 +165,7 @@ def instant(state, cfg, now, save):
         if not found:
             return
         name, event = found
+        scenes = copy.deepcopy(state.get("scenes", {}))  # what was known of pictures before this try
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             try:
                 alert.build(event, state, at, Path(tmp), cfg["handle"])
@@ -174,6 +176,7 @@ def instant(state, cfg, now, save):
                 save()
                 continue
             except Exception as e:  # tried again at the next runs, and the owner hears of it once
+                state["scenes"] = scenes
                 state["tries"][name] = state["tries"].get(name, 0) + 1
                 note(state, f"{name} did not work, try {state['tries'][name]} of {TRIES}: {why(e)}", now)
                 save()
@@ -186,7 +189,26 @@ def instant(state, cfg, now, save):
                 note(state, f"Held back {name}: {', '.join(bad)}", now)
                 save()
                 return tell("Intel alert held back", f"{name}: {', '.join(bad)}", "warning")
-            return hand_over(name, Path(tmp), False, state, cfg, now, save, urgent=True)
+            if not (sent := hand_over(name, Path(tmp), False, state, cfg, now, save, urgent=True)):
+                state["scenes"] = scenes  # the next try may use the same pictures
+                save()
+            return sent
+
+
+def pictures(state, cfg, now, save):
+    """A piece with the pictures of an event that came in after its alert: at most one a run."""
+    at, scenes = now.astimezone(timezone.utc), copy.deepcopy(state.get("scenes", {}))
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        name = scene.later(Path(tmp), at, state, cfg["handle"], analyse.load())
+        save()  # also when an event was last looked at
+        if not name or name in state["posted"]:
+            return
+        if bad := check.problems(Path(tmp), own=True):
+            note(state, f"Held back {name}: {', '.join(bad)}", now)
+            return save()
+        if not hand_over(name, Path(tmp), False, state, cfg, now, save) and state["tries"][name] < TRIES:
+            state["scenes"] = scenes
+            save()
 
 
 def on_request(state, cfg, now, save):
@@ -302,6 +324,12 @@ def main(cfg=CFG, now=None):
         note(state, f"The alert check broke: {why(e)}", now)
         save()
         tell("Intel alert broke", f"{type(e).__name__}. The normal pieces are not affected.", "warning")
+    try:
+        pictures(state, cfg, now, save)
+    except Exception as e:
+        print("pictures failed:", type(e).__name__, str(e)[:120])
+        note(state, f"The pictures of an event did not work: {why(e)}", now)
+        save()
     try:
         on_request(state, cfg, now, save)
     except Exception as e:

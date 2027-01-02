@@ -32,6 +32,7 @@ jobs:
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          DVIDS_KEY: ${{ secrets.DVIDS_KEY }}        # official video of an event; without it that page is left out
           DESK_URL: ${{ secrets.DESK_URL }}          # the language model behind the desk writes the assessments
           DESK_ROBOT_KEY: ${{ secrets.DESK_ROBOT_KEY }}
           DESK_ACCESS_ID: ${{ secrets.DESK_ACCESS_ID }}

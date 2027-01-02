@@ -81,7 +81,7 @@ the word UNVERIFIED, the date, sources or credits, and never bring in someone el
 Memes make no claims, so they need no source, but the ownership rule stays. Reels use the same typing and page sounds, no music; a video keeps its own sound unless it is unticked.
 
 ## Choosing
-1. Pieces in `queue/` first. 2. Then a new forecast, then an assessment (at most two in 20 hours). 3. Then `signs`, `study`, `arms`, `fleet` and `score` take turns: 7 times in 10 the format with the most sends and saves per person
+1. Pieces in `queue/` first. A folder in `queue/` with `event.json` and no `caption.txt` is an order for a piece about that event, under the same checks as an assessment (owner, 2 January 2027). 2. Then a new forecast, then an assessment (at most two in 20 hours). 3. Then `signs`, `study`, `arms`, `fleet` and `score` take turns: 7 times in 10 the format with the most sends and saves per person
 reached, otherwise the one used longest ago, so it keeps learning. 4. Last a satellite picture, at most one a day. A format without anything new is passed over. If none has something, nothing goes out.
 
 ## Never (enforced by `intel/check.py`; a post that fails is not published)
@@ -97,4 +97,4 @@ reached, otherwise the one used longest ago, so it keeps learning. 4. Last a sat
 ## Tracking
 `data/intel_state.json` = what was posted. `data/intel_results.json` = reach, likes, comments, saves and shares, updated daily for 14 days.
 Reach, saves and shares need the `instagram_business_manage_insights` permission; without it only likes and comments are read and compared.
-A phone alert goes out for every post, every failure, and once a week with the results. `live = false` in `intel.toml` stops all posting.
+A phone alert goes out for every post, every failure, and once a week with the results, and for an event of grade 3 or 4 when the owner presses for it in the situation room (owner, 2 January 2027). `live = false` in `intel.toml` stops all posting.

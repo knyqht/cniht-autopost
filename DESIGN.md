@@ -1,7 +1,7 @@
 # Signal-to-brief system: design
 
 Status, 2 January 2027: the collectors, the baselines and the linking of signals (A and B) are built and tested in `intel/osint/`.
-Everything marked *next* is designed here and not written yet. `.github/workflows/osint.yml` collects into `data/osint/`, by GitHub's timer once an hour and by the desk's timer (`desk/worker.js`) every 15 minutes once that is deployed; each collector keeps to its own timetable. It makes and posts nothing, and the live robot (`intel/run.py`) does not read it.
+Everything marked *next* is designed here and not written yet. `.github/workflows/osint.yml` collects into `data/osint/`, by GitHub's timer once an hour and by the desk's timer (`desk/worker.js`) every 15 minutes once that is deployed; each collector keeps to its own timetable. It makes and posts nothing. The live robot (`intel/run.py`) reads of it only the events the owner ordered a piece about in the situation room (`queue/event-.../event.json`), without their grade.
 
     collectors -> Signal + Provenance -> store -> baseline -> CorrelationWindow -> hypotheses -> gate -> brief -> reel
     [------------------------ built ------------------------]    [------------------- next -------------------]

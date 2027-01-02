@@ -627,7 +627,7 @@ async function reopen(m) {
 }
 
 // ---- the robot's dashboard. Everything here is what the robot wrote down in public; what it did not write down is said to be missing, never shown as zero
-const FORMAT = { outlook: "forecast", assess: "assessment", signs: "warning signs", study: "study", arms: "arms sales", fleet: "fleet", score: "scorecard", satellite: "satellite picture", scene: "pictures of an event" };
+const FORMAT = { outlook: "forecast", assess: "assessment", signs: "warning signs", study: "study", arms: "arms sales", fleet: "fleet", score: "scorecard", satellite: "satellite picture", scene: "pictures of an event", event: "event" };
 const some = (n, one, many = one + "s") => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`, big = s => s.charAt(0).toUpperCase() + s.slice(1);
 const place = s => s.split("-").map(big).join(" ");
 const SCANS = { // plain name, and what the newest look gave
@@ -649,13 +649,14 @@ const list = (rows, none) => rows.length ? el("ul", {}, ...rows) : el("p", { cla
 const line = (text, under, ...more) => el("li", {}, text, ...(under ? [el("span", { className: "small", textContent: under })] : []), ...more);
 const out = (url, text) => /^https?:\/\//i.test(url || "") ? el("a", { href: url, target: "_blank", rel: "noreferrer", textContent: text }) : text;
 const more = (rows, n, none) => rows.length > n ? [list(rows.slice(0, n)), el("details", {}, el("summary", { textContent: `Show ${rows.length - n} more` }), list(rows.slice(n)))] : [list(rows, none)];
+const untimed = n => n.replace(/^(event-.*-20\d\d-\d\d-\d\d)-\d{4}$/, "$1"); // the name of an event also holds the hour it began
 function kindOf(name) { // "alert-assess-cuba-2027-01-01" in plain words
   const urgent = name.startsWith("alert-"), bits = name.replace(/^alert-/, "").split("-");
   return (urgent ? "Alert" : big(FORMAT[bits[0]] || "approved piece")) + (urgent && FORMAT[bits[0]] ? `, ${FORMAT[bits[0]]}` : "");
 }
 function wordy(t, posted) { // the robot's own short names for its formats and pieces, in the diary
   for (const [n, p] of posted) if (p.first) t = t.replace(n, `"${p.first}"`);
-  return t.replace(/\b(?:alert-)?[a-z]+(?:-[a-z0-9]+)*-20\d\d-\d\d-\d\d\b/g, n => `${kindOf(n).toLowerCase()} on ${place(n.replace(/^alert-/, "").replace(/-20\d\d-\d\d-\d\d$/, "").split("-").slice(1).join("-"))}`)
+  return t.replace(/\b(?:alert-)?[a-z]+(?:-[a-z0-9]+)*-20\d\d-\d\d-\d\d(?:-\d{4})?\b/g, m => { const n = untimed(m); return `${kindOf(n).toLowerCase()} on ${place(n.replace(/^alert-/, "").replace(/-20\d\d-\d\d-\d\d$/, "").split("-").slice(1).join("-"))}`; })
     .replace(/(^|[;.:] )(outlook|assess|signs|arms|fleet|score|satellite|scene|study)(?=:| broke)/g, (_, a, f) => a + FORMAT[f]);
 }
 function merged(looks) { // the same story from several looks is shown once
@@ -699,7 +700,7 @@ function board(got) {
   const coming = [];
   if (plan) {
     const times = plan.post_at, slots = [...times.filter(t => t > here).map(t => [t, "today"]), ...times.filter(t => t <= here).map(t => [t, "tomorrow"])];
-    const tries = plan.order.map(f => FORMAT[f] || f), first = plan.queue.length ? `Approved piece: ${plan.queue[0]}` : `Tries in this order, and makes the first that holds up: ${tries.join(", ")}`;
+    const tries = plan.order.map(f => FORMAT[f] || f), first = plan.queue.length ? `Approved piece: ${plan.queue[0]}` : plan.ordered?.length ? `You ordered: ${place(untimed(plan.ordered[0]).slice(6, -11))}. Without a judgement that holds up: ${tries.join(", ")}` : `Tries in this order, and makes the first that holds up: ${tries.join(", ")}`;
     if (plan.due) coming.push(line("A normal piece, at the next look", first));
     coming.push(...slots.map(([t, d], i) => line(`${t} ${d}`, !i && !plan.due ? first : "Normal piece, chosen then")));
     coming.push(...plan.asked.map(a => line(`You asked: ${place(a.split(" ")[0])}`, `Made at the first look from ${dayOf(a.split(" ")[1])} on`)));
@@ -715,7 +716,7 @@ function board(got) {
     const r = results[n], did = r && ["reach", "likes", "comments", "shares", "saved"].filter(k => k in r).map(k => `${r[k]} ${k}`).join(", ");
     return line(out(p.zip, p.first || n), [`${kindOf(n)}, ${stamp(p.at)}`, p.zip && "the link is the zip", p.id && "on Instagram", did].filter(Boolean).join(", "));
   };
-  const dropped = Object.entries(state?.tries || {}).filter(([n, k]) => k >= 3 && !state.posted[n] && within(n.slice(-10), 72)).sort((a, b) => a[0].slice(-10) < b[0].slice(-10) ? 1 : -1).map(([n]) => {
+  const dropped = Object.entries(state?.tries || {}).filter(([n, k]) => k >= 3 && !state.posted[n]).map(([n]) => [untimed(n)]).filter(([n]) => within(n.slice(-10), 72)).sort((a, b) => a[0].slice(-10) < b[0].slice(-10) ? 1 : -1).map(([n]) => {
     const asked = n.startsWith("asked "), about = place(n.slice(asked ? 6 : 0, -11).replace(/^alert-/, "").replace(/^[a-z]+-(?=.)/, x => asked ? x : ""));
     return line(asked ? `You asked: ${about}` : `${kindOf(n)}: ${about}`, `${dayOf(n.slice(-10))}, given up`);
   });

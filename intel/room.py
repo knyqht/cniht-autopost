@@ -1,7 +1,7 @@
 """What the owner sets off in the situation room (desk/situation.js), run by .github/workflows/room.yml. Nothing here posts, and no language model is asked.
 
 python -m intel.room alert    a phone alert about one event of grade 3 or 4, to NTFY_TOPIC
-python -m intel.room brief    a folder in queue/ with the event's data, for an event that has no piece
+python -m intel.room brief    a folder in queue/ with the event's data, for an event that has no piece: an order for one, which intel/run.py takes up
 python -m intel.room diary    one line in the diary, data/intel_state.json. Only while intel.yml is not running: it would lose its readings over a conflict
 
 REGION and FROM in the environment name the event. They are only looked up: everything that is sent or stored is read from data/osint/ again.
@@ -17,11 +17,12 @@ from .osint import digest, escalation, store
 
 ROOT = store.ROOT
 WORDS = ("one kind of evidence", "two kinds of evidence", "three kinds of evidence and an official statement", "four kinds of evidence from four sites")  # as in desk/situation.js
-WAIT = "caption-to-write.txt"  # never caption.txt: intel/run.py would take the folder for an approved piece and stop at it
+WAIT = "caption-to-write.txt"  # never caption.txt: intel/run.py would take the folder for an approved piece
+FRESH = timedelta(hours=48)  # an event that ended longer ago makes no piece: what is reported now would be about something else. The same in desk/situation.js
 PLACEHOLDER = """CAPTION TO BE WRITTEN
 
-This folder holds the data of one event (event.json) and no piece yet. The robot passes it over as long as there is no caption.txt in it.
-Put caption.txt here only together with reel.mp4 or slide-1.jpg, slide-2.jpg and so on: from then on it counts as an approved piece.
+This folder holds the data of one event (event.json) and is an order for a piece about it. The robot makes the piece at its next normal time, if a judgement holds up, and hands it over as a zip. It is not stored here.
+Put caption.txt here only together with reel.mp4 or slide-1.jpg, slide-2.jpg and so on: from then on it counts as an approved piece instead.
 """
 
 
@@ -86,6 +87,8 @@ def alert(e, root=ROOT):
 def brief(e, now, root=ROOT, data=store.DATA):
     """queue/NAME/event.json and a placeholder for the caption. Never over something that is there."""
     from .osint.config import PriorityGeo  # needs the packages of requirements.lock
+    if now - when(e["to"]) > FRESH:
+        raise ValueError("the event ended more than 48 hours ago, which is too long for a piece")
     to, geo = root / "queue" / e["name"], PriorityGeo()
     if to.exists() or e["name"] in posted(root):
         raise FileExistsError("there is a folder or a piece for this event already")
@@ -104,7 +107,7 @@ def brief(e, now, root=ROOT, data=store.DATA):
     to.mkdir(parents=True)
     (to / "event.json").write_text(json.dumps(body, ensure_ascii=False, indent=1) + "\n", "utf8", newline="\n")
     (to / WAIT).write_text(PLACEHOLDER, "utf8", newline="\n")
-    return "has a folder in queue/ with its data, no piece yet"
+    return "has a folder in queue/ with its data: a piece is ordered, not made yet"
 
 
 def diary(text, now, root=ROOT):

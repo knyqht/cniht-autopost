@@ -219,9 +219,10 @@ export function linked(lines) {
 
 // An event's own folder in queue/, named in the same way by intel/room.py. A piece counts as its brief only under this name: a piece about the same region may be about something else
 export const folder = (region, from) => `event-${region.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${minute(from).replace("T", "-").replace(":", "")}`;
+const left = (s, name) => plain(s.d?.tries)[name] >= 3; // given up after three tries, TRIES in intel/run.py
 function brief(e, q, s) {
   const name = folder(e.region, e.from), files = q.by[name] || [], p = plain(s.d?.posted)[name], said = (s.d?.log || []).findLast(x => String(x?.text).startsWith(`Situation room: ${name} `));
-  const state = p ? "piece" : files.includes("caption.txt") ? "queued" : files.length ? "stub" : q.file.state === "ok" && s.file.state === "ok" ? "none" : "unknown";
+  const state = p ? "piece" : files.includes("caption.txt") ? "queued" : files.length ? left(s, name) ? "left" : "stub" : q.file.state === "ok" && s.file.state === "ok" ? "none" : "unknown";
   return { name, state, zip: zipOf(p), said: said ? { at: said.at, text: clean(said.text).slice(`Situation room: ${name} `.length) } : undefined };
 }
 async function events(env, q) {
@@ -413,7 +414,7 @@ async function briefs(env) {
     const p = posted[name], files = q.by[name] || [], stub = files.includes("event.json") && !files.includes("caption.txt");
     const made = stub ? json((await raw(env, `queue/${name}/event.json`)).text || "") : null;
     const head = made ? `Event without a piece: ${made.region}, from ${made.from}, grade ${made.grade} of 4` : p?.first ?? (files.includes("caption.txt") ? (await raw(env, `queue/${name}/caption.txt`)).text?.split("\n")[0] : undefined);
-    const tag = p?.id ? "on instagram" : p ? auto === "false" ? "awaiting owner" : "handed over" : s.d ? stub ? "stub" : "in queue" : "unknown";
+    const tag = p?.id ? "on instagram" : p ? auto === "false" ? "awaiting owner" : "handed over" : s.d ? stub ? left(s, name) ? "left" : "stub" : "in queue" : "unknown";
     return { name, headline: clean(head) || undefined, format: p?.kind || shape(files), at: p?.at ?? null, made: time(made?.made) !== null ? made?.made : undefined, zip: zipOf(p), id: p?.id ? String(p.id) : undefined, tag, slides: files.filter(f => /^slide-\d+\.jpg$/.test(f)).length, queued: files.length > 0 };
   }));
   return { files: [s.file, q.file], autopost: auto, rows: rows.sort((a, b) => (time(b.at) ?? Infinity) - (time(a.at) ?? Infinity) || (a.name < b.name ? -1 : 1)) };
@@ -489,6 +490,7 @@ async function act(request, env, path, headers, start) {
   if (!e) stop(d.file.state === "unreachable" ? 503 : 404, d.file.state === "unreachable" ? "NO DATA: GitHub did not answer. Nothing was handed over." : "This event is not in the digest. Nothing was handed over.");
   if (path === "escalate" ? e.grade < 3 : !e.escalated) stop(409, `Grade ${e.grade} of 4 is too low. Nothing was handed over.`);
   if (path === "stub") {
+    if (Date.now() - time(e.to) > 2 * DAY) stop(409, "The event ended more than 48 hours ago, which is too long for a piece. Nothing was handed over."); // FRESH in intel/room.py
     const [q, s] = await Promise.all([queue(env), stateFile(env)]), { state } = brief(e, q, s);
     if (state !== "none") stop(state === "unknown" ? 503 : 409, state === "unknown" ? "NO DATA: what is in queue/ is not known. Nothing was handed over." : "This event has a folder in queue/ or a piece. Nothing was handed over.");
   }

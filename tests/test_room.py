@@ -14,10 +14,11 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
 
-from intel import check, room, run
+from intel import analyse, brain, check, room, run, track, watch
 from intel.osint import runner, store
 from intel.osint.signal import Geo
 from tests.test_osint import NOW, sig
+from tests.test_unit import EV, GOOD
 
 START = NOW.replace(hour=NOW.hour // 6 * 6, minute=0, second=0, microsecond=0)
 FROM, END = START.isoformat(timespec="minutes"), (START + timedelta(hours=12)).isoformat(timespec="minutes")
@@ -86,19 +87,90 @@ class Room(unittest.TestCase):
             with self.assertRaises(LookupError):
                 self.find(region, start)
 
-    def test_a_folder_the_robot_passes_over(self):
+    def test_a_folder_that_is_an_order(self):
         e = self.find()
         room.brief(e, NOW, self.root, self.data)
         folder = self.root / "queue" / e["name"]
         self.assertEqual(sorted(p.name for p in folder.iterdir()), ["caption-to-write.txt", "event.json"])
         d = json.loads((folder / "event.json").read_text("utf8"))
         self.assertEqual((d["region"], d["grade"], d["readings"][1]["signals"][0]["provenance_hash"], d["readings"][1]["counted"], d["readings"][0]["counted"]), ("Middle East", 3, self.reading.provenance_hash, True, False))
+        self.assertEqual([x["by"] for x in brain.measured(d, "there")], [self.reading.source])  # what is written here is what the maker reads; the doubted reading stays out
         (self.root / "queue" / "zz").mkdir()
         (self.root / "queue" / "zz" / "caption.txt").write_text("x", "utf8")
         with mock.patch.object(run, "QUEUE", self.root / "queue"):  # an approved piece behind it is still found
             self.assertEqual(run.next_piece({"posted": {}, "tries": {}}, {}).name, "zz")
         with self.assertRaises(FileExistsError):
             room.brief(e, NOW, self.root, self.data)
+        with self.assertRaises(ValueError):
+            room.brief(e | {"name": "event-old", "to": (NOW - timedelta(hours=49)).isoformat()}, NOW, self.root, self.data)
+
+    EVENT = {"region": "Caribbean and Florida", "from": FROM, "to": END, "grade": 2, "grade_means": "two kinds of evidence", "readings": [
+        {"source": s, "signal_type": t, "family": f, "at": NOW.isoformat(), "z_score": z, "counted": c, "signals": [{"place": p, "unit": u, "observed_value": v} if v is not None else {"place": p, "unit": u} for p, u, v in got]}
+        for s, t, f, z, c, got in (("adsb.lol", "tanker_aircraft", "air", 6.1, True, [("Caribbean and Florida", "aircraft", 22.0)]), ("adsb.lol", "tanker_aircraft", "air", 5.0, True, [("Caribbean and Florida", "aircraft", 19.0)]),
+                                   ("faa-closures", "security_closures", "notice", 4.0, True, [("A", "in force", 9.0), ("B", "in force", 2.0)]), ("firms", "thermal_cluster", "thermal", 9.9, False, [("X", "places", 77.0)]),
+                                   ("polymarket", "price_velocity", "market", 8.0, True, [("X", "points", 66.0)]), ("ioda", "internet_outage", "cyber", 7.0, True, [("X", "hours", None)]))]}
+
+    def test_only_sound_readings_become_evidence(self):
+        got = brain.measured(self.EVENT, "around the Caribbean")
+        self.assertEqual([(x["kind"], x["by"]) for x in got], [("sensor", "adsb.lol"), ("record", "US aviation regulator FAA")])
+        self.assertIn(": 22 aircraft. That is far above what is usual there, by 6.1 times", got[0]["text"])
+        self.assertIn("A 9 in force; B 2 in force. One of these is far above", got[1]["text"])
+        self.assertNotRegex(str(got), "66|77|19|grade|two kinds")
+
+    def test_the_judgement_must_rest_on_the_event(self):
+        ev = [*brain.evidence(None, [], {}, NOW, first=brain.measured(self.EVENT, "there")), *EV[:2]]
+        self.assertEqual([x["id"] for x in ev], ["S1", "R1", "I1", "I2"])
+        a = brain.tidy(GOOD | {"claim": "", "claim_ids": []})
+        self.assertIn("at least one reading of the event: S1, R1", " ".join(brain.faults(a, ev, "Cuba", must=["S1", "R1"])))
+        self.assertNotIn("reading of the event", " ".join(brain.faults(a | {"ids": ["S1", "I1"]}, ev, "Cuba", must=["S1", "R1"])))
+
+    def order(self, answer, event=None, state=None, times=1):
+        """What `run.make` does with one order, with a language model that answers `answer`. The pages are really drawn."""
+        q, state, told = self.root / "queue", state or {"posted": {}, "tries": {}, "log": []}, []
+        d = q / "event-caribbean-and-florida-2027-01-02-0000"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "event.json").write_text(json.dumps(event or self.EVENT), "utf8")
+        asked = []
+
+        def think(messages, checking=False):
+            asked.append(messages)
+            return json.dumps({"bad": []} if checking else answer)
+        out = []
+        with mock.patch.object(run, "QUEUE", q), mock.patch.object(run, "tell", lambda *a: told.append(a)), mock.patch.object(brain, "desk", lambda: think), mock.patch.object(analyse, "load", lambda *a: []), \
+                mock.patch.object(watch, "load", lambda: {}), mock.patch.object(run.auto, "order", lambda *a: []), contextlib.redirect_stdout(io.StringIO()):
+            for _ in range(times):
+                with tempfile.TemporaryDirectory() as tmp:
+                    made = run.make(tmp, NOW, state, {"handle": ""})
+                    out.append(made and (made[0], made[2], (made[1] / "caption.txt").read_text("utf8"), (made[1] / "reel.mp4").stat().st_size > 20000))
+            left = run.orders(state, {})
+        return out, state, told, asked, left
+
+    PIECE = GOOD | {"judgement": "Refuelling planes gathered around the Caribbean while US airspace closures rose.", "ids": ["S1", "R1"], "claim": "", "claim_ids": [],
+                    "why": [{"text": "Far more refuelling planes were in view than usual.", "ids": ["S1"]}, {"text": "Closures of US airspace for security stood far above normal.", "ids": ["R1"]}, {"text": "Both were read in the same hours.", "ids": ["S1", "R1"]}],
+                    "other": "An exercise may explain both readings.",
+                    "caption": "Refuelling planes let other aircraft fly far. More of them than usual were in view around the Caribbean. In the same hours the list of security closures in US airspace was longer than usual. That both happened together does not show that they belong together. Exercises, weather or faults of a source can also give such readings. What is not known is who ordered the flights and why."}
+
+    def test_an_order_becomes_a_piece(self):
+        (made,), state, told, asked, left = self.order(self.PIECE)
+        self.assertEqual((made[0], made[1], made[3], told), ("event-caribbean-and-florida-2027-01-02-0000", False, True, []))
+        self.assertIn("Sources: adsb.lol, US aviation regulator FAA.", made[2])
+        self.assertIn("must hold at least one of S1, R1", asked[0][0]["content"])
+        self.assertNotIn("grade", asked[0][1]["content"])
+        self.assertEqual(len(left), 1)
+        self.assertEqual(track.fmt(made[0]), "event")
+        out = self.order(self.PIECE, state={"posted": {made[0]: {"zip": "x"}}, "tries": {}, "log": []})
+        self.assertEqual((out[0], out[3], out[4]), ([None], [], []))  # handed over: not made again
+
+    def test_an_order_that_does_not_hold_up_is_given_up_after_three_tries(self):
+        out, state, told, asked, left = self.order({"worth": False}, times=4)
+        self.assertEqual((out, len(asked), len(told), left), ([None] * 4, 3, 1, []))
+        self.assertIn("is given up: no judgement that holds up", " ".join(x["text"] for x in state["log"]))
+
+    def test_an_old_or_broken_order_stops_nothing(self):
+        out, state, told, asked, left = self.order(self.PIECE, self.EVENT | {"to": (NOW - timedelta(hours=49)).isoformat()})
+        self.assertEqual((out, asked, len(told), left), ([None], [], 1, []))
+        out, state, told, asked, left = self.order(self.PIECE, {"region": "x"})
+        self.assertEqual((out, len(left), list(state["tries"].values())), ([None], 1, [1]))
 
     def test_the_diary_keeps_everything_else(self):
         env = {"REGION": "Middle East", "FROM": FROM, "ACTION": "alert", "SAID": "sent to the phone, grade 3 of 4"}
@@ -120,7 +192,7 @@ class Room(unittest.TestCase):
         with mock.patch.object(room, "find", lambda r, f, n: real(r, f, n, self.data)), mock.patch.object(room, "brief", lambda e, n: make(e, n, self.root, self.data)), \
                 mock.patch.dict(os.environ, {"REGION": "Middle East", "FROM": FROM, "GITHUB_OUTPUT": str(out)}), contextlib.redirect_stdout(io.StringIO()):
             room.main(["brief"], NOW)
-        self.assertEqual(out.read_text("utf8"), f"said=has a folder in queue/ with its data, no piece yet\nname={room.name('Middle East', FROM)}\n")
+        self.assertEqual(out.read_text("utf8"), f"said=has a folder in queue/ with its data: a piece is ordered, not made yet\nname={room.name('Middle East', FROM)}\n")
 
     @unittest.skipUnless(shutil.which("node"), "needs Node")
     def test_page_and_robot_give_an_event_the_same_name(self):

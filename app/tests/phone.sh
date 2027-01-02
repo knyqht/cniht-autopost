@@ -17,5 +17,6 @@ for ((i = 0; i < 150; i++)); do
 done
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
+adb shell settings put global hide_error_dialogs 1 # the emulator's own home screen can freeze at the start; phone.py finds ours in the log
 adb shell input keyevent 82
 python3 app/tests/phone.py "$2" "$3"

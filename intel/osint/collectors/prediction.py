@@ -89,7 +89,18 @@ class PredictionMarkets(Collector):
                 failed += 1
         if failed and not out:
             raise NoReading(f"{failed} markets could not be read")
-        return out
+        return out + list(self.together(src, out))
+
+    def together(self, src, out):
+        """One number per region over all its markets: the price moves weighed by what was traded. No market is named in it."""
+        sets, vol = defaultdict(list), {(s.geo.region, s.attributes["market"]): s.observed_value for s in out if s.signal_type == "volume_hour"}
+        for s in out:
+            if s.signal_type == "price_velocity":
+                sets[s.geo].append((s, max(vol.get((s.geo.region, s.attributes["market"]), 0), 1)))
+        for geo, xs in sets.items():
+            yield self.signal(src, "aggregate_prior", geo, sum(s.observed_value * w for s, w in xs) / sum(w for _, w in xs), {p: None for s, _ in xs for p in s.provenance},
+                              unit="points an hour", complete=min(1, len(xs) / 3), flags=tuple(sorted({f for s, _ in xs for f in s.flags})),
+                              attributes={"role": "prior_shift", "markets": len(xs), "event_classes": sorted({s.attributes["event_class"] for s, _ in xs})})
 
     def polymarket(self, src):
         get, now = self.ctx.fetch.get, int(self.ctx.now.timestamp())

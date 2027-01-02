@@ -1,9 +1,11 @@
 """New clear satellite passes over priority places and how much changed between the last two. A change says "look here", not what happened."""
 import json
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 import numpy as np
 
+from ..config import Place
 from .base import Collector, NoReading
 
 CLEAR, SIDE, CHANGED = 20, 128, 4  # % cloud in the whole scene, pixels per side, robust deviations
@@ -21,6 +23,12 @@ def change_share(a, b):
     return float((np.abs(d) > max(CHANGED * 1.4826 * np.median(np.abs(d)), 1.0)).mean())
 
 
+def backscatter_change(a, b, decibels=3):
+    """Share of the area whose echo became at least twice as strong or weak, after both pictures are brought to the same level."""
+    d = 20 * (np.log10(np.maximum(np.asarray(a, float), 1)) - np.log10(np.maximum(np.asarray(b, float), 1)))  # the numbers are amplitudes, so 20 and not 10
+    return float((np.abs(d - np.median(d)) >= decibels).mean())
+
+
 def tasking_request(signals, threshold=4.0):
     """What a person could order from SkyFi or Planet, or None. Nothing is ever ordered here: a picture costs money."""
     strong = [s for s in signals if s.is_evidence and not s.is_fixture and s.z_score is not None and abs(s.z_score) >= threshold and s.geo.lat is not None]
@@ -32,11 +40,11 @@ def tasking_request(signals, threshold=4.0):
 
 class SatelliteImagery(Collector):
     name, version, family = "satellite_imagery", "1.0", "imagery"
-    kinds = {"stac": "stac"}
+    kinds = {"stac": "stac", "stac_sar": "radar", "stac_rail": "rail"}
 
-    def stac(self, src):
+    def stac(self, src, places=None):
         out, failed = [], 0
-        places = [p for p in self.ctx.geo.places.values() if p.imagery]
+        places = places or [p for p in self.ctx.geo.places.values() if p.imagery]
         for p in places:
             try:
                 out += self.place(src, p)
@@ -47,6 +55,52 @@ class SatelliteImagery(Collector):
         if failed == len(places):
             raise NoReading("no place could be read")
         return out
+
+    def rail(self, src):
+        """The same comparison of two clear pictures, over freight yards near a border. Trains come and go every day, so only a large change says anything."""
+        return [replace(s, signal_type="rail_movement") for s in self.stac(src, [Place(**y, weight=1.0) for y in src["yards"]]) if s.signal_type == "change_share"]
+
+    def radar(self, src):
+        """How much of a place reflects radar differently than 12 days or so before. Radar sees at night and through clouds. Both pictures come from the same orbit, or angles alone would differ."""
+        out, failed, places = [], 0, [p for p in self.ctx.geo.places.values() if p.imagery]
+        for p in places:
+            try:
+                box = self.around(p)
+                r = self.ctx.fetch.get(src["url"], {"bbox": ",".join(f"{x:.4f}" for x in box), "limit": 30,
+                                                    "datetime": f"{self.ctx.now - timedelta(days=45):%Y-%m-%dT00:00:00Z}/{self.ctx.now:%Y-%m-%dT%H:%M:%SZ}"})
+                orbits = {}
+                for f in sorted(r.json()["features"], key=lambda f: f["properties"]["datetime"], reverse=True):
+                    days = orbits.setdefault(f["properties"]["sat:relative_orbit"], {})
+                    days.setdefault(f["properties"]["datetime"][:10], f)
+                pair = next(([*d.values()][:2] for d in orbits.values() if len(d) > 1), None)  # the orbit seen last comes first
+                if not pair:
+                    continue
+                (new, a), (old, b) = (self.echoes(f, box) for f in pair)
+                at = datetime.fromisoformat(pair[0]["properties"]["datetime"])
+                out.append(self.signal(src, "sar_change", p.geo, backscatter_change(new, old), [r.provenance, a, b], .5, at=at, unit="of the area", flags=("speckle_or_wind_possible",),
+                                       attributes={"scene": pair[0]["id"], "compared_with": pair[1]["id"]}))
+            except Exception:
+                failed += 1
+        if not out:
+            raise NoReading("no place could be read" if failed else "no two passes of one orbit")
+        return out
+
+    def echoes(self, scene, box):
+        url = scene["assets"]["vv"]["href"].replace("s3://sentinel-s1-l1c/", "https://sentinel-s1-l1c.s3.amazonaws.com/")
+        if self.ctx.dry:
+            raw = self.ctx.fetch.fixture(url)
+            return np.array(json.loads(raw), float), self.ctx.fetch.record(url, raw)
+        import rasterio
+        from rasterio.enums import Resampling
+        from rasterio.vrt import WarpedVRT
+        from rasterio.windows import from_bounds
+        with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tiff", GDAL_HTTP_TIMEOUT="40"), rasterio.open(url) as f:
+            points, crs = f.gcps
+            with WarpedVRT(f, src_crs=crs, crs="EPSG:4326", resampling=Resampling.average) as v:
+                x = v.read(1, window=from_bounds(*box, v.transform), out_shape=(SIDE, SIDE), resampling=Resampling.average)
+        if (x == 0).mean() > .01:
+            raise NoReading("part of the picture is missing")
+        return x, self.ctx.fetch.record(url, x.tobytes())
 
     def place(self, src, p):
         box = self.around(p)

@@ -17,8 +17,8 @@ import requests
 from .signal import Provenance, digest
 
 UA = {"User-Agent": "Mozilla/5.0 (compatible; signal-log/1.0)"}
-TIMEOUT, TRIES, LONGEST_WAIT, BIGGEST = (10, 20), 3, 30, 60_000_000
-SECRET = re.compile(r"key|token|secret|signature|password|auth", re.I)
+TIMEOUT, TRIES, LONGEST_WAIT, BIGGEST = (10, 20), 3, 30, 120_000_000  # the British sanctions list alone has 50 million bytes
+SECRET = re.compile(r"key|token|secret|signature|password|auth|session|api_id|api_hash|credential", re.I)
 FIXTURES = Path(__file__).parent / "fixtures"
 
 

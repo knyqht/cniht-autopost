@@ -25,7 +25,7 @@ class Registry:
     def __init__(self, path=HERE / "source_registry.toml", env=os.environ, dry=False):
         d = tomllib.loads(Path(path).read_text("utf8"))
         self.collectors, self.sources, self.env, self.dry = d["collectors"], d["sources"], env, dry
-        self.baselines = d["baselines"]
+        self.baselines, self.gone = d["baselines"], d.get("gone", {})
         if wrong := self.faults():
             raise ValueError("source_registry.toml: " + "; ".join(wrong))
 

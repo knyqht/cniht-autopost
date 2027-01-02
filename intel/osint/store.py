@@ -82,7 +82,7 @@ def beat(report, folder=DATA):
 SILENT, UNREAD, GONE = timedelta(hours=3), timedelta(hours=26), timedelta(days=7)  # GitHub starts an hourly job up to 2.1 hours late (measured); two readers run every 12 hours
 
 
-OCCASIONAL = {"official_claim", "feed_coverage"}  # officials may well say nothing for a week, and receivers seldom go quiet
+OCCASIONAL = {"official_claim", "feed_coverage", "baseline_shift", "exercise_announcement", "telegram_mention", "cyber_incident", "rail_movement", "refugee_flow"}  # officials may well say nothing for a week, receivers seldom go quiet, clouds can last, and UNHCR counts monthly
 
 
 def health(now, on, folder=DATA):

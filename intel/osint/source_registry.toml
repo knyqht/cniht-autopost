@@ -87,6 +87,61 @@ every_minutes = 60
 enabled = true
 every_minutes = 60
 
+[collectors.thermal_hotspots]
+enabled = true
+every_minutes = 180
+
+[collectors.cyber_outages]
+enabled = true
+every_minutes = 60
+
+[collectors.navigation_interference]
+enabled = true
+every_minutes = 720
+
+[collectors.ground_movement]
+enabled = true
+every_minutes = 1440
+
+[collectors.official_records]
+enabled = true
+every_minutes = 1440
+[collectors.official_records.places]  # words in the name of a sanctions programme -> region
+"Middle East" = ["iran", "ifsr", "syria", "lebanon", "iraq", "hizballah"]
+"East Africa and Red Sea" = ["yemen", "sudan", "somalia", "ethiopia"]
+"Eastern Europe" = ["russia", "ukraine", "belarus"]
+"Taiwan and East Asia" = ["dprk", "korea", "china", "hk-eo"]
+"Northern South America" = ["venezuela"]
+"Caribbean and Florida" = ["cuba", "haiti"]
+"South Asia" = ["afghan", "burma", "myanmar"]
+[collectors.official_records.eu_programmes]  # codes of the EU list
+IRN = "Iran"
+IRQ = "Iraq"
+SYR = "Syria"
+LBN = "Lebanon"
+YEM = "Yemen"
+SDN = "Sudan"
+SSD = "South Sudan"
+SOM = "Somalia"
+UKR = "Ukraine and Russia"
+RUS = "Russia"
+RUSDA = "Russia"
+BLR = "Belarus"
+PRK = "North Korea"
+VEN = "Venezuela"
+HTI = "Haiti"
+AFG = "Afghanistan"
+MMR = "Myanmar"
+
+[collectors.telegram_public]
+enabled = true
+every_minutes = 60
+
+# Sources that no longer exist or cannot be had, so that nobody looks for them again. Shown by --list
+[gone]
+aisstream = "closed on 31 December 2026"
+aishub = "only for those who run their own ship receiver"
+
 # What is compared with its own past, and the smallest spread that makes sense: a move below three times this is never unusual.
 # both = true: a fall matters too. any_hour = true: the hour of day makes no difference. A type that is not listed can never raise an event.
 [baselines]
@@ -109,6 +164,30 @@ change_share = { floor = 0.03, any_hour = true }
 security_closures = { floor = 1.0, any_hour = true }
 hazard_warnings = { floor = 1.0, any_hour = true }
 local_reports = { floor = 1.0 }
+tanker_orbit = { floor = 0.7 }
+isr_loiter = { floor = 0.7 }
+squawk_event = { floor = 0.67, any_hour = true }
+sts_event = { floor = 1.0 }
+launch_window = { floor = 0.5, any_hour = true }
+aggregate_prior = { floor = 0.5, both = true }
+# The floors below were set by judgement before any history existed. Until a type has 14 days of its own past its state is "learning" and it raises nothing
+thermal_cluster = { floor = 3.0, any_hour = true }
+internet_outage = { floor = 1.0, any_hour = true }
+cyber_incident = { floor = 1.0, any_hour = true }
+gps_jamming = { floor = 1.0, any_hour = true }
+sar_change = { floor = 0.03, any_hour = true }
+rail_movement = { floor = 0.03, any_hour = true }
+refugee_flow = { floor = 100.0, both = true, any_hour = true }
+dark_vessel_density = { floor = 3.0, any_hour = true }
+airspace_closure = { floor = 2.0, any_hour = true }
+commodity_price = { floor = 1.0, both = true, any_hour = true }
+sovereign_cds = { floor = 2.0, any_hour = true }
+# Claims: compared with their past for the digest, but by rule they never raise an event
+sanction_designation = { floor = 2.0, any_hour = true }
+procurement_award = { floor = 3.0, any_hour = true }
+exercise_announcement = { floor = 1.0, any_hour = true }
+gpr_shift = { floor = 10.0, both = true, any_hour = true }
+telegram_mention = { floor = 2.0 }
 
 # ---- aircraft
 [[sources]]
@@ -364,6 +443,16 @@ terms = "US public domain"
 reliability = 0.9
 
 [[sources]]
+id = "faa-launches"
+collector = "local_media_notams"
+kind = "notam_launch"
+enabled = true
+url = "https://tfr.faa.gov/tfrapi/getTfrList"
+terms = "US public domain"
+reliability = 0.85
+sites = [{ name = "Cape Canaveral", words = "canaveral|kennedy|titusville|merritt island", lat = 28.49, lon = -80.58 }, { name = "Vandenberg", words = "vandenberg|lompoc", lat = 34.74, lon = -120.57 }, { name = "Wallops Island", words = "wallops|chincoteague", lat = 37.94, lon = -75.47 }, { name = "Starbase", words = "boca chica|brownsville|starbase", lat = 25.997, lon = -97.156 }, { name = "Kodiak", words = "kodiak|narrow cape", lat = 57.44, lon = -152.34 }]
+
+[[sources]]
 id = "nga-warnings"
 collector = "local_media_notams"
 kind = "nga_navarea"
@@ -383,3 +472,305 @@ region = "Middle East"
 language = "fa"
 terms = "example only"
 reliability = 0.4
+
+# ---- heat seen from space
+[[sources]]
+id = "firms"
+collector = "thermal_hotspots"
+kind = "firms_thermal"
+enabled = true
+url = "https://firms.modaps.eosdis.nasa.gov/data/active_fire/noaa-20-viirs-c2/csv/J1_VIIRS_C2_Global_24h.csv"
+terms = "NASA open data, shared without restriction; credit NASA FIRMS"
+reliability = 0.85
+
+# ---- radar and rail yards from space
+[[sources]]
+id = "sentinel-1"
+collector = "satellite_imagery"
+kind = "stac_sar"
+enabled = true
+url = "https://earth-search.aws.element84.com/v1/collections/sentinel-1-grd/items"
+terms = "free and open, credit Copernicus"
+reliability = 0.85
+
+[[sources]]
+id = "rail-yards"
+collector = "satellite_imagery"
+kind = "stac_rail"
+enabled = true
+url = "https://earth-search.aws.element84.com/v1/search"
+collection = "sentinel-2-l2a"
+pixels = true
+terms = "free and open, credit Copernicus"
+reliability = 0.8
+yards = [{ id = "malaszewicze", name = "Malaszewicze rail yard", lat = 52.029, lon = 23.53, "radius_km" = 1.5, region = "Eastern Europe" }, { id = "bataysk", name = "Bataysk rail yard", lat = 47.141, lon = 39.757, "radius_km" = 1.5, region = "Eastern Europe" }, { id = "dzhankoi", name = "Dzhankoi rail yard", lat = 45.707, lon = 34.387, "radius_km" = 1.5, region = "Eastern Europe" }, { id = "zabaikalsk", name = "Zabaikalsk rail yard", lat = 49.651, lon = 117.324, "radius_km" = 1.5, region = "Taiwan and East Asia" }]
+
+# ---- Global Fishing Watch. Written from its documents, never tried
+[[sources]]
+id = "gfw-ships"
+collector = "ais_vessels"
+kind = "gfw_ais"
+enabled = false
+url = "https://gateway.api.globalfishingwatch.org/v3/"
+secrets = ["GFW_TOKEN"]
+presence = "public-global-presence:latest"
+gaps = "public-global-gaps-events:latest"
+areas = [{ name = "Strait of Hormuz", box = [25.0, 55.0, 27.5, 57.5] }, { name = "Bab el-Mandeb", box = [11.5, 42.0, 14.5, 44.5] }, { name = "Taiwan Strait", box = [22.5, 117.5, 26.0, 121.0] }, { name = "Caribbean Sea", box = [10.5, -76.0, 18.0, -62.0] }, { name = "Eastern Mediterranean", box = [31.0, 29.0, 37.0, 36.0] }]
+terms = "NOT ALLOWED: non-commercial use only, globalfishingwatch.org/our-apis/documentation (read 1 January 2027)"
+reliability = 0.75
+
+[[sources]]
+id = "gfw-night-lights"
+collector = "ais_vessels"
+kind = "gfw_viirs"
+enabled = false
+url = "https://gateway.api.globalfishingwatch.org/v3/"
+secrets = ["GFW_TOKEN"]
+detections = "public-global-viirs-presence:latest"
+areas = [{ name = "Strait of Hormuz", box = [25.0, 55.0, 27.5, 57.5] }, { name = "Bab el-Mandeb", box = [11.5, 42.0, 14.5, 44.5] }, { name = "Taiwan Strait", box = [22.5, 117.5, 26.0, 121.0] }, { name = "Caribbean Sea", box = [10.5, -76.0, 18.0, -62.0] }, { name = "Eastern Mediterranean", box = [31.0, 29.0, 37.0, 36.0] }]
+terms = "NOT ALLOWED: non-commercial use only, globalfishingwatch.org/our-apis/documentation (read 1 January 2027)"
+reliability = 0.65
+
+# ---- the internet, measured from outside
+[[sources]]
+id = "ioda"
+collector = "cyber_outages"
+kind = "ioda_outage"
+enabled = false  # no terms of use were found on ioda.inetintel.cc.gatech.edu on 2 January 2027; ask Georgia Tech first
+url = "https://api.ioda.inetintel.cc.gatech.edu/v2/"
+countries = { IR = ["Iran", 32.4, 53.7], IQ = ["Iraq", 33.2, 43.7], IL = ["Israel", 31.5, 34.9], PS = ["Palestine", 31.9, 35.2], LB = ["Lebanon", 33.9, 35.9], SY = ["Syria", 34.8, 39.0], YE = ["Yemen", 15.6, 48.0], SD = ["Sudan", 15.5, 30.2], UA = ["Ukraine", 49.0, 31.4], RU = ["Russia", 55.7, 37.6], TW = ["Taiwan", 23.7, 121.0], KP = ["North Korea", 40.3, 127.4], VE = ["Venezuela", 7.1, -66.2], CU = ["Cuba", 21.5, -79.0], PK = ["Pakistan", 30.4, 69.3], AF = ["Afghanistan", 33.8, 66.0] }
+terms = "NOT READ: no terms found"
+reliability = 0.8
+
+[[sources]]
+id = "eurepoc"
+collector = "cyber_outages"
+kind = "eurepoc"
+enabled = false  # eurepoc.eu/database: CC BY-NC since 2 April 2025. Its address and column names are unconfirmed
+url = "https://eurepoc.eu/database/"
+terms = "NOT ALLOWED: CC BY-NC 4.0, non-commercial use only (read 2 January 2027)"
+reliability = 0.8
+
+# ---- navigation jamming
+[[sources]]
+id = "gpsjam"
+collector = "navigation_interference"
+kind = "gpsjam"
+enabled = false  # gpsjam.org/faq names no licence (read 2 January 2027); ask its maker first
+url = "https://gpsjam.org/data/"
+terms = "NOT READ: the site names no licence"
+reliability = 0.7
+
+# ---- people on the move. widget, situation and group are the numbers on the page of each situation, data.unhcr.org/en/situations/...
+[[sources]]
+id = "unhcr"
+collector = "ground_movement"
+kind = "unhcr_flow"
+enabled = true
+url = "https://data.unhcr.org/population/"
+borders = [{ name = "Borders of Sudan", widget = 677407, situation = 63, group = "5550", lat = 13.5, lon = 22.5 }, { name = "Borders of Afghanistan", widget = 706377, situation = 32, group = "5717,5718,5720", lat = 34.1, lon = 71.1 }]
+terms = "CC BY 4.0, UNHCR Operational Data Portal"
+reliability = 0.8
+
+# ---- sanctions, arms contracts and newspapers: claims, never evidence. Counts only, no names
+[[sources]]
+id = "ofac"
+collector = "official_records"
+kind = "ofac_sanctions"
+enabled = true
+url = "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN.CSV"
+entity = "US Treasury, OFAC"
+least_entries = 10000
+terms = "US public domain"
+reliability = 0.95
+
+[[sources]]
+id = "uk-sanctions"
+collector = "official_records"
+kind = "uk_sanctions"
+enabled = true
+url = "https://sanctionslist.fcdo.gov.uk/docs/UK-Sanctions-List.csv"
+entity = "UK Foreign Office"
+least_entries = 3000
+terms = "Open Government Licence 3.0"
+reliability = 0.95
+
+[[sources]]
+id = "eu-sanctions"
+collector = "official_records"
+kind = "eu_sanctions"
+enabled = false  # works, but its licence was not found; see data.europa.eu, "consolidated list of persons, groups and entities subject to EU financial sanctions"
+url = "https://webgate.ec.europa.eu/fsd/fsf/public/files/csvFullSanctionsList_1_1/content?token=dG9rZW4tMjAxNw"
+entity = "European Commission"
+least_entries = 3000
+terms = "NOT READ: no licence found"
+reliability = 0.95
+
+[[sources]]
+id = "uk-contracts"
+collector = "official_records"
+kind = "ocds_awards"
+enabled = true
+url = "https://www.contractsfinder.service.gov.uk/Published/Notices/OCDS/Search"
+entity = "UK Contracts Finder"
+region = "United Kingdom"
+terms = "Open Government Licence 3.0"
+reliability = 0.9
+
+[[sources]]
+id = "eu-contracts"
+collector = "official_records"
+kind = "ted_awards"
+enabled = true
+url = "https://api.ted.europa.eu/v3/notices/search"
+entity = "EU Tenders Electronic Daily"
+region = "European Union"
+terms = "notices may be reused freely, also commercially (ted.europa.eu/en/legal-notice)"
+reliability = 0.9
+
+[[sources]]
+id = "us-contracts"
+collector = "official_records"
+kind = "dod_awards"
+enabled = false  # the feed answers, but the pages with the contracts refuse robots (HTTP 403 on 2 January 2027)
+url = "https://www.war.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=400&Site=945&max=10"
+entity = "US Department of War"
+region = "United States"
+terms = "US public domain"
+reliability = 0.9
+
+[[sources]]
+id = "gpr"
+collector = "official_records"
+kind = "gpr_index"
+enabled = true
+url = "https://www.matteoiacoviello.com/gpr_files/data_gpr_daily_recent.xls"
+entity = "Caldara and Iacoviello, from ten newspapers"
+terms = "CC BY, Dario Caldara and Matteo Iacoviello"
+reliability = 0.8
+
+# ---- announced exercises: claims, never evidence
+[[sources]]
+id = "us-exercises"
+collector = "narrative_claims"
+kind = "exercise_announcement"
+enabled = true
+url = "https://www.war.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=1&Site=945&max=50"
+entity = "US Department of War"
+terms = "US public domain"
+reliability = 0.95
+
+[[sources]]
+id = "uk-exercises"
+collector = "narrative_claims"
+kind = "exercise_announcement"
+enabled = true
+url = "https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=ministry-of-defence&keywords=exercise"
+entity = "UK Ministry of Defence"
+terms = "Open Government Licence 3.0"
+reliability = 0.95
+
+[[sources]]
+id = "nato-exercises"
+collector = "narrative_claims"
+kind = "exercise_announcement"
+enabled = false  # NATO offers no feed that was found, only the page nato.int/en/what-we-do/deterrence-and-defence/nato-exercises
+url = "https://www.nato.int/rss/exercises.xml"
+entity = "NATO"
+terms = "NOT READ: the terms page was not found"
+reliability = 0.95
+
+# ---- foreign notices to pilots. No address that gives them to a program was confirmed; those below are the offices' own sites
+[[sources]]
+id = "eurocontrol-notams"
+collector = "local_media_notams"
+kind = "notam_eurocontrol"
+enabled = false
+url = "https://www.ead.eurocontrol.int/"
+country = "Europe"
+lat = 50.0
+lon = 10.0
+terms = "NOT READ: needs an account or a permission, address unconfirmed"
+reliability = 0.85
+
+[[sources]]
+id = "uk-notams"
+collector = "local_media_notams"
+kind = "notam_caa"
+enabled = false
+url = "https://pibs.nats.co.uk/operational/pibs/PIB.xml"
+country = "United Kingdom"
+lat = 52.4
+lon = -1.5
+terms = "NOT READ: needs an account or a permission, address unconfirmed"
+reliability = 0.85
+
+[[sources]]
+id = "india-notams"
+collector = "local_media_notams"
+kind = "notam_dgca"
+enabled = false
+url = "https://aim-india.aai.aero/"
+country = "India"
+lat = 22.0
+lon = 79.0
+terms = "NOT READ: needs an account or a permission, address unconfirmed"
+reliability = 0.85
+
+[[sources]]
+id = "japan-notams"
+collector = "local_media_notams"
+kind = "notam_jcab"
+enabled = false
+url = "https://aisjapan.mlit.go.jp/"
+country = "Japan"
+lat = 36.2
+lon = 138.3
+terms = "NOT READ: needs an account or a permission, address unconfirmed"
+reliability = 0.85
+
+[[sources]]
+id = "taiwan-notams"
+collector = "local_media_notams"
+kind = "notam_caa_tw"
+enabled = false
+url = "https://ais.caa.gov.tw/"
+country = "Taiwan"
+lat = 23.7
+lon = 121.0
+terms = "NOT READ: needs an account or a permission, address unconfirmed"
+reliability = 0.85
+
+# ---- prices
+[[sources]]
+id = "eia-brent"
+collector = "defense_markets"
+kind = "eia_spot"
+enabled = false
+url = "https://api.eia.gov/v2/petroleum/pri/spt/data/"
+series = "RBRTE"
+secrets = ["EIA_API_KEY"]
+terms = "free key; NOT READ: eia.gov/about/copyrights_reuse.php"
+reliability = 0.85
+
+[[sources]]
+id = "sovereign-cds"
+collector = "defense_markets"
+kind = "sovereign_cds"
+enabled = false  # no free source; S&P Global Market Intelligence or ICE, price on request, commonly thousands of dollars a year
+url = "https://example.org/cds"
+secrets = ["CDS_API_KEY"]
+terms = "NOT READ: needs a contract"
+reliability = 0.8
+
+# ---- Telegram: claims, never evidence
+[[sources]]
+id = "telegram"
+collector = "telegram_public"
+kind = "telegram_public"
+enabled = false  # core.telegram.org/api/terms and telegram.org/tos/content-licensing
+url = "https://t.me/"
+secrets = ["TELEGRAM_API_ID", "TELEGRAM_API_HASH", "TELEGRAM_SESSION"]
+channels = [{ channel = "example_channel", region = "Middle East", language = "fa", keywords = ["انفجار", "حمله"] }]
+terms = "NOT ALLOWED: no collecting of content for use with language models (read 2 January 2027)"
+reliability = 0.3

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The robot of profile-picture.png, one unit for each of its pixels. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="54" android:viewportHeight="54">
+    <path android:fillColor="#ffcf6a" android:pathData="M25,14h4v3h-4z" />
+    <path android:fillColor="#6b5f5c" android:pathData="M26,17h2v4h-2z" />
+    <path android:fillColor="#6b5f5c" android:pathData="M24,37h6v2h-6z" />
+    <path android:fillColor="#d97757" android:pathData="M17,39h20v15h-20z" />
+    <path android:fillColor="#eea283" android:pathData="M17,39h20v1h-20z" />
+    <path android:fillColor="#eea283" android:pathData="M17,39h1v15h-1z" />
+    <path android:fillColor="#a9533a" android:pathData="M36,39h1v15h-1z" />
+    <path android:fillColor="#d97757" android:pathData="M13,40h4v14h-4z" />
+    <path android:fillColor="#eea283" android:pathData="M13,40h1v14h-1z" />
+    <path android:fillColor="#a9533a" android:pathData="M16,40h1v14h-1z" />
+    <path android:fillColor="#d97757" android:pathData="M37,40h4v14h-4z" />
+    <path android:fillColor="#eea283" android:pathData="M37,40h1v14h-1z" />
+    <path android:fillColor="#a9533a" android:pathData="M40,40h1v14h-1z" />
+    <path android:fillColor="#fff3dc" android:pathData="M26,43h2v6h-2z" />
+    <path android:fillColor="#fff3dc" android:pathData="M24,45h6v2h-6z" />
+    <path android:fillColor="#d97757" android:pathData="M16,21h22v16h-22z" />
+    <path android:fillColor="#eea283" android:pathData="M16,21h22v1h-22z" />
+    <path android:fillColor="#eea283" android:pathData="M16,21h1v15h-1z" />
+    <path android:fillColor="#a9533a" android:pathData="M37,21h1v16h-1z" />
+    <path android:fillColor="#a9533a" android:pathData="M16,36h22v1h-22z" />
+    <path android:fillColor="#241b1a" android:pathData="M18,25h18v8h-18z" />
+    <path android:fillColor="#fff3dc" android:pathData="M21,27h3v3h-3z" />
+    <path android:fillColor="#fff3dc" android:pathData="M30,27h3v3h-3z" />
+</vector>

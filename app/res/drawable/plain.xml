@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same head for icons in one colour (Android 13 and later). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="54" android:viewportHeight="54">
+    <group android:translateX="15" android:translateY="14">
+        <path android:fillColor="#ffffff" android:fillType="evenOdd" android:pathData="M10,0h4v3h-4zM11,3h2v4h-2zM1,7h22v16h-22zM3,11v8h18v-8zM6,13h3v3h-3zM15,13h3v3h-3z" />
+    </group>
+</vector>

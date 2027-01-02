@@ -15,6 +15,7 @@ It is **not** a language model and does not need to become one. The language mod
 | **Senses** | 56 registered sources (some switched off) turned into one `Signal` shape | `intel/osint/` | GitHub Actions, aimed at every 15 minutes |
 | **Desk** | private page: the owner uploads media and context, gets a piece back | `desk/index.html`, `intel/desk.py` | Cloudflare Worker + GitHub Actions |
 | **Situation room** | read-only view of events, evidence, health; two buttons | `desk/situation.*` | Cloudflare Worker |
+| **App** | map, cards, notifications and finished reels on an Android phone; fixed rules, no language model | `app/` | the phone; built by `.github/workflows/app.yml` |
 | **Language model** | writes and checks texts, in fixed JSON shapes | `desk/worker.js` | Cloudflare Workers AI, 16 robot calls a day |
 | **Mind** (new) | rival hypotheses, looking things up, learning from outcomes | `intel/mind.py`, `intel/llm.py` | GitHub Actions, after `intel.run`, at most one thought a day |
 | Quote reels | the older knight and philosophy reels, paused | `autopost/` | switched off |

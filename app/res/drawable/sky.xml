@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The sky and the hill of profile-picture.png. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="54" android:viewportHeight="54">
+    <path android:fillColor="#2c68c0" android:pathData="M0,0h54v14h-54z" />
+    <path android:fillColor="#3b78cb" android:pathData="M0,14h54v8h-54z" />
+    <path android:fillColor="#4a88d6" android:pathData="M0,22h54v10h-54z" />
+    <path android:fillColor="#6fa5e4" android:pathData="M0,32h54v10h-54z" />
+    <path android:fillColor="#a7c9ee" android:pathData="M0,42h54v12h-54z" />
+    <path android:fillColor="#ffffff" android:pathData="M4,18h8v3h-8z" />
+    <path android:fillColor="#ffffff" android:pathData="M2,20h13v3h-13z" />
+    <path android:fillColor="#ffffff" android:pathData="M40,26h9v3h-9z" />
+    <path android:fillColor="#ffffff" android:pathData="M42,24h5v2h-5z" />
+    <path android:fillColor="#7dc63d" android:pathData="M0,47h54v7h-54z" />
+    <path android:fillColor="#4f9e2a" android:pathData="M0,50h54v4h-54z" />
+</vector>

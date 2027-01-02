@@ -1,0 +1,56 @@
+# The Android app (app/README.md): tests its rules, builds it, and uses it on two versions of Android. It holds no key, writes nothing to the repository and has nothing to do with the robot's own runs.
+# The finished app is under "Artifacts" on the page of a run, as cniht-apk.
+name: app
+
+on:
+  push:
+    paths: ["app/**", "intel/fonts/**", ".github/workflows/app.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+      - run: app/tests/rules.sh
+      - run: |
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
+          [ -d "$ANDROID_HOME/platforms/android-35" ] && ls -d "$ANDROID_HOME"/build-tools/35.* || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0" >/dev/null
+      - run: app/build.sh out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cniht-apk
+          path: out/cniht.apk
+          if-no-files-found: error
+
+  phone:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [31, 35]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/download-artifact@v4
+        with:
+          name: cniht-apk
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: app/tests/phone.sh ${{ matrix.api }} cniht.apk screens
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-${{ matrix.api }}
+          path: screens

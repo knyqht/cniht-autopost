@@ -79,7 +79,7 @@ Tests: `tests/test_osint.py`, `tests/test_osint_more.py`, `tests/test_mind.py`, 
 | imagery | Earth Search `earth-search.aws.element84.com/v1/search`, Sentinel-2 pixels and Landsat metadata | none | on | already used by the robot |
 | imagery | SkyFi, Planet | paid, per order | request only | never orders by itself |
 | claims | war.gov, White House, UK government, European Commission feeds | none | on | already used by the robot |
-| claims | State Department | none | on | live feed read on 2 January 2027; it used to answer with an error |
+| claims | State Department | none | off | refuses GitHub's servers (HTTP 405, 2 January 2027), though it answers elsewhere |
 | claims | CIA press releases, `cia.gov/stories/press-releases-and-statements/`, kind `cia_page` | none | on | page and its rules for robots read; a handful a year |
 | claims | NSA, DIA, Director of National Intelligence | | not possible | NSA's feed is empty, DIA's answers with nothing, the Director's site refuses robots |
 | notices | FAA `tfr.faa.gov/tfrapi/getTfrList` | none | on | live reply read |

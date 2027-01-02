@@ -424,7 +424,7 @@
    "collector": "narrative_claims",
    "family": "claim",
    "host": "www.state.gov",
-   "enabled": true,
+   "enabled": false,
    "credit": "US State Department, public domain",
    "reliability": 0.95,
    "every": 60
